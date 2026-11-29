@@ -18,6 +18,7 @@ seeds = "seeds/entry_funcs.txt"
 out_dir = "generated-online"
 strict = true
 discovery = "reachable"
+mod_instruction_sites = ["0x801118C4", "0x80158558"]
 
 [prepare_disc]
 data_track_size = 528049872

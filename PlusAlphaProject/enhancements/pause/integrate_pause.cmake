@@ -1,0 +1,12 @@
+# Add the title's input poll to an in-memory copy of runtime/src/main.cpp.
+function(sfex_add_r3_hook source_variable)
+    set(anchor "static void host_pause_service(void) {")
+    string(FIND "${${source_variable}}" "${anchor}" first)
+    string(FIND "${${source_variable}}" "${anchor}" last REVERSE)
+    if(first EQUAL -1 OR NOT first EQUAL last)
+        message(FATAL_ERROR "Expected one runtime host_pause_service definition for the R3 shortcut")
+    endif()
+    set(hook "#include \"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/r3_pause.h\"\n${anchor}\n    sfex_service_r3_pause();")
+    string(REPLACE "${anchor}" "${hook}" updated "${${source_variable}}")
+    set(${source_variable} "${updated}" PARENT_SCOPE)
+endfunction()

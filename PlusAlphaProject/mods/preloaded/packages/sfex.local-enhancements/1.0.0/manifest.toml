@@ -1,0 +1,57 @@
+format_version = 5
+id = "sfex.local-enhancements"
+version = "1.0.0"
+name = "Street Fighter EX Plus Alpha enhancements"
+author = "Plus Alpha contributors"
+description = "Optional controls and widescreen presentation for the USA disc."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-00548"
+
+[[feature]]
+id = "local"
+name = "Local enhancements"
+description = "Enable this feature to customize the three settings below for local play."
+group = "Gameplay"
+default_enabled = false
+
+[[option]]
+feature = "local"
+id = "right_stick_moves"
+label = "Right-stick specials and supers (Player 1)"
+description = "Flick the right stick to perform a move. Directions follow the opponent. Supers use the usual meter."
+group = "Controls"
+type = "boolean"
+default = "false"
+
+[[option]]
+feature = "local"
+id = "r3_pause"
+label = "Click right stick to pause"
+description = "Click R3 to freeze play and audio. Click again to resume."
+group = "Controls"
+type = "boolean"
+default = "false"
+
+[[option]]
+feature = "local"
+id = "panorama"
+label = "16:9 arenas and menus"
+description = "Extend stages using their original map tiles and adapt menu layouts. Disc movies retain their original proportions."
+group = "Video"
+type = "boolean"
+default = "false"
+
+[[plugin]]
+feature = "local"
+id = "sfex.local-enhancements.settings"
+
+[[plugin]]
+feature = "local"
+id = "sfex.local-enhancements.moves"
+
+[[plugin]]
+feature = "local"
+id = "sfex.local-enhancements.panorama"
