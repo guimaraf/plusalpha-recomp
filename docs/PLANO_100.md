@@ -412,7 +412,7 @@ Micro-lotes conforme a governança de `docs/newWords.md`: pré-auditoria do fech
     - Métrica com denominador de código: **328.019 / 328.027 = 99,9976%** (antes, 80,4479% contra o arquivo inteiro). Só faltam 8 palavras do MOV.OVL (folha em 0xE8994..0xE89B4).
     - Consequência: o que falta na Fase 3 é entrada no despachante para PCs no meio de funções já cobertas (F3.2), não palavras de código.
     - Evidência e script determinístico: `F:\GitRevised\alphaplus\relatorios\fase3\f3.0a\` (`f3_0a_code_map.py`, `code_map.json`, `metric-code-denominator.json`).
-    - Proposta, não aplicada: `coverage/overlay_code_map.json` lido por `coverage_metric.py`, com a métrica antiga mantida ao lado.
+    - Proposta aplicada como métrica informativa em 2026-12-08 (commit `da7f0d0`): `coverage/overlay_code_map.json` lido por `coverage_metric.py`, com a métrica antiga mantida como oficial.
   - F3.0b: entradas extras por arquivo no perfil AOT (`aot/overlays.json`) e `seed_preview` para overlays. Fluxo: investigador → executor → revisor → verificador.
     - **Concluída em 2026-11-27, com a F3.2 estática; verificador APROVADO nos 8 critérios.**
     - Diagnóstico:
@@ -505,9 +505,38 @@ Micro-lotes conforme a governança de `docs/newWords.md`: pré-auditoria do fech
   - M3: telas que a F3.1d não alcançar.
   - M4: memory card e Arcade até o ending (variantes MC/END).
   - M5: comparação com o MiSTer do cancelamento da Skullomania.
+  - **Coletor pronto (2026-12-08):** `PlusAlphaProject/tools/bloco_b_collector.py`, só leitura.
+    - Uso, a partir de `PlusAlphaProject\tools`: `python bloco_b_collector.py --launch --build-dir build-auto-f30b --mark "M1 Ryu"`. Com o jogo já aberto, usar `--attach`.
+    - Marcas: `mark <texto>` no console ou uma linha no `marks.txt` da pasta da sessão.
+    - Envia só comandos de leitura; input e escrita são recusados. Usa uma cópia de `card1AllUnlock.mcd`.
+    - Identificação:
+      - cena em `0x801D39B8`;
+      - modo em `0x801DC9D0`;
+      - ids P1/P2 em `0x801D4EA2`/`0x801D63CA`;
+      - overlay carregado pelo `cd_read_log` mapeado ao ISO.
+    - fntrace em 29 entradas: 14 de `0x8015547C` e 15 do cluster `0x801AB180`.
+    - Saída: `relatorios\fase3\blocoB\<timestamp>\` (`snapshots.jsonl`, `eventos.jsonl` e `resumo.json` com `candidatos_F3L` e hits em espera).
+- **Adiantado do Bloco C (2026-12-08, autônomo):**
+  - **F3.4 MC/END (estática):** as 41 variantes retidas divergentes da zona `0x800D6400` não são código a recompilar.
+    - Contagens:
+      - 6 são fatias exatas de `SEL2/MD_DEC.TIM` carregado cru no endereço.
+      - 8 são pacotes de GPU no lugar do código, com o CRC do guard conferido.
+      - 27 são outro ocupante inferido: só há o CRC, sem fatia de nenhum arquivo do disco.
+      - 0 são patch ou SMC; 0 são código não coberto.
+    - Cobertura:
+      - 40 são continuações depois de `jal` e 1 é o ponteiro de entrada em `0x800D6400`.
+      - As 41 faixas estão 100% cobertas por variante AOT igual ao disco. O AOT tem 0 divergências na zona (2.088 variantes).
+      - O que falta em MC_M (92,78%), MC_I (99,05%) e END (95,73%) é dado: cabeçalho e strings.
+    - Correção: não existe `MODES` em `OVL3/`; a base `0x800D6400` é compartilhada por MC_M, MC_I, END, MOV e QUES.PAC.
+    - Execução observada: MC_M, na F3.1d (retorno de `jal` em `0x800D6644`). END e MC_I não têm execução observada e ficam para a M4.
+    - Evidência: `relatorios\fase3\f3.4-mcend\` (`resumo.md`, `variantes_mcend.json`, scripts `f3_4_mcend_*.py`).
+  - **Métrica de overlays por código (informativa):** `coverage/overlay_code_map.json` (schema 2, subfaixas de código da F3.0a, gerado por `coverage_metric.py --emit-overlay-code-map`).
+    - Resultado: **328.027 / 328.027 (100%)**, 0 cobertas fora do código.
+    - A métrica oficial (80,4301%), o `--check` e o baseline não mudaram. A troca da oficial depende de aprovação na F3.7.
+    - Commit `da7f0d0`, verificador APROVADO.
 - **Bloco C — autônomo, depois do manual:**
   - F3-L finais: lotes com os PCs novos da M1 a M4.
-  - F3.4: variantes MC/END.
+  - F3.4: variantes MC/END. **Análise estática adiantada em 2026-12-08** (só leitura; ver "Adiantado do Bloco C" abaixo). Fica para a M4 só a execução observada de END e MC_I.
   - F3.6: rodada final de rotas.
   - M6: sensação de jogo (usuário).
   - F3.7: promoção, baseline, documentação e verificador. Promoção e baseline só com a aprovação explícita do usuário.
