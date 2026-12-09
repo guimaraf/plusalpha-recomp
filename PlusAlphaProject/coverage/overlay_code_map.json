@@ -1,0 +1,548 @@
+{
+ "files": {
+  "OVL/PL00_1.OVL": {
+   "ranges": [
+    [
+     "0x44458",
+     "0x49864"
+    ]
+   ]
+  },
+  "OVL/PL01_1.OVL": {
+   "ranges": [
+    [
+     "0x44884",
+     "0x4B874"
+    ],
+    [
+     "0x4B87C",
+     "0x4BA4C"
+    ]
+   ]
+  },
+  "OVL/PL02_1.OVL": {
+   "ranges": [
+    [
+     "0x443EC",
+     "0x484BC"
+    ]
+   ]
+  },
+  "OVL/PL03_1.OVL": {
+   "ranges": [
+    [
+     "0x442DC",
+     "0x4A480"
+    ]
+   ]
+  },
+  "OVL/PL04_1.OVL": {
+   "ranges": [
+    [
+     "0x44B54",
+     "0x49BD0"
+    ]
+   ]
+  },
+  "OVL/PL05_1.OVL": {
+   "ranges": [
+    [
+     "0x44408",
+     "0x47790"
+    ]
+   ]
+  },
+  "OVL/PL06_1.OVL": {
+   "ranges": [
+    [
+     "0x44498",
+     "0x491EC"
+    ]
+   ]
+  },
+  "OVL/PL07_1.OVL": {
+   "ranges": [
+    [
+     "0x44514",
+     "0x48AA0"
+    ]
+   ]
+  },
+  "OVL/PL08_1.OVL": {
+   "ranges": [
+    [
+     "0x444C0",
+     "0x49EA8"
+    ]
+   ]
+  },
+  "OVL/PL09_1.OVL": {
+   "ranges": [
+    [
+     "0x44380",
+     "0x487F0"
+    ]
+   ]
+  },
+  "OVL/PL0A_1.OVL": {
+   "ranges": [
+    [
+     "0x44394",
+     "0x48D80"
+    ]
+   ]
+  },
+  "OVL/PL0B_1.OVL": {
+   "ranges": [
+    [
+     "0x4462C",
+     "0x4A8D0"
+    ],
+    [
+     "0x4A8D8",
+     "0x4AAB4"
+    ]
+   ]
+  },
+  "OVL/PL0C_1.OVL": {
+   "ranges": [
+    [
+     "0x44664",
+     "0x4C514"
+    ]
+   ]
+  },
+  "OVL/PL0D_1.OVL": {
+   "ranges": [
+    [
+     "0x44584",
+     "0x48B30"
+    ]
+   ]
+  },
+  "OVL/PL0E_1.OVL": {
+   "ranges": [
+    [
+     "0x44544",
+     "0x494FC"
+    ]
+   ]
+  },
+  "OVL/PL0F_1.OVL": {
+   "ranges": [
+    [
+     "0x44414",
+     "0x4774C"
+    ]
+   ]
+  },
+  "OVL/PL10_1.OVL": {
+   "ranges": [
+    [
+     "0x44A74",
+     "0x4DF9C"
+    ]
+   ]
+  },
+  "OVL/PL11_1.OVL": {
+   "ranges": [
+    [
+     "0x44A74",
+     "0x4DF9C"
+    ]
+   ]
+  },
+  "OVL/PL12_1.OVL": {
+   "ranges": [
+    [
+     "0x44664",
+     "0x4C514"
+    ]
+   ]
+  },
+  "OVL/PL13_1.OVL": {
+   "ranges": [
+    [
+     "0x4494C",
+     "0x4B93C"
+    ],
+    [
+     "0x4B944",
+     "0x4BB14"
+    ]
+   ]
+  },
+  "OVL/PL14_1.OVL": {
+   "ranges": [
+    [
+     "0x44394",
+     "0x48D80"
+    ]
+   ]
+  },
+  "OVL/PL15_1.OVL": {
+   "ranges": [
+    [
+     "0x4462C",
+     "0x4A8D0"
+    ],
+    [
+     "0x4A8D8",
+     "0x4AAB4"
+    ]
+   ]
+  },
+  "OVL/PL16_1.OVL": {
+   "ranges": [
+    [
+     "0x44820",
+     "0x498B4"
+    ]
+   ]
+  },
+  "OVL/PL17_1.OVL": {
+   "ranges": [
+    [
+     "0x44DC4",
+     "0x48798"
+    ]
+   ]
+  },
+  "OVL/PL18_1.OVL": {
+   "ranges": [
+    [
+     "0x44644",
+     "0x4C9A8"
+    ]
+   ]
+  },
+  "OVL/PL19_1.OVL": {
+   "ranges": [
+    [
+     "0x44428",
+     "0x4ABF0"
+    ]
+   ]
+  },
+  "OVL2/PL00_2.OVL": {
+   "ranges": [
+    [
+     "0x8DE58",
+     "0x93264"
+    ]
+   ]
+  },
+  "OVL2/PL01_2.OVL": {
+   "ranges": [
+    [
+     "0x8E284",
+     "0x95274"
+    ],
+    [
+     "0x9527C",
+     "0x9544C"
+    ]
+   ]
+  },
+  "OVL2/PL02_2.OVL": {
+   "ranges": [
+    [
+     "0x8DDEC",
+     "0x91EBC"
+    ]
+   ]
+  },
+  "OVL2/PL03_2.OVL": {
+   "ranges": [
+    [
+     "0x8DCDC",
+     "0x93E80"
+    ]
+   ]
+  },
+  "OVL2/PL04_2.OVL": {
+   "ranges": [
+    [
+     "0x8E554",
+     "0x935D0"
+    ]
+   ]
+  },
+  "OVL2/PL05_2.OVL": {
+   "ranges": [
+    [
+     "0x8DE08",
+     "0x91190"
+    ]
+   ]
+  },
+  "OVL2/PL06_2.OVL": {
+   "ranges": [
+    [
+     "0x8DE98",
+     "0x92BEC"
+    ]
+   ]
+  },
+  "OVL2/PL07_2.OVL": {
+   "ranges": [
+    [
+     "0x8DF14",
+     "0x924A0"
+    ]
+   ]
+  },
+  "OVL2/PL08_2.OVL": {
+   "ranges": [
+    [
+     "0x8DEC0",
+     "0x938A8"
+    ]
+   ]
+  },
+  "OVL2/PL09_2.OVL": {
+   "ranges": [
+    [
+     "0x8DD80",
+     "0x921F0"
+    ]
+   ]
+  },
+  "OVL2/PL0A_2.OVL": {
+   "ranges": [
+    [
+     "0x8DD94",
+     "0x92780"
+    ]
+   ]
+  },
+  "OVL2/PL0B_2.OVL": {
+   "ranges": [
+    [
+     "0x8E02C",
+     "0x942D0"
+    ],
+    [
+     "0x942D8",
+     "0x944B4"
+    ]
+   ]
+  },
+  "OVL2/PL0C_2.OVL": {
+   "ranges": [
+    [
+     "0x8E064",
+     "0x95F14"
+    ]
+   ]
+  },
+  "OVL2/PL0D_2.OVL": {
+   "ranges": [
+    [
+     "0x8DF84",
+     "0x92530"
+    ]
+   ]
+  },
+  "OVL2/PL0E_2.OVL": {
+   "ranges": [
+    [
+     "0x8DF44",
+     "0x92EFC"
+    ]
+   ]
+  },
+  "OVL2/PL0F_2.OVL": {
+   "ranges": [
+    [
+     "0x8DE14",
+     "0x9114C"
+    ]
+   ]
+  },
+  "OVL2/PL10_2.OVL": {
+   "ranges": [
+    [
+     "0x8E474",
+     "0x9799C"
+    ]
+   ]
+  },
+  "OVL2/PL11_2.OVL": {
+   "ranges": [
+    [
+     "0x8E474",
+     "0x9799C"
+    ]
+   ]
+  },
+  "OVL2/PL12_2.OVL": {
+   "ranges": [
+    [
+     "0x8E064",
+     "0x95F14"
+    ]
+   ]
+  },
+  "OVL2/PL13_2.OVL": {
+   "ranges": [
+    [
+     "0x8E34C",
+     "0x9533C"
+    ],
+    [
+     "0x95344",
+     "0x95514"
+    ]
+   ]
+  },
+  "OVL2/PL14_2.OVL": {
+   "ranges": [
+    [
+     "0x8DD94",
+     "0x92780"
+    ]
+   ]
+  },
+  "OVL2/PL15_2.OVL": {
+   "ranges": [
+    [
+     "0x8E02C",
+     "0x942D0"
+    ],
+    [
+     "0x942D8",
+     "0x944B4"
+    ]
+   ]
+  },
+  "OVL2/PL16_2.OVL": {
+   "ranges": [
+    [
+     "0x8E220",
+     "0x932B4"
+    ]
+   ]
+  },
+  "OVL2/PL17_2.OVL": {
+   "ranges": [
+    [
+     "0x8E7C4",
+     "0x92198"
+    ]
+   ]
+  },
+  "OVL2/PL18_2.OVL": {
+   "ranges": [
+    [
+     "0x8E044",
+     "0x963A8"
+    ]
+   ]
+  },
+  "OVL2/PL19_2.OVL": {
+   "ranges": [
+    [
+     "0x8DE28",
+     "0x945F0"
+    ]
+   ]
+  },
+  "OVL3/BONUS.OVL": {
+   "ranges": [
+    [
+     "0x18DE0",
+     "0x1F8DC"
+    ]
+   ]
+  },
+  "OVL3/END.OVL": {
+   "ranges": [
+    [
+     "0xD6404",
+     "0xD6784"
+    ]
+   ]
+  },
+  "OVL3/MC_I.OVL": {
+   "ranges": [
+    [
+     "0xD6404",
+     "0xD65A4"
+    ]
+   ]
+  },
+  "OVL3/MC_M.OVL": {
+   "ranges": [
+    [
+     "0xD65F4",
+     "0xDCA00"
+    ],
+    [
+     "0xDCA04",
+     "0xDCA10"
+    ],
+    [
+     "0xDCA14",
+     "0xDCA20"
+    ],
+    [
+     "0xDCA24",
+     "0xDCA30"
+    ],
+    [
+     "0xDCA34",
+     "0xDCA40"
+    ],
+    [
+     "0xDCA44",
+     "0xDCA50"
+    ],
+    [
+     "0xDCA54",
+     "0xDCA60"
+    ],
+    [
+     "0xDCA64",
+     "0xDCAA8"
+    ],
+    [
+     "0xDCAAC",
+     "0xDCAB8"
+    ]
+   ]
+  },
+  "OVL3/MOV.OVL": {
+   "ranges": [
+    [
+     "0xE76A0",
+     "0xE8990"
+    ],
+    [
+     "0xE8994",
+     "0xE8D04"
+    ]
+   ]
+  },
+  "OVL3/OPTS.OVL": {
+   "ranges": [
+    [
+     "0x20F40",
+     "0x25600"
+    ]
+   ]
+  },
+  "OVL3/QUES.PAC": {
+   "ranges": [
+    [
+     "0xE64D8",
+     "0xE947C"
+    ]
+   ]
+  }
+ },
+ "method": "codigo = palavras classificadas coberto ou codigo_nao_coberto no code_map F3.0a (faixas adjacentes unidas); gaps internos de dados (zeros/padding), cabecalho antes e cauda de tabelas depois ficam fora do denominador",
+ "origin": "F3.0a, f3_0a_code_map.py",
+ "schema": 2,
+ "unit": "enderecos fisicos (mesma base de overlay_base), subfaixas [lo, hi)"
+}

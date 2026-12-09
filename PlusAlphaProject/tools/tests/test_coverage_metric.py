@@ -156,5 +156,61 @@ class VariantMatchTest(unittest.TestCase):
         self.assertEqual([(0x1000, 0x10)], vs[0]['ranges'])
 
 
+class CodeDenominatorTest(unittest.TestCase):
+    @staticmethod
+    def fixture():
+        base = 0x1000
+        data = bytes(range(256)) * 4
+        # cobre 0x1010..0x1020 (dentro do codigo) e 0x1100..0x1108 (fora do codigo)
+        v_in = {'ranges': [(0x1010, 16)], 'crc': zlib.crc32(data[0x10:0x20]), 'entry': 1}
+        v_out = {'ranges': [(0x1100, 8)], 'crc': zlib.crc32(data[0x100:0x108]), 'entry': 2}
+        return [v_in, v_out], [('F', 1, data, base), ('G', 2, data, base)]
+
+    def test_code_metric_per_file_total_and_outside(self):
+        vs, files = self.fixture()
+        m = cm.overlay_metrics(vs, files, None, {'F': [(0x1008, 0x1018), (0x1020, 0x1028)]})
+        f, g = m['files']
+        self.assertEqual((6, 2, 33.3333, 4), (f['code_words'], f['code_covered_words'],
+                                           f['code_pct'], f['covered_outside_code']))
+        self.assertNotIn('code_words', g)
+        c = m['total']['code']
+        self.assertEqual((1, 1, 6, 2, 4), (c['files'], c['files_without_map'], c['code_words'],
+                                           c['covered_words'], c['covered_outside_code']))
+        # metrica oficial inalterada: arquivo inteiro, 6 palavras cobertas
+        self.assertEqual((256, 6), (f['size_words'], f['covered_words']))
+        self.assertEqual(512, m['total']['size_words'])
+
+    def test_without_map_keeps_legacy_output(self):
+        vs, files = self.fixture()
+        a = cm.overlay_metrics(vs, files)
+        b = cm.overlay_metrics(vs, files, None, {})
+        self.assertEqual(a, b)
+        self.assertNotIn('code', a['total'])
+        self.assertFalse(any('code_words' in r for r in a['files']))
+
+    def test_emit_excludes_data_gaps_and_load(self):
+        import json, tempfile
+        fx = {'coberto': [['0x10', '0x20', 4], ['0x28', '0x30', 2]],
+              'codigo_nao_coberto': [['0x20', '0x28', 2]], 'incerto': []}
+        cmap = {'arquivos': {'OVL/X_1.OVL': {'base': '0x43000', 'faixas': fx},
+                             'OVL/Y_1.OVL': {'base': '0x43000', 'faixas': {
+                                 'coberto': [['0x10', '0x18', 2], ['0x20', '0x30', 4]],
+                                 'codigo_nao_coberto': [], 'incerto': []}}}}
+        doc = cm.build_overlay_code_map(cmap)
+        self.assertEqual(2, doc['schema'])
+        self.assertEqual([['0x43010', '0x43030']], doc['files']['OVL/X_1.OVL']['ranges'])
+        self.assertEqual([['0x43010', '0x43018'], ['0x43020', '0x43030']],
+                         doc['files']['OVL/Y_1.OVL']['ranges'])
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'm.json'
+            path.write_text(json.dumps(doc))
+            self.assertEqual([(0x43010, 0x43018), (0x43020, 0x43030)],
+                             cm.load_overlay_code_map(path)['OVL/Y_1.OVL'])
+            self.assertEqual({}, cm.load_overlay_code_map(Path(d) / 'nada.json'))
+            path.write_text(json.dumps({'schema': 1, 'files': {}}))
+            with self.assertRaises(cm.InputMissing):
+                cm.load_overlay_code_map(path)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -187,12 +187,56 @@ def load_extents(profile_path):
     return out
 
 
-def overlay_metrics(variants, files, extents=None):
+CODE_MAP_ORIGIN = 'F3.0a, f3_0a_code_map.py'
+CODE_MAP_METHOD = ('codigo = palavras classificadas coberto ou codigo_nao_coberto no code_map F3.0a '
+                   '(faixas adjacentes unidas); gaps internos de dados (zeros/padding), '
+                   'cabecalho antes e cauda de tabelas depois ficam fora do denominador')
+
+
+def build_overlay_code_map(code_map):
+    """Converte o code_map.json da F3.0a em subfaixas de codigo [lo,hi) (enderecos fisicos)."""
+    files = {}
+    for name, f in sorted(code_map['arquivos'].items()):
+        base = int(f['base'], 16)
+        spans = sorted((int(lo, 16), int(hi, 16)) for cls in ('coberto', 'codigo_nao_coberto')
+                       for lo, hi, _ in f['faixas'][cls])
+        merged = []
+        for lo, hi in spans:
+            if merged and lo <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], hi)
+            else:
+                merged.append([lo, hi])
+        files[name] = {'ranges': [[f'0x{base + lo:X}', f'0x{base + hi:X}'] for lo, hi in merged]}
+    return {'schema': 2, 'origin': CODE_MAP_ORIGIN, 'method': CODE_MAP_METHOD,
+            'unit': 'enderecos fisicos (mesma base de overlay_base), subfaixas [lo, hi)',
+            'files': files}
+
+
+def load_overlay_code_map(path):
+    """{NOME_MAIUSCULO: [(lo, hi), ...]} ou {} se o mapa estiver ausente."""
+    path = Path(path) if path else None
+    if path is None or not path.is_file():
+        return {}
+    doc = json.loads(path.read_text(encoding='utf-8-sig'))
+    if doc.get('schema') != 2:
+        raise InputMissing(
+            f"overlay_code_map com schema {doc.get('schema')} (esperado 2; regenere com "
+            f'--emit-overlay-code-map): {path}')
+    return {n.upper(): [(int(lo, 16), int(hi, 16)) for lo, hi in v['ranges']]
+            for n, v in doc['files'].items()}
+
+
+def _union_words_in(hit, spans):
+    return sum(union_words(hit, lo, hi - lo) for lo, hi in spans)
+
+
+def overlay_metrics(variants, files, extents=None, code_map=None):
     """files: lista de (name, lba, bytes, base).
 
     extents: {NOME: (lo_fisico, bytes)}; esses arquivos usam o extent declarado como
     denominador (e cobertura recortada nele); os demais, o arquivo inteiro."""
     extents = extents or {}
+    code_map = code_map or {}
     rows, matched_ids = [], set()
     for name, lba, data, base in files:
         hit, miss = match_variants(variants, data, base)
@@ -205,7 +249,7 @@ def overlay_metrics(variants, files, extents=None):
         else:
             cov = union_words(hit, base, len(data))
             words = len(data) // 4
-        rows.append({
+        row = {
             'name': name, 'lba': lba, 'size_bytes': len(data), 'size_words': words,
             'file_size_words': len(data) // 4,
             'denominator': 'extent' if extent else 'file',
@@ -213,12 +257,35 @@ def overlay_metrics(variants, files, extents=None):
             'pct': round(100.0 * cov / words, 4) if words else 0.0,
             'variants_matched': len(hit), 'crc_mismatch': len(miss),
             'entries': len({v['entry'] for v in hit}),
-        })
+        }
+        spans = code_map.get(name.upper())
+        if spans:
+            code_w = sum(hi - lo for lo, hi in spans) // 4
+            in_code = _union_words_in(hit, spans)
+            row.update({
+                'code_words': code_w, 'code_covered_words': in_code,
+                'code_pct': round(100.0 * in_code / code_w, 4) if code_w else 0.0,
+                'covered_outside_code': union_words(hit, base, len(data)) - in_code,
+                'code_ranges': [[f'0x{lo:X}', f'0x{hi:X}'] for lo, hi in spans],
+            })
+        rows.append(row)
     rows.sort(key=lambda r: r['name'])
     tot_words = sum(r['size_words'] for r in rows)
     tot_cov = sum(r['covered_words'] for r in rows)
     unmatched = sum(1 for v in variants if id(v) not in matched_ids)
-    return {
+    coded = [r for r in rows if 'code_words' in r]
+    code_total = None
+    if coded:
+        cw = sum(r['code_words'] for r in coded)
+        cc = sum(r['code_covered_words'] for r in coded)
+        code_total = {
+            'files': len(coded), 'files_without_map': len(rows) - len(coded),
+            'code_words': cw, 'covered_words': cc,
+            'pct': round(100.0 * cc / cw, 4) if cw else 0.0,
+            'covered_outside_code': sum(r['covered_outside_code'] for r in coded),
+            'informative': True,
+        }
+    result = {
         'files': rows,
         'total': {
             'files': len(rows), 'size_words': tot_words, 'covered_words': tot_cov,
@@ -230,6 +297,9 @@ def overlay_metrics(variants, files, extents=None):
             'denominator': 'arquivo inteiro; MOV e QUES.PAC pelo extent declarado em aot/overlays.json',
         },
     }
+    if code_total:
+        result['total']['code'] = code_total
+    return result
 
 
 # ---------------------------------------------------------------- disco
@@ -355,7 +425,10 @@ def build_report(args):
         if not files:
             raise InputMissing('nenhum arquivo OVL/OVL2/OVL3 encontrado no disco')
         extents = load_extents(getattr(args, 'profile', None))
-        report['overlays'] = overlay_metrics(variants, files, extents)
+        code_map_path = getattr(args, 'overlay_code_map', None)
+        code_map = load_overlay_code_map(code_map_path)
+        report['overlays'] = overlay_metrics(variants, files, extents, code_map)
+        report['overlay_code_map'] = str(code_map_path) if code_map else None
         report['overlays_file'] = {'path': str(ov_p), 'selected': selected}
         report['extents_profile'] = str(args.profile) if extents else None
         report['inputs_sha256']['overlays_static'] = sha256(ov_p)
@@ -419,6 +492,17 @@ def print_table(report):
               f"variantes {t['variants_matched']}/{t['variants_total']}, "
               f"unmatched={t['unmatched']}, crc_mismatch={t['crc_mismatch']}, "
               f"entries={t['entries']}")
+        if 'code' in t:
+            print('  -- informativo: denominador de CODIGO (overlay_code_map; nao oficial) --')
+            print(f"  {'arquivo':18s} {'cod.pal':>8s} {'cob.cod':>8s} {'pct':>8s} {'fora':>5s}")
+            for r in report['overlays']['files']:
+                if 'code_words' in r:
+                    print(f"  {r['name']:18s} {r['code_words']:8d} {r['code_covered_words']:8d} "
+                          f"{r['code_pct']:7.2f}% {r['covered_outside_code']:5d}")
+            c = t['code']
+            print(f"  TOTAL por codigo: {c['covered_words']}/{c['code_words']} palavras "
+                  f"({c['pct']:.4f}%), cobertas fora do codigo={c['covered_outside_code']}, "
+                  f"arquivos sem mapa={c['files_without_map']}")
 
 
 def main(argv=None):
@@ -429,6 +513,11 @@ def main(argv=None):
                     help='overlays_static.c de um build; padrao: build-auto-* mais recente por nome')
     ap.add_argument('--profile', default=ROOT / 'aot/overlays.json',
                     help='perfil AOT; declara os extents de MOV e QUES.PAC (denominador)')
+    ap.add_argument('--overlay-code-map', default=ROOT / 'coverage/overlay_code_map.json',
+                    help='faixas de codigo por overlay (metrica informativa por codigo); '
+                         'ausente = so a metrica atual')
+    ap.add_argument('--emit-overlay-code-map', default=None, metavar='CODE_MAP_JSON',
+                    help='gera --overlay-code-map a partir do code_map.json da F3.0a e sai')
     ap.add_argument('--exclusions', default=ROOT / 'coverage/exclusions.json')
     ap.add_argument('--baseline', default=ROOT / 'coverage/baseline.json')
     ap.add_argument('--game-toml', default=ROOT / 'game.toml')
@@ -438,6 +527,14 @@ def main(argv=None):
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--update-baseline', action='store_true')
     args = ap.parse_args(argv)
+    if args.emit_overlay_code_map:
+        doc = build_overlay_code_map(json.loads(
+            Path(args.emit_overlay_code_map).read_text(encoding='utf-8-sig')))
+        out = Path(args.overlay_code_map)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(doc, indent=1, sort_keys=True) + '\n')
+        print(f'overlay_code_map gravado: {out} ({len(doc["files"])} arquivos)')
+        return 0
     try:
         if args.cue is None and not args.skip_overlays:
             args.cue = disc_cue_from_game_toml(need(args.game_toml, 'game.toml'))
