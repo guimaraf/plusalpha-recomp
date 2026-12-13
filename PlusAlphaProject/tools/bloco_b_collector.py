@@ -9,9 +9,14 @@ toda chamada passa por `ro_cmd`, que recusa o que nao esta na lista de leitura.
 Modos:
   --launch --build-dir build-auto-f30b   inicia o jogo (janela normal, controle do usuario),
                                          com COPIA de saves/card1AllUnlock.mcd na pasta da sessao.
-  --attach                               conecta a um jogo ja aberto na porta.
+  --attach                               conecta a um jogo ja aberto na porta (--wait-port S espera o
+                                         jogo abrir; util em paralelo com auto_session.py run).
   --hidden-monitor1                      (so smoke) janela oculta e posicionada no monitor 1,
                                          via auto_session.Session.launch.
+
+Entradas nativas: com o audit (<build-dir>/static-overlays/AOT_STATIC_AUDIT.json, em --launch e
+--attach) o coletor soma os despachos nativos por arquivo do disco (overlay_native.py); o resumo.json
+ganha `nativo` e `overlay_native.py merge` soma varias sessoes. `--no-native` desliga.
 
 Marcas: digite `mark M1 Ryu` no console do coletor, ou acrescente linhas ao arquivo marks.txt da
 pasta de saida. Saida: relatorios/fase3/blocoB/<timestamp>/ (snapshots.jsonl, eventos.jsonl,
@@ -33,6 +38,7 @@ from pathlib import Path
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
 import auto_session as AS  # noqa: E402  (funcoes reaproveitadas: send_command, build_game_command, ...)
+import overlay_native as ON  # noqa: E402  (entradas nativas por arquivo; sem dependencia do coletor)
 
 OUT_BASE = AS.EVIDENCE_BASE / "fase3" / "blocoB"
 SAVES_DIR = AS.PROJECT_ROOT / "saves"
@@ -74,7 +80,7 @@ DEFAULT_ARM += [0x801AB180, 0x801AB190, 0x801AB198, 0x801AB1A0, 0x801AB1D0,
 READ_ONLY_CMDS = {
     "ping", "frame", "dirty_ram_stats", "dispatch_stats", "overlay_loader_status", "read_ram",
     "cd_read_log", "fntrace_arm", "fntrace_arm_clear", "fntrace_dump", "fntrace_armed",
-    "overlay_interp_hot", "static_text_misses", "unknown_dispatch_log",
+    "overlay_interp_hot", "static_text_misses", "unknown_dispatch_log", "overlay_static_entries",
 }
 FN_DUMP_COUNT = 512
 SHUTDOWN_CMD = "quit"  # so via Collector-owned shutdown do jogo que o proprio coletor lancou
@@ -235,6 +241,18 @@ class IsoIndex:
             else:
                 self.files.append((path, ext, max(1, (dsize + 2047) // 2048)))
 
+    def read_file(self, path):
+        """Conteudo do arquivo (em setores inteiros) ou None."""
+        for p, start, n in self.files:
+            if p == path:
+                with open(self.bin_path, "rb") as f:
+                    out = []
+                    for i in range(n):
+                        f.seek((start + i) * self.sector + self.user_off)
+                        out.append(f.read(2048))
+                return b"".join(out)
+        return None
+
     def lookup(self, lba):
         """Arquivo que contem a LBA. O cd_read_log do runtime usa a LBA absoluta do ISO (smoke:
         PL0C_1.OVL = 1266 casa exato), sem o deslocamento de 150 setores do MSF."""
@@ -270,6 +288,7 @@ class Collector:
         self.last_poll = {}
         self.cd_total = 0
         self.fn_seq = 0
+        self.native = None              # ON.NativeTracker (opcional)
         self.class_counts = {}
         self.t0 = time.time()
 
@@ -308,6 +327,19 @@ class Collector:
                 if not cur or cur["file"] != fname:
                     self.region_file[region] = {"file": fname, "lba": lba}
                     events.append({"type": "overlay", "regiao": region, "arquivo": fname, "lba": lba})
+
+    def native_status(self):
+        """'nativo P1 412/1347 P2 398/1390' dos personagens atuais, ou None."""
+        if not self.native:
+            return None
+        parts = []
+        for side, region in (("P1", "PL_1"), ("P2", "PL_2")):
+            cid = self.state.get("p1" if side == "P1" else "p2")
+            f = ram_fighter_file(region, cid)
+            if f:
+                o, t = self.native.progress(f)
+                parts.append(f"{side} {o}/{t}")
+        return ("nativo " + " ".join(parts)) if parts else None
 
     # -- ingestao
     def ingest(self, poll):
@@ -414,6 +446,15 @@ class Collector:
                            "marca": self.mark, "p1": char_name(self.state.get("p1")),
                            "p2": char_name(self.state.get("p2")), "cena": self.state.get("scene")})
 
+        nat = None
+        if self.native is not None and poll.get("native_hits") is not None:
+            # sem a sonda de RAM nao ha residente provado: so contam as entradas de arquivo unico
+            nat = self.native.ingest(poll["native_hits"], poll.get("residents") or {}, frame, self.mark)
+            if nat["novas"] or nat["ambiguas_novas"]:
+                events.append({"type": "nativo_novas", "frame": frame, "marca": self.mark,
+                               "novas": dict(sorted(nat["novas"].items())),
+                               "ambiguas_novas": nat["ambiguas_novas"]})
+
         d = poll.get("dispatch") or {}
         dirty = poll.get("dirty") or {}
         snap = {"t": round(t, 3), "frame": frame, "marca": self.mark,
@@ -425,6 +466,9 @@ class Collector:
                 "fntrace_novos": sum(fn_new.values()),
                 "insns_run": dirty.get("insns_run"), "native_handoffs": dirty.get("native_handoffs"),
                 "miss_total": d.get("miss_total"), "static_hits": d.get("static_hits")}
+        if nat is not None:
+            snap["nativo_observadas"] = nat["observadas_total"]
+            snap["nativo_hits_novos"] = nat["hits_novos"]
         for k in ("falha", "wall_dt_s", "fps"):
             if poll.get(k) is not None:
                 snap[k] = poll[k]
@@ -480,6 +524,8 @@ class Collector:
                                 "p1": r["p1"], "p2": r["p2"], "em_espera": r["em_espera"]}
                                for r in top],
         }
+        if self.native is not None:
+            out["nativo"] = self.native.summary()
         if extra:
             out.update(extra)
         return out
@@ -499,6 +545,35 @@ def ro_cmd(port, name, **kw):
     return AS.send_command(port, req, timeout=10.0)
 
 
+def wait_for_port(port, seconds, ping=None, sleep=time.sleep, clock=time.time):
+    """Espera o debug server responder ao ping (attach em paralelo com auto_session.py run)."""
+    ping = ping or (lambda: ro_cmd(port, "ping"))
+    deadline = clock() + seconds
+    while True:
+        try:
+            ping()
+            return True
+        except OSError:
+            if clock() >= deadline:
+                raise TimeoutError(f"porta {port} nao respondeu em {seconds:g}s")
+            sleep(0.5)
+
+
+def read_bytes(port, addr, n):
+    r = ro_cmd(port, "read_ram", addr=f"0x{addr:08X}", len=n)
+    return bytes.fromhex(r["hex"]) if r.get("ok") else b""
+
+
+def build_probe(em, iso, profile=None, code_map=None):
+    """ResidentProbe com os bytes do disco, ou None se faltar o disco, o perfil ou o mapa."""
+    profile = profile or AS.PROJECT_ROOT / "aot" / "overlays.json"
+    code_map = code_map or AS.PROJECT_ROOT / "coverage" / "overlay_code_map.json"
+    if iso is None or not Path(profile).is_file() or not Path(code_map).is_file():
+        return None
+    images = {f: (base, iso.read_file(f)) for f, base in ON.load_bases(profile).items()}
+    return ON.ResidentProbe(em, {f: v for f, v in images.items() if v[1]}, ON.load_code_ranges(code_map))
+
+
 def read_u8(port, addr):
     r = ro_cmd(port, "read_ram", addr=f"0x{addr:08X}", len=1)
     if not r.get("ok"):
@@ -514,6 +589,9 @@ class Runner:
         arm = parse_arm_list(args.arm) if args.arm else list(DEFAULT_ARM)
         self.arm = [] if args.no_arm else arm
         self.col = Collector(iso=iso, arm=self.arm)
+        self.native_on = False
+        self.probe = None               # ON.ResidentProbe (arquivo residente pela RAM)
+        self.native_checked = False
         self.proc = None
         self.session = None
         self.optional_disabled = set()
@@ -535,6 +613,47 @@ class Runner:
             e.setdefault("t", round(time.time(), 3))
             self.ev_f.write(json.dumps(e, ensure_ascii=False) + "\n")
         self.ev_f.flush()
+
+    def setup_native(self):
+        """Liga o rastreador de entradas nativas se houver audit; sem audit segue sem essa parte."""
+        if getattr(self.args, "no_native", False):
+            return
+        bd = self.args.build_dir
+        audit = Path(bd) / "static-overlays" / "AOT_STATIC_AUDIT.json" if bd else None
+        if audit is None or not audit.is_file():
+            self.emit([{"type": "aviso", "msg": "entradas nativas desligadas: AOT_STATIC_AUDIT.json "
+                        "ausente (informe --build-dir)", "audit": str(audit) if audit else None}])
+            return
+        try:
+            em = ON.EntryMap.load(audit)
+        except (OSError, ValueError, KeyError) as exc:
+            self.emit([{"type": "aviso", "msg": f"entradas nativas desligadas: audit ilegivel ({exc!r})"}])
+            return
+        self.col.native = ON.NativeTracker(em)
+        self.native_on = True
+        self.probe = build_probe(em, self.col.iso)
+        if self.probe is None:
+            self.emit([{"type": "aviso", "msg": "sem disco, perfil ou mapa de codigo: so contam "
+                        "as entradas que pertencem a um unico arquivo"}])
+        _, bad = em.pair_report()
+        self.emit([{"type": "nativo_pronto", "audit": str(audit), "sha256": em.sha256,
+                    "arquivos": len(em.files), "entradas": em.n_entries,
+                    "personagens_nao_unidos": sorted(bad)}])
+
+    def poll_native(self, p):
+        if not self.native_on:
+            return
+        send = lambda name, **kw: ro_cmd(self.port, name, **kw)  # noqa: E731
+        try:
+            if not self.native_checked:
+                ON.check_runtime(send, self.col.native.em)
+                self.native_checked = True
+            if self.probe is not None:
+                p["residents"] = self.probe.residents(lambda a, n: read_bytes(self.port, a, n))
+            p["native_hits"] = ON.query_hits(send)
+        except ON.OverlayNativeError as exc:
+            self.native_on = False
+            self.emit([{"type": "nativo_desligado", "cmd": "overlay_static_entries", "erro": str(exc)}])
 
     # -- armar fntrace (estado do runtime, nao do jogo)
     def arm_fntrace(self):
@@ -578,6 +697,7 @@ class Runner:
             p["cd_new"] = []
         # fntrace: entradas novas por faixa
         p["fn_entries"] = self.poll_fntrace()
+        self.poll_native(p)
         # opcionais (podem nao existir neste runtime)
         for name, kw in (("overlay_interp_hot", dict(sort="insns", min_entries=1, offset=0, limit=64)),
                          ("static_text_misses", {"class": "all", "offset": 0, "limit": 64})):
@@ -711,6 +831,7 @@ class Runner:
         a = self.args
         if not a.no_console:
             threading.Thread(target=self.console_thread, daemon=True).start()
+        self.setup_native()
         self.arm_fntrace()
         self.emit([self.col.set_mark(a.mark or NO_MARK)])
         t_start = time.time()
@@ -728,10 +849,11 @@ class Runner:
                     next_poll = time.time() + a.interval
                     if snap and time.time() - self.last_status > 10:
                         self.last_status = time.time()
+                        ns = self.col.native_status()
                         print(f"[f{snap['frame']}] cena={snap['cena_nome']} modo={snap['modo_nome']} "
                               f"p1={snap['p1']} p2={snap['p2']} marca='{snap['marca']}' "
                               f"pcs={snap['pcs_interpretados']} novos={snap['pcs_novos']} "
-                              f"fn={snap['fntrace_novos']}", flush=True)
+                              f"fn={snap['fntrace_novos']}" + (f" {ns}" if ns else ""), flush=True)
                     if not self.game_alive():
                         reason = "jogo_fechado"
                         break
@@ -825,11 +947,15 @@ def main(argv=None):
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--launch", action="store_true", help="inicia o jogo com card copiado")
     g.add_argument("--attach", action="store_true", help="conecta a um jogo ja aberto")
-    ap.add_argument("--build-dir", help="PlusAlphaProject/build-auto-* (com --launch)")
+    ap.add_argument("--build-dir", help="PlusAlphaProject/build-auto-* (obrigatorio com --launch; "
+                    "com --attach fornece o audit das entradas nativas)")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--interval", type=float, default=2.0, help="segundos entre polls (padrao 2)")
     ap.add_argument("--arm", help="PCs do fntrace separados por virgula (padrao: alvos em espera)")
-    ap.add_argument("--no-arm", action="store_true")
+    ap.add_argument("--no-arm", action="store_true", help="nao arma/limpa o fntrace (rotas armam o proprio)")
+    ap.add_argument("--no-native", action="store_true", help="nao rastreia entradas nativas de overlay")
+    ap.add_argument("--wait-port", type=float, default=0,
+                    help="segundos esperando o jogo abrir a porta antes de comecar (padrao 0)")
     ap.add_argument("--out-base", default=str(OUT_BASE))
     ap.add_argument("--mark", help="marca inicial")
     ap.add_argument("--duration", type=float, default=0, help="encerra apos N segundos (smoke)")
@@ -845,6 +971,8 @@ def main(argv=None):
         ap.error("--hidden-monitor1 so com --launch")
     if args.interval < 0.2:
         ap.error("--interval minimo 0.2")
+    if args.wait_port < 0:
+        ap.error("--wait-port nao pode ser negativo")
 
     build_dir = AS.resolve_build_dir(args.build_dir) if args.build_dir else None
     args.build_dir = build_dir
@@ -877,6 +1005,9 @@ def main(argv=None):
                 r.proc = proc
                 extra["lancamento"] = {"comando": cmd, "pid": proc.pid}
             print("jogo no ar; digite `mark <texto>` para marcar, `fim` para encerrar.", flush=True)
+        if args.attach and args.wait_port > 0:
+            print(f"aguardando o jogo na porta {args.port} (ate {args.wait_port:g}s)...", flush=True)
+            wait_for_port(args.port, args.wait_port)
         reason = r.loop()
     except KeyboardInterrupt:
         reason = "ctrl_c"

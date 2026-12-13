@@ -49,6 +49,12 @@ TELEMETRY_KEYS = {"dispatch_stats", "overlay_interp_hot", "static_text_misses",
                   "dirty_ram_stats", "segment_misses", "phase_profile", "latency",
                   "dispatch_misses"}
 OVERLAY_SOURCES = ("aot", "retained")
+# O jogo le o controle fisico mesmo oculto e sem foco, e entre dois `press` esses botoes entrariam na
+# rota. Nas execucoes autonomas o SDL nao abre nenhum controle; a porta TCP continua injetando.
+NO_HOST_PADS = {"SDL_XINPUT_ENABLED": "0", "SDL_JOYSTICK_RAWINPUT": "0", "SDL_JOYSTICK_HIDAPI": "0",
+                "SDL_JOYSTICK_WGI": "0", "SDL_JOYSTICK_GAMEINPUT": "0", "SDL_DIRECTINPUT_ENABLED": "0",
+                "SDL_JOYSTICK_DIRECTINPUT": "0", "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "0",
+                "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT": "0x0000/0x0000"}
 SHOT_DISPLAY_RETRIES = 8  # novas tentativas se o guest apagou o display (GP1 03h)
 SHOT_DISPLAY_WAIT_FRAMES = 15
 STATIC_MATCH_CACHE_CAP = 16384  # overlay_loader.c: cache de CRC dos overlays estaticos
@@ -625,10 +631,11 @@ class Session:
                                  bios if bios.is_file() else None)
         if not port_is_free(self.port):
             raise RuntimeError(f"porta {self.port} ocupada; nao lanco.")
-        env = dict(os.environ, SDL_AUDIO_DRIVER="dummy")
+        extra = dict(NO_HOST_PADS, SDL_AUDIO_DRIVER="dummy")
+        env = dict(os.environ, **extra)
         self.sample_focus("antes_do_lancamento")
         self.record["command"] = cmd
-        self.record["env_extra"] = {"SDL_AUDIO_DRIVER": "dummy"}
+        self.record["env_extra"] = extra
         out = open(self.evidence / "game_stdout.log", "w", encoding="utf-8", errors="replace")
         err = open(self.evidence / "game_stderr.log", "w", encoding="utf-8", errors="replace")
         t0 = time.time()

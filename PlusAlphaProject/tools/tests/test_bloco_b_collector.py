@@ -1,3 +1,4 @@
+import json
 import os
 import struct
 import sys
@@ -7,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bloco_b_collector as C  # noqa: E402
+import overlay_native as ON  # noqa: E402
 
 
 def poll(frame, per_pc=(), scene=1, mode=5, p1=12, p2=15, cd=(), fn=(), t=None):
@@ -168,6 +170,172 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(t["marcas"], {"M1 Ryu": 2})
         self.assertEqual(s["alvos_em_espera_com_hit"], ["0x8015547C"])
         self.assertEqual(s["alvos_em_espera"]["0x801AB180"]["hits"], 0)
+
+
+def native_map():
+    v = lambda e, r: {"entry": e, "crc": "0x0", "matched_recipe": r}  # noqa: E731
+    return ON.EntryMap([v("0x80043000", "012-OVL/PL0C_1.OVL"), v("0x80043010", "012-OVL/PL0C_1.OVL"),
+                        v("0x80043000", "013-OVL/PL0D_1.OVL"),
+                        v("0x8008CA10", "038-OVL2/PL0C_2.OVL"),
+                        v("0x800E76A0", "057-OVL3/MOV.OVL@800E76A0+1664"),
+                        v("0x800E76A0", "058-OVL3/QUES.PAC@800E64D8+3134")], sha256="s")
+
+
+class NativeIntegrationTests(unittest.TestCase):
+    def test_overlay_static_entries_is_read_only_cmd(self):
+        self.assertIn("overlay_static_entries", C.READ_ONLY_CMDS)
+
+    def test_ingest_tracks_native_and_reports(self):
+        c = C.Collector()
+        c.native = ON.NativeTracker(native_map())
+        c.set_mark("M1 Ryu")
+        s1, e1 = c.ingest(dict(poll(1, p1=12, p2=12), native_hits={}))
+        s2, e2 = c.ingest(dict(poll(2, p1=12, p2=12), native_hits={0x80043010: 4, 0x8008CA10: 1}))
+        self.assertEqual(s2["nativo_observadas"], 2)
+        self.assertEqual(s2["nativo_hits_novos"], 5)
+        ev = [e for e in e2 if e["type"] == "nativo_novas"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["novas"], {"OVL/PL0C_1.OVL": 1, "OVL2/PL0C_2.OVL": 1})
+        # sem entradas novas: sem evento
+        _, e3 = c.ingest(dict(poll(3, p1=12, p2=12), native_hits={0x80043010: 6, 0x8008CA10: 1}))
+        self.assertEqual([e for e in e3 if e["type"] == "nativo_novas"], [])
+        # residente provado pela RAM atribui a entrada compartilhada
+        c.ingest(dict(poll(4, p1=12, p2=12), native_hits={0x80043000: 2, 0x80043010: 6, 0x8008CA10: 1},
+                      residents={"PL_1": {"OVL/PL0C_1.OVL"}}))
+        sm = c.summary()
+        self.assertEqual(sm["nativo"]["arquivos"]["OVL/PL0C_1.OVL"]["entradas_observadas"], 2)
+        self.assertEqual(sm["nativo"]["audit_sha256"], "s")
+        self.assertEqual(c.native_status(), "nativo P1 2/2 P2 1/1")
+        # campos antigos continuam
+        self.assertIn("pcs_fora_bios_quarentena", sm)
+
+    def test_no_native_keeps_summary_and_snapshot(self):
+        c = C.Collector()
+        snap, _ = c.ingest(poll(1))
+        self.assertNotIn("nativo_observadas", snap)
+        self.assertNotIn("nativo", c.summary())
+        self.assertIsNone(c.native_status())
+
+    def test_without_probe_shared_entries_are_never_attributed(self):
+        c = C.Collector()
+        c.native = ON.NativeTracker(native_map())
+        c.ingest(dict(poll(1, p1=12, p2=12), native_hits={}))
+        c.ingest(dict(poll(2, p1=12, p2=12), native_hits={0x80043000: 2}))      # PL0C ou PL0D
+        n = c.summary()["nativo"]
+        self.assertEqual(n["entradas_observadas_total"], 0)
+        self.assertEqual(n["ambiguas"]["entradas"], 1)
+
+
+class FakeArgs:
+    def __init__(self, **kw):
+        self.port = 1
+        self.arm = None
+        self.no_arm = False
+        self.no_native = False
+        self.build_dir = None
+        self.interval = 2.0
+        self.__dict__.update(kw)
+
+
+class RunnerTests(unittest.TestCase):
+    def _runner(self, d, **kw):
+        return C.Runner(FakeArgs(**kw), Path(d), None)
+
+    def _record(self, entries=1):
+        sent = []
+
+        def fake(port, name, **kw):
+            if name not in C.READ_ONLY_CMDS:
+                raise PermissionError(name)
+            sent.append(name)
+            if name == "frame":
+                return {"ok": True, "frame": 5}
+            if name == "read_ram":
+                return {"ok": True, "hex": "01"}
+            if name == "cd_read_log":
+                return {"ok": True, "total": 0, "entries": []}
+            if name == "overlay_static_entries":
+                return {"ok": True, "range_hit_entries": 1, "entries": entries, "range_variants": 1,
+                        "top": [{"addr": "0x80043010", "variants": 1, "hits": 3}]}
+            return {"ok": True}
+        return sent, fake
+
+    def test_no_arm_never_touches_fntrace(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._runner(d, no_arm=True)
+            sent, fake = self._record()
+            old = C.ro_cmd
+            C.ro_cmd = fake
+            try:
+                r.arm_fntrace()
+                r.poll()
+            finally:
+                C.ro_cmd = old
+                r.close()
+            self.assertEqual([n for n in sent if n.startswith("fntrace")], [])
+            self.assertIn("frame", sent)
+
+    def test_native_off_without_audit_and_poll_with_audit(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._runner(d, build_dir=Path(d) / "nada")
+            r.setup_native()
+            self.assertFalse(r.native_on)
+            r.close()
+            ev = [json.loads(x) for x in (Path(d) / "eventos.jsonl").read_text().splitlines()]
+            self.assertEqual(ev[0]["type"], "aviso")
+        with tempfile.TemporaryDirectory() as d:
+            bd = Path(d) / "b" / "static-overlays"
+            bd.mkdir(parents=True)
+            (bd / "AOT_STATIC_AUDIT.json").write_text(json.dumps(
+                {"variants": [{"entry": "0x80043010", "matched_recipe": "012-OVL/PL0C_1.OVL"}]}), encoding="utf-8")
+            out = Path(d) / "o"
+            out.mkdir()
+            r = C.Runner(FakeArgs(build_dir=Path(d) / "b"), out, None)
+            r.setup_native()
+            self.assertTrue(r.native_on)
+            sent, fake = self._record()
+            old = C.ro_cmd
+            C.ro_cmd = fake
+            try:
+                p = r.poll()
+            finally:
+                C.ro_cmd = old
+            self.assertEqual(p["native_hits"], {0x80043010: 3})
+            self.assertIn("overlay_static_entries", sent)
+            # jogo de outra build: desliga em vez de atribuir errado
+            r.native_checked = False
+            C.ro_cmd = self._record(entries=2)[1]
+            try:
+                self.assertNotIn("native_hits", r.poll())
+            finally:
+                C.ro_cmd = old
+            self.assertFalse(r.native_on)
+            r.close()
+            # --no-native desliga
+            r2 = C.Runner(FakeArgs(build_dir=Path(d) / "b", no_native=True), out, None)
+            r2.setup_native()
+            self.assertFalse(r2.native_on)
+            r2.close()
+
+    def test_wait_for_port(self):
+        calls = {"n": 0}
+
+        def ping():
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise ConnectionRefusedError()
+        self.assertTrue(C.wait_for_port(1, 10, ping=ping, sleep=lambda s: None))
+        self.assertEqual(calls["n"], 3)
+        t = [0.0]
+
+        def clock():
+            t[0] += 1.0
+            return t[0]
+
+        def never():
+            raise ConnectionRefusedError()
+        with self.assertRaises(TimeoutError):
+            C.wait_for_port(1, 3, ping=never, sleep=lambda s: None, clock=clock)
 
 
 class IsoTests(unittest.TestCase):
