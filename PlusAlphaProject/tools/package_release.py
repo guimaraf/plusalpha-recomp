@@ -92,7 +92,7 @@ def create_archive(output, archive):
     print(f'ZIP verificado: {archive} ({archive.stat().st_size / 1024**2:.2f} MiB)')
 
 
-def package(build, output, ucrt, archive=None):
+def package(build, output, ucrt, archive=None, overlay_source='aot'):
     project = Path(__file__).resolve().parents[1]
     repo = project.parent
     build, output, ucrt = build.resolve(), output.resolve(), ucrt.resolve()
@@ -113,6 +113,11 @@ def package(build, output, ucrt, archive=None):
                     'PSX_STATIC_RUNTIME:BOOL=ON', 'RNET_ENABLE_ICE:BOOL=ON'):
         if setting not in cache.splitlines():
             raise ValueError(f'Build release esperada: {setting}')
+    # A release ships the overlays generated from the disc. The old retained set
+    # covers less code, so it is packaged only when asked for explicitly.
+    if overlay_source == 'aot' and 'PSX_OVERLAY_SOURCE:STRING=aot' not in cache.splitlines():
+        raise ValueError('A build nao usa os overlays gerados do disco (PSX_OVERLAY_SOURCE=aot). '
+                         'Para empacotar uma build antiga, use --overlay-source retained (no build_release.ps1: -OverlaySource retained).')
     binary = build / 'exPlusAlpha.exe'
     objdump, strip = ucrt / 'objdump.exe', ucrt / 'strip.exe'
     launcher_profile = project / 'recomplauncher.json'
@@ -203,8 +208,9 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--ucrt-bin', type=Path, required=True)
     parser.add_argument('--zip-path', type=Path)
+    parser.add_argument('--overlay-source', choices=('aot', 'retained'), default='aot')
     args = parser.parse_args()
     try:
-        package(args.build, args.output, args.ucrt_bin, args.zip_path)
+        package(args.build, args.output, args.ucrt_bin, args.zip_path, args.overlay_source)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'Release recusada: {error}\n')

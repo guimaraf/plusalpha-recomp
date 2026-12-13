@@ -82,7 +82,8 @@ class ReleaseArchiveTests(unittest.TestCase):
                 'CMAKE_BUILD_TYPE:STRING=Release', 'PSX_DEBUG_TOOLS:BOOL=OFF',
                 'PSX_SETUP_WIZARD:BOOL=OFF', 'PSX_NETPLAY:BOOL=ON',
                 'BUILD_DECOUPLED_LAUNCHER:BOOL=OFF', 'PSX_RECOMP_UI:BOOL=ON',
-                'PSX_STATIC_RUNTIME:BOOL=ON', 'RNET_ENABLE_ICE:BOOL=ON')))
+                'PSX_STATIC_RUNTIME:BOOL=ON', 'RNET_ENABLE_ICE:BOOL=ON',
+                'PSX_OVERLAY_SOURCE:STRING=aot')))
             for name in ('exPlusAlpha.exe', 'exPlusAlpha.execution.json', 'game.toml',
                          'sfexp.png', 'psx_game_version.txt'):
                 (build / name).write_text('fixture')
@@ -118,6 +119,35 @@ class ReleaseArchiveTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'CMAKE_BUILD_TYPE'):
                 release.package(build, root / 'output', root / 'ucrt')
             self.assertFalse((root / 'output').exists())
+
+    RELEASE_CACHE = (
+        'CMAKE_BUILD_TYPE:STRING=Release', 'PSX_DEBUG_TOOLS:BOOL=OFF',
+        'PSX_SETUP_WIZARD:BOOL=OFF', 'PSX_NETPLAY:BOOL=ON',
+        'BUILD_DECOUPLED_LAUNCHER:BOOL=OFF', 'PSX_RECOMP_UI:BOOL=ON',
+        'PSX_STATIC_RUNTIME:BOOL=ON', 'RNET_ENABLE_ICE:BOOL=ON')
+
+    def overlay_gate(self, cache_lines, **kwargs):
+        """Erro de package() numa build sem arquivos: so as guardas do cache sao exercitadas."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / 'build'
+            build.mkdir()
+            (build / 'CMakeCache.txt').write_text('\n'.join(cache_lines))
+            with self.assertRaises(ValueError) as caught:
+                release.package(build, root / 'output', root / 'ucrt', **kwargs)
+            self.assertFalse((root / 'output').exists())
+            return str(caught.exception)
+
+    def test_build_without_disc_overlays_is_refused_by_default(self):
+        for extra in ((), ('PSX_OVERLAY_SOURCE:STRING=retained',)):
+            with self.subTest(extra=extra):
+                self.assertIn('PSX_OVERLAY_SOURCE=aot', self.overlay_gate(self.RELEASE_CACHE + extra))
+
+    def test_overlay_gate_accepts_aot_and_explicit_retained(self):
+        aot = self.RELEASE_CACHE + ('PSX_OVERLAY_SOURCE:STRING=aot',)
+        self.assertIn('Arquivo obrigatorio ausente', self.overlay_gate(aot))
+        self.assertIn('Arquivo obrigatorio ausente',
+                      self.overlay_gate(self.RELEASE_CACHE, overlay_source='retained'))
 
 
 if __name__ == '__main__':

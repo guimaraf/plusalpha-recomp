@@ -374,9 +374,10 @@ antigo e não usa `game_core.dll`/`compileBuild`. Os scripts S1-309 e os antigos
 ### Fonte dos overlays: AOT do disco (padrão) ou retidas (fallback)
 
 `tools/build_online.ps1 -OverlaySource aot|retained` escolhe a origem dos
-overlays estáticos (Fase 1 de `docs/PLANO_100.md`). O padrão é `aot`; `-Release`
-e `-RetainedOverlayDir` mantêm `retained` quando `-OverlaySource` não é informado,
-então o release segue nas retidas até a sensação de jogo ser validada.
+overlays estáticos (Fase 1 de `docs/PLANO_100.md`). O padrão é `aot`, também com
+`-Release`. Informar `-RetainedOverlayDir` sem `-OverlaySource` seleciona `retained`.
+`build_release.ps1` aceita o mesmo `-OverlaySource` e o `package_release.py` recusa
+uma build sem os overlays do disco, salvo com `--overlay-source retained`.
 
 - `aot`: roda `psxrecomp/tools/aot_overlay_pipeline.py static` com o perfil
   versionado `aot/overlays.json` (gerado por `aot/gen_profile.py`, que só lê o
@@ -404,7 +405,8 @@ QUES.PAC usam o extent declarado em `aot/overlays.json` como denominador
 O build agora exige o conjunto promovido S1-309: 2.219 DLLs do inventário,
 2.086 unidades C e 4.748 entradas/variantes antes da deduplicação. A origem
 padrão é `buildTele-s1-309-bezeus/static_overlays/`. O preparador apenas lê essa
-pasta; os fontes e o EXE estáveis não são modificados.
+pasta; os fontes e o EXE estáveis não são modificados. Se essa pasta não existir, a
+build com `retained` falha; a `aot` não depende dela.
 
 `tools/prepare_retained_overlays.py` valida o inventário e as definições usadas
 pelo dispatcher e copia os corpos nativos, byte a byte, para

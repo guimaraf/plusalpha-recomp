@@ -15,8 +15,8 @@ param(
     [ValidatePattern('^build-[A-Za-z0-9_-]+$')]
     [string]$BuildDirName = 'build-online-static',
     [string]$StaticOverlayDir = '',
-    # aot: overlays gerados direto do disco (aot/overlays.json); retained: retidas (fallback).
-    # Sem o parametro explicito, -Release e -RetainedOverlayDir mantem as retidas.
+    # aot: overlays gerados direto do disco (aot/overlays.json), tambem em -Release.
+    # retained: retidas (fallback), so com -OverlaySource retained ou -RetainedOverlayDir.
     [ValidateSet('aot', 'retained')]
     [string]$OverlaySource = 'aot',
     # Geracao isolada por lote: fontes do EXE em -GeneratedDir (nao toca generated-online) a partir
@@ -35,7 +35,7 @@ if (-not $Msys2Root) { $Msys2Root = Resolve-PlusAlphaMsys2Root }
 Add-PlusAlphaMsys2ToPath $Msys2Root
 
 $ErrorActionPreference = 'Stop'
-if (-not $PSBoundParameters.ContainsKey('OverlaySource') -and ($Release -or $RetainedOverlayDir)) {
+if (-not $PSBoundParameters.ContainsKey('OverlaySource') -and $RetainedOverlayDir) {
     $OverlaySource = 'retained'
 }
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

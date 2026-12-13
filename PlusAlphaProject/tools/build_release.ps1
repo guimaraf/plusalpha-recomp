@@ -12,7 +12,9 @@ param(
     [ValidateSet('SDL3', 'SDL2')][string]$SdlBackend = 'SDL3',
     [string]$BiosPath = '',
     [string]$RetainedOverlayDir = '',
-    [string]$OutputDir = ''
+    [string]$OutputDir = '',
+    # aot: overlays gerados do disco (padrao). retained: conjunto antigo, so como fallback.
+    [ValidateSet('aot', 'retained')][string]$OverlaySource = 'aot'
 )
 # Toolchain: tools\msys64 / tools\python do repo quando existirem (ver toolchain_paths.ps1).
 . (Join-Path $PSScriptRoot 'toolchain_paths.ps1')
@@ -20,6 +22,12 @@ if (-not $Msys2Root) { $Msys2Root = Resolve-PlusAlphaMsys2Root }
 Add-PlusAlphaMsys2ToPath $Msys2Root
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ($RetainedOverlayDir) {
+    if ($PSBoundParameters.ContainsKey('OverlaySource') -and $OverlaySource -ne 'retained') {
+        throw '-RetainedOverlayDir so se aplica a -OverlaySource retained.'
+    }
+    $OverlaySource = 'retained'
+}
 if ($Generate -and $PackageOnly) { throw '-Generate nao pode ser usado com -PackageOnly.' }
 if ($BiosPath -and $PackageOnly) { throw '-BiosPath nao se aplica a -PackageOnly; nenhuma compilacao ocorre nesse modo.' }
 if ($Incremental -and ($PackageOnly -or -not $BuildDirName)) {
@@ -62,6 +70,7 @@ if (-not $PackageOnly) {
         Msys2Root = $Msys2Root
         SdlBackend = $SdlBackend
         BiosPath = $BiosPath
+        OverlaySource = $OverlaySource
     }
     if ($RetainedOverlayDir) { $BuildArgs.RetainedOverlayDir = $RetainedOverlayDir }
     Write-Host "Release: $BuildDir" -ForegroundColor Cyan
@@ -70,7 +79,7 @@ if (-not $PackageOnly) {
 $Python = (Resolve-PlusAlphaPython)
 $PackageArgs = @('-B', (Join-Path $PSScriptRoot 'package_release.py'),
     '--build', $BuildDir, '--output', $OutputDir,
-    '--ucrt-bin', (Join-Path $Msys2Root 'ucrt64\bin'))
+    '--ucrt-bin', (Join-Path $Msys2Root 'ucrt64\bin'), '--overlay-source', $OverlaySource)
 if (-not $NoZip) { $PackageArgs += @('--zip-path', $ArchivePath) }
 & $Python @PackageArgs
 if ($LASTEXITCODE -ne 0) { throw "Empacotamento falhou: $LASTEXITCODE" }
