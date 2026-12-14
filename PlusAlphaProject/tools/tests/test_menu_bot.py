@@ -38,8 +38,8 @@ class CardTest(unittest.TestCase):
 
     def test_walks_answer_no_before_yes_and_use_valid_buttons(self):
         names = [n for n, _ in MB.walks()]
-        self.assertEqual(len(names), 12)
-        self.assertEqual([n.endswith("sim") for n in names], [False] * 6 + [True] * 6)
+        self.assertEqual(len(names), 8)                 # 2 linhas x 2 slots x Nao e Sim
+        self.assertEqual([n.endswith("sim") for n in names], [False] * 4 + [True] * 4)
         for _, steps in MB.walks():
             for b, w in steps:
                 AS.buttons_word([b])

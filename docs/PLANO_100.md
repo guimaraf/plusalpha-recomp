@@ -543,6 +543,14 @@ Micro-lotes conforme a governança de `docs/newWords.md`: pré-auditoria do fech
   - **Segunda passada** (`overlay_sweep.py --second-pass`): os comandos vêm das tabelas do próprio personagem (`overlay_moves.py`), só um lado ataca e cada golpe vai até o fim. Rodou com `01`, `08`, `13`, `16` e `17`.
   - **Pontos que o jogo não executa:** a análise estática separou 49 provados (26 valem só para outro id, 23 não têm nenhuma referência no disco) e 55 prováveis, quase todos o tratamento de fim de animação que a troca para o estado de recuperação antecipa. Nenhum deles aparece entre os observados. O teto real fica abaixo dos 10.644.
   - **Casos difíceis ficam com o usuário** (pedido de 2026-12-13), a começar pela fase bônus. Lista em `pendencia.md`, §1.
+  - **Menus, opções e Expert (2026-12-14):** 768 de 1.211 pontos dos modos (63,4%), contra 540 no dia anterior; no total, 9.043 de 10.644 (85,0%). 0 misses e nenhum PC de overlay interpretado.
+    - `menu_bot.py` rodou com os seis cartões de teste: `MC_M.OVL` 259/399. O menu desta versão só tem DATA LOAD e DATA SAVE.
+    - `mode_bot.py` (novo) cobre Option Plus, TIPS, ranking, som, filmes e uma lição de cada tipo do Expert: `OPTS.OVL` 302/302, `MOV.OVL` 77/101 e `QUES.PAC` 99/106. As quatro linhas extras do Option Plus só abrem por código no Mode Select ou ao zerar o Arcade.
+    - Conclusão do Expert (220º e 304º testes) observada com 219 e 303 testes marcados só na RAM de uma sessão separada, com autorização do usuário.
+    - **O jogo não alcança 102 pontos dos modos:** 82 do AUTO SAVE, desativado nesta versão (nenhuma escrita liga o bit 17 de `0x801E98BC`, e a terceira entrada do `MC_M` não tem leitor), 16 do MOV sem referência no disco e 4 de dois tipos de desafio que nenhuma das 304 lições usa.
+    - Outros 66 só rodam com defeito físico: avisos de cartão danificado ou arrancado (58) e tempo esgotado do decodificador de vídeo (8).
+    - Registro: `relatorios\fase3\nativo\alcance\inalcancaveis_modos.json`.
+  - **`0x8015547C` executado (2026-12-14):** 13 blocos, de `0x8015547C` a `0x80155594`, 0 misses. É a provocação do boneco do Expert (Evil Ryu, `PL12`): ao perder o último golpe de um combo, `0x800E76E0` sorteia 1 em 32 e manda o boneco fazer ↑↑↓↓←→←→ MP LP (`0x8004324C`). A rota `versus_pl0c_pl12` falhava porque usava Select e Start no fim e porque o golpe exige o bit `0x2000` de `0x801D636C`, ligado só no Expert (`0x80159728`). Evidência: `relatorios\fase3\nativo\expert_boneco2\`.
   - Evidência: `relatorios\fase3\nativo\`.
 - **Bloco C — autônomo, depois do manual:**
   - F3-L finais: lotes com os PCs novos da M1 a M4.

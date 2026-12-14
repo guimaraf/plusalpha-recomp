@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 2026-12-13. Aqui fica só o que está aberto. O que já foi feito está em [`docs/pendenciasResolvidas.md`](docs/pendenciasResolvidas.md), e o plano completo em [`docs/PLANO_100.md`](docs/PLANO_100.md).
+Atualizado em 2026-12-14. Aqui fica só o que está aberto. O que já foi feito está em [`docs/pendenciasResolvidas.md`](docs/pendenciasResolvidas.md), e o plano completo em [`docs/PLANO_100.md`](docs/PLANO_100.md).
 
 **Onde estamos:** Fase 3 em andamento. Robôs estão provando a execução nativa dos overlays (ver §3); os testes manuais (Bloco B) vêm depois, só com o que eles não alcançarem.
 
@@ -9,7 +9,7 @@ Atualizado em 2026-12-13. Aqui fica só o que está aberto. O que já foi feito 
 | EXE | 174.051 de 174.210 palavras de código (99,9087%); faltam 159 |
 | Overlays, métrica oficial | 80,4301% (conta também os dados dos arquivos) |
 | Overlays, só código (informativa) | 328.027 de 328.027 (100%) |
-| Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-13) | 8.731 de 10.644 (82,0%); 0 interpretados |
+| Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-14) | 9.043 de 10.644 (85,0%); 0 interpretados |
 
 Build de referência: `PlusAlphaProject\build-auto-f30b`.
 
@@ -22,15 +22,15 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
   - Os casos difíceis ficam com o usuário; o agente não insiste neles.
   - A lista entra depois da segunda passada do robô. Até lá, a cobertura por personagem muda a cada grupo.
 - [ ] **Fase bônus (pedido do usuário, 2026-12-13: fica com ele):** `BONUS.OVL` está em 0 de 272 pontos de entrada.
-  - Como abrir: carregar o card com tudo liberado; ou, com o cursor em Practice, Select, cima, frente, cima, frente, Select (um som confirma).
+  - Como abrir: carregar o card com tudo liberado; ou, no Mode Select, com o cursor em Practice: Select, cima, cima, direita, cima, direita, cima, Select (um som confirma). Sequência conferida na tabela do EXE (`0x801B68C4`) e no texto da Tip 15.
   - O que fazer: jogar até o fim, perder uma vez, ver o replay e o menu de replay, usar Restart e chegar à tela de pontos e iniciais.
-- [ ] **M2, Expert até o fim:** cumprir os 16 desafios e ver a tela de conclusão. É o teste que decide as 159 palavras (§2).
-  - Plano: usar o Ken, parar no 15º desafio e guardar um save, para repetir a conclusão com o coletor ligado.
-  - Plano B: marcar a lição como concluída na RAM, só com autorização do usuário, em sessão separada e com memory card de teste.
+- [x] **M2, Expert até o fim:** feita pelo robô em 2026-12-14; não é mais preciso jogar.
+  - As telas de conclusão dependem do total de testes aprovados entre todos os personagens: uma mensagem no 220º e "ALL CLEAR!" com a ilustração do elenco no 304º.
+  - Com autorização do usuário, 219 e 303 testes foram marcados só na RAM de uma sessão separada, com cópia do card, e a lição 1 da Hokuto foi cumprida de verdade nos dois casos.
+  - `card1.mcd` e `card1AllUnlock.mcd` já têm 304 de 304 testes, então neles essas telas não aparecem mais.
 - [ ] **M3, telas que faltam:**
   - ranking e entrada de nome no Survival (é preciso vencer lutas);
-  - pausa durante o replay;
-  - itens do OPTION PLUS além de Enemy, o único que respondeu na rota automática.
+  - pausa durante o replay.
 - [ ] **M4, memory card e Arcade até o final:** endings e créditos. O robô zerou o Arcade com o Ryu em 2026-12-13 e observou `END.OVL` e `MC_I.OVL` em execução nativa; faltam os outros endings. Para ver o final normal, é preciso zerar sem perfects, senão entra a luta secreta contra o Akuma.
 - [ ] **M5, Skullomania:** comparar com o MiSTer o cancelamento de especial de level 2, que no recomp fica cerca de 1 s desenhando a cada 2 ou 3 vblanks.
 - [ ] **M6, sensação de jogo:** depois do Bloco C.
@@ -38,13 +38,13 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
 
 ## 2. Decisões do usuário
 
-- [ ] **159 palavras do EXE em espera,** sem seed e sem exclusão até a M2. Se nada delas aparecer, o usuário decide o corte.
+- [ ] **159 palavras do EXE:** a M2 já rodou e resolveu a maior parte da dúvida. Falta o seu aval para as duas primeiras linhas.
 
-  | Faixa | Palavras | Situação |
-  |---|---:|---|
-  | `0x8015547C` | 75 | Handler de PL0C/PL12, alcançável por tabela de overlay; nunca visto executando |
-  | Cluster `0x801AB180` | 47 | Sem nenhuma referência encontrada |
-  | Padding e dados | 37 | 14 de padding e 23 de dados; não são código executável nesses endereços |
+  | Faixa | Palavras | Situação | Proposta |
+  |---|---:|---|---|
+  | `0x8015547C` | 75 | **Vista executando em 2026-12-14** (13 blocos, 0 misses). É a provocação do boneco do Expert: ao errar o último golpe de um combo, há 1 chance em 32 de o Evil Ryu cruzar os braços e virar o rosto | Entrar como seed |
+  | Cluster `0x801AB180` | 47 | Sem nenhuma referência encontrada | Excluir da métrica, com a prova registrada |
+  | Padding e dados | 37 | 14 de padding e 23 de dados; não são código executável nesses endereços | Excluir da métrica |
 
 - [ ] **Métrica oficial dos overlays:** trocar para a que conta só código (F3.7).
 - [ ] **Promoção** de `generated-online` e do baseline no fim da Fase 3 (F3.7).
@@ -55,7 +55,6 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
 Antes dos testes manuais (execução nativa dos overlays, em andamento):
 
 - [ ] **Segunda passada dos golpes** (`overlay_sweep.py --second-pass`): faltam todos os personagens menos `01`, `08`, `13`, `16` e `17`.
-- [ ] **Menus de memory card** (`menu_bot.py`): cartão ausente, sem formato, cheio, vazio e save no slot 2. O robô está escrito, mas ainda não rodou no jogo.
 - [ ] **Survival e Time Attack longos** (`arcade_bot.py`).
 - [ ] **Hokuto e Blood Hokuto:** teste dirigido dos golpes que existem no arquivo de uma e parecem valer só para a outra.
 - [ ] **Build de release com overlays do disco:** gerada e empacotada localmente, sem publicar; falta testar a abertura.

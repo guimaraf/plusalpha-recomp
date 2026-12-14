@@ -18,6 +18,7 @@ import random
 import shutil
 import sys
 import time
+import zlib
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -221,13 +222,16 @@ class Sweep:
         return self.s.read_ram(a, 1)[0]
 
     def shot(self, name):
-        """O framebuffer alterna entre quadros parciais: fica a maior de algumas capturas."""
-        best = None
+        """O framebuffer alterna entre quadros parciais: fica a captura com mais conteudo. O PNG do
+        runtime nao tem compressao, entao o tamanho do arquivo nao serve para comparar."""
+        best, richest = None, -1
         for _ in range(5):
             r = self.cmd("screenshot_file", path=str(self.out / "_tmp.png").replace("\\", "/"))
             if r.get("ok"):
                 d = (self.out / "_tmp.png").read_bytes()
-                best = d if best is None or len(d) > len(best) else best
+                n = len(zlib.compress(d, 1))
+                if n > richest:
+                    best, richest = d, n
             self.wait(2)
         (self.out / "_tmp.png").unlink(missing_ok=True)
         if best:

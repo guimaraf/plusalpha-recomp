@@ -9,7 +9,8 @@ Cada cenario e uma sessao nova, com cartoes criados na pasta de evidencia:
   cheio      os dois com os 15 blocos ocupados por outro jogo
   vazio      os dois formatados e sem save
 
-Em Option > Memory Card, testa AUTO SAVE, DATA SAVE e DATA LOAD nos dois slots, com Nao e depois Sim.
+Em Option > Memory Card, testa DATA LOAD e DATA SAVE nos dois slots, com Nao e depois Sim. A linha
+AUTO SAVE existe nos textos do MC_M.OVL, mas o menu desta versao so desenha e aceita as duas primeiras.
 Mesmas garantias de overlay_sweep.py: monitor 1, janela oculta, so input e savestate, saves/ intacto.
 
   python menu_bot.py --build-dir build-auto-f30b --out <pasta nova> [--cards ausente,cheio]
@@ -75,11 +76,12 @@ def walks():
     """Caminhos a partir do menu Memory Card: (nome, [(botao, espera)]). Nao antes de Sim, para o
     cartao so mudar no fim."""
     out = []
-    for item in range(3):                       # AUTO SAVE, DATA SAVE, DATA LOAD nas tres linhas
+    for item in range(2):                       # 0 = DATA LOAD, 1 = DATA SAVE
         for slot in (0, 1):
             for ans in ("nao", "sim"):
-                st = [("down", 20)] * item + [("cross", 160)] + [("right", 20)] * slot + [("cross", 330)]
-                st += [("right" if ans == "nao" else "left", 20), ("cross", 420), ("cross", 260), ("cross", 260)]
+                st = [("down", 20)] * item + [("cross", 160), ("right", 20), ("left", 20)] + [("right", 20)] * slot + [("cross", 330)]
+                st += [("right", 20), ("left", 20)] + ([("right", 20)] if ans == "nao" else [])  # move o cursor nos dois sentidos
+                st += [("cross", 420), ("cross", 260), ("cross", 260)]
                 st += [("triangle", 120), ("circle", 120), ("start", 200)]
                 out.append((f"i{item}_s{slot + 1}_{ans}", st))
     return sorted(out, key=lambda w: w[0].endswith("sim"))
