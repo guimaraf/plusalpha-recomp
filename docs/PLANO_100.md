@@ -551,6 +551,13 @@ Micro-lotes conforme a governança de `docs/newWords.md`: pré-auditoria do fech
     - Outros 66 só rodam com defeito físico: avisos de cartão danificado ou arrancado (58) e tempo esgotado do decodificador de vídeo (8).
     - Registro: `relatorios\fase3\nativo\alcance\inalcancaveis_modos.json`.
   - **`0x8015547C` executado (2026-12-14):** 13 blocos, de `0x8015547C` a `0x80155594`, 0 misses. É a provocação do boneco do Expert (Evil Ryu, `PL12`): ao perder o último golpe de um combo, `0x800E76E0` sorteia 1 em 32 e manda o boneco fazer ↑↑↓↓←→←→ MP LP (`0x8004324C`). A rota `versus_pl0c_pl12` falhava porque usava Select e Start no fim e porque o golpe exige o bit `0x2000` de `0x801D636C`, ligado só no Expert (`0x80159728`). Evidência: `relatorios\fase3\nativo\expert_boneco2\`.
+  - **Pausa a pedido do usuário (2026-12-14, 8h26):** 9.458 de 10.644 pontos de entrada naturais vistos rodando nativos (88,9%): personagens 8.689 de 9.433 (92,1%), modos e menus 769 de 1.211 (63,5%). 0 misses e nenhum PC de overlay interpretado.
+    - **Segunda passada:** feita em `01`, `02`, `03`, `04`, `05`, `06`, `08`, `09`, `0B`, `0F`, `10`, `11`, `13`, `15`, `16`, `17` e `18`. Faltam `00`, `07`, `0A`, `0C`, `0D`, `0E`, `12`, `14` e `19`.
+    - **Agarrões em rodada dirigida:** 720 do Zangief (um e três socos), 720 do Darun (um, dois e três socos) e o aéreo dele, e o demon colado do Akuma. O 720 sai depois de um jab ou no fim de um pulo. O arremesso de chute pelas costas do Zangief falhou em 64 tentativas: o código exige o adversário virado para o outro lado.
+    - **Contra-ataque do Garuda EX:** apanhando, segurar LP+MP+HP. Executado.
+    - **Skullo Dream Final:** LP LP frente LK HP e, segurando LP+MK, baixo, trás, frente, frente, baixo, trás. Confirmado numa execução no recomp, com as seis direções aceitas; a marca do golpe é o raio de luz no último acerto.
+    - **Pontos dos personagens sem caminho no jogo:** 339 dos 744 que faltam. São golpes que valem só para o outro id (Hokuto e Blood Hokuto têm 167 além dos já listados), 23 que dependem da constante de região `0x801E9600`, 45 sem gatilho encontrado (especial 11 do Garuda EX e uma fase da pose do Skullomania) e os provados e prováveis de 2026-12-13. O grau de prova de cada grupo está nos arquivos de registro. Sobram 405 para tentar.
+    - Registro: `relatorios\fase3\nativo\alcance\inalcancaveis*.json`.
   - Evidência: `relatorios\fase3\nativo\`.
 - **Bloco C — autônomo, depois do manual:**
   - F3-L finais: lotes com os PCs novos da M1 a M4.

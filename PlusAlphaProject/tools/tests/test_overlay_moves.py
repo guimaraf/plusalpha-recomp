@@ -32,6 +32,12 @@ class DecodeTest(unittest.TestCase):
         self.check("0008 0003 8000 0000 2000 0980", "toque", [4, 5, 6], P)
         self.check("0009 0003 0980 003C 0050 0078", "segurar", [], P, [60, 80, 120])
 
+    def test_spin_turns_come_from_the_count(self):
+        turn = [6, 3, 2, 1, 4, 7, 8, 9]
+        self.check("0004 0004 0000 0000 0000 0000 0980 0000", "giro", turn, P)
+        self.check("0004 0008" + " 0000" * 8 + " 0980 0000", "giro", turn * 2, P)
+        self.assertEqual(OM.describe(OM.decode(h("0004 0008" + " 0000" * 8 + " 0980"))), "720 + LP/MP/HP")
+
     def test_exact_sequence(self):
         c = OM.decode(h("0002 0004 0800 0800 2000 0400 0080 0000"))
         self.assertEqual(c["passos"], [(5, ["LP"]), (5, ["LP"]), (6, []), (5, ["LK"]), (5, ["HP"])])

@@ -158,6 +158,8 @@ def calm_pairs(cmds):
     out = [("luta", a, IDLE) for a in normals + air]                             # no vazio
     out += [("barra", a, IDLE) for a in full]
     out += [("luta", a, IDLE) for a in near(normals)]                            # acertando
+    out += [("luta", ([(6, [], 80), (d, b, 4), (5, [], 2)], 170), IDLE)            # arremesso: so agarra encostado
+            for d in (6, 4) for b in (["MP"], ["HP"], ["MK"], ["HK"])]
     out += [("barra", a, IDLE) for a in near(full)]
     for a in near(short):                                                        # defendido
         out.append(("barra", a, ([(1, [], sum(n for _, _, n in a[0]) + 90)], 4)))

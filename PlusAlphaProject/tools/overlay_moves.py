@@ -66,8 +66,8 @@ def decode(h):
             else:
                 return None
         return {"tipo": "sequencia", "passos": steps, "botoes": []}
-    if kind == 4 and _mask(after):
-        return {"tipo": "giro", "passos": [6, 3, 2, 1, 4, 7, 8, 9], "botoes": _mask(after)}
+    if kind == 4 and n % 4 == 0 and _mask(after):       # n direcoes cardeais: 4 = uma volta, 8 = duas
+        return {"tipo": "giro", "passos": [6, 3, 2, 1, 4, 7, 8, 9] * (n // 4), "botoes": _mask(after)}
     if kind == 9 and _mask(h[2]):
         return {"tipo": "segurar", "passos": [], "botoes": _mask(h[2]),
                 "quadros": [x for x in h[3:3 + n] if 0 < x < 0x1000]}
@@ -126,7 +126,7 @@ def describe(cmd):
     return {"motion": f"{d} + {b}", "motion3": f"{d} + {b.replace('/', '+')}".removeprefix(" + "), "toque": f"{d} + {b}",
             "sequencia": " ".join("+".join(x) if x else str(y) for y, x in cmd["passos"]) if k == "sequencia" else "",
             "carga": f"{d} + {b}, segurando a primeira {cmd.get('quadros', [0])[0]} quadros",
-            "giro": f"360 + {b}", "repetir": f"{b} repetido", "toque_duplo": d,
+            "giro": f"{45 * len(cmd['passos'])} + {b}", "repetir": f"{b} repetido", "toque_duplo": d,
             "segurar": f"segurar {b} e soltar depois de {cmd.get('quadros')} quadros"}[k]
 
 

@@ -2,14 +2,14 @@
 
 Atualizado em 2026-12-14. Aqui fica só o que está aberto. O que já foi feito está em [`docs/pendenciasResolvidas.md`](docs/pendenciasResolvidas.md), e o plano completo em [`docs/PLANO_100.md`](docs/PLANO_100.md).
 
-**Onde estamos:** Fase 3 em andamento. Robôs estão provando a execução nativa dos overlays (ver §3); os testes manuais (Bloco B) vêm depois, só com o que eles não alcançarem.
+**Onde estamos:** Fase 3 em andamento, pausada em 2026-12-14 a pedido do usuário. Robôs estão provando a execução nativa dos overlays (ver §3); os testes manuais (Bloco B) vêm depois, só com o que eles não alcançarem.
 
 | Métrica | Valor |
 |---|---|
 | EXE | 174.051 de 174.210 palavras de código (99,9087%); faltam 159 |
 | Overlays, métrica oficial | 80,4301% (conta também os dados dos arquivos) |
 | Overlays, só código (informativa) | 328.027 de 328.027 (100%) |
-| Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-14) | 9.043 de 10.644 (85,0%); 0 interpretados |
+| Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-14) | 9.458 de 10.644 (88,9%); 0 interpretados |
 
 Build de referência: `PlusAlphaProject\build-auto-f30b`.
 
@@ -21,6 +21,7 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
 - [ ] **M1, golpes que o robô não fechou (pedido do usuário, 2026-12-13):** o usuário não refaz todas as rotas. O agente esgota o que o robô consegue e deixa aqui, por personagem, só os golpes ou situações que faltaram.
   - Os casos difíceis ficam com o usuário; o agente não insiste neles.
   - A lista entra depois da segunda passada do robô. Até lá, a cobertura por personagem muda a cada grupo.
+  - Na pausa de 2026-12-14 faltavam 744 pontos nos personagens: 339 sem caminho no jogo (provados ou prováveis) e 405 ainda para o robô tentar. Nada disso é para o usuário testar ainda.
 - [ ] **Fase bônus (pedido do usuário, 2026-12-13: fica com ele):** `BONUS.OVL` está em 0 de 272 pontos de entrada.
   - Como abrir: carregar o card com tudo liberado; ou, no Mode Select, com o cursor em Practice: Select, cima, cima, direita, cima, direita, cima, Select (um som confirma). Sequência conferida na tabela do EXE (`0x801B68C4`) e no texto da Tip 15.
   - O que fazer: jogar até o fim, perder uma vez, ver o replay e o menu de replay, usar Restart e chegar à tela de pontos e iniciais.
@@ -54,9 +55,15 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
 
 Antes dos testes manuais (execução nativa dos overlays, em andamento):
 
-- [ ] **Segunda passada dos golpes** (`overlay_sweep.py --second-pass`): faltam todos os personagens menos `01`, `08`, `13`, `16` e `17`.
+- [ ] **Segunda passada dos golpes** (`overlay_sweep.py --second-pass`): faltam `00`, `07`, `0A`, `0C`, `0D`, `0E`, `12`, `14` e `19`.
+- [ ] **Rodada dirigida com condições lidas no código** (preparada, ainda não rodou):
+  - poses de derrota e de vitória por tempo, e poses sorteadas;
+  - Pullum: baixo+MP no ar, e frente+MP em adversário agachado;
+  - D. Dark: depois do fio (236+P), trás+soco;
+  - Sakura: LK LK trás LP HP;
+  - Akuma: giro ou magia no ar cancelados com baixo+MK;
+  - Zangief: arremesso de chute pelas costas, com o adversário tonto ou provocando. Se falhar, vai para a lista do usuário.
 - [ ] **Survival e Time Attack longos** (`arcade_bot.py`).
-- [ ] **Hokuto e Blood Hokuto:** teste dirigido dos golpes que existem no arquivo de uma e parecem valer só para a outra.
 - [ ] **Build de release com overlays do disco:** gerada e empacotada localmente, sem publicar; falta testar a abertura.
 
 Depois dos testes manuais:
