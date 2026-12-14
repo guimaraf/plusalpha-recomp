@@ -539,6 +539,10 @@ Micro-lotes conforme a governança de `docs/newWords.md`: pré-auditoria do fech
   - **Robôs** (monitor 1, janela oculta, cópia do card, controle físico isolado): `overlay_sweep.py` (golpes no Versus 2P), `arcade_bot.py` (Arcade, Survival, Time Attack, Team Battle) e `route_battery.py` (17 rotas com o coletor em paralelo).
   - **Resultado parcial:** 17 de 17 rotas aprovadas; Arcade do Ryu zerado, com ending e ranking; 0 misses e nenhum PC de overlay interpretado em todas as sessões. `END.OVL` 13/13 e `MC_I.OVL` 18/18 naturais observadas; `BONUS.OVL` ainda 0/272.
   - **Release:** `build_release.ps1` e `build_online.ps1 -Release` passam a usar os overlays do disco (`aot`); as retidas ficam só como opção explícita. Build e pacote locais gerados, sem publicação; abertura ainda não testada.
+  - **Situação no fim do dia 2026-12-13:** 8.731 de 10.644 pontos de entrada naturais vistos rodando nativos (82,0%): personagens 86,8%, modos e menus 44,6%. 0 misses e nenhum PC de overlay interpretado.
+  - **Segunda passada** (`overlay_sweep.py --second-pass`): os comandos vêm das tabelas do próprio personagem (`overlay_moves.py`), só um lado ataca e cada golpe vai até o fim. Rodou com `01`, `08`, `13`, `16` e `17`.
+  - **Pontos que o jogo não executa:** a análise estática separou 49 provados (26 valem só para outro id, 23 não têm nenhuma referência no disco) e 55 prováveis, quase todos o tratamento de fim de animação que a troca para o estado de recuperação antecipa. Nenhum deles aparece entre os observados. O teto real fica abaixo dos 10.644.
+  - **Casos difíceis ficam com o usuário** (pedido de 2026-12-13), a começar pela fase bônus. Lista em `pendencia.md`, §1.
   - Evidência: `relatorios\fase3\nativo\`.
 - **Bloco C — autônomo, depois do manual:**
   - F3-L finais: lotes com os PCs novos da M1 a M4.

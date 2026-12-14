@@ -9,6 +9,7 @@ Atualizado em 2026-12-13. Aqui fica só o que está aberto. O que já foi feito 
 | EXE | 174.051 de 174.210 palavras de código (99,9087%); faltam 159 |
 | Overlays, métrica oficial | 80,4301% (conta também os dados dos arquivos) |
 | Overlays, só código (informativa) | 328.027 de 328.027 (100%) |
+| Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-13) | 8.731 de 10.644 (82,0%); 0 interpretados |
 
 Build de referência: `PlusAlphaProject\build-auto-f30b`.
 
@@ -17,7 +18,12 @@ Build de referência: `PlusAlphaProject\build-auto-f30b`.
 O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do coletor em `docs/PLANO_100.md`, Bloco B.
 
 - [ ] **Preparação (agente):** escrever o roteiro da M1 e da M2. A primeira sessão também valida o coletor com a janela visível, que ainda não foi testado assim.
-- [ ] **M1, golpes no Treinamento:** todos os personagens, com especiais, supers 1/2/3, cancelamentos, Guard Break, arremessos e combos.
+- [ ] **M1, golpes que o robô não fechou (pedido do usuário, 2026-12-13):** o usuário não refaz todas as rotas. O agente esgota o que o robô consegue e deixa aqui, por personagem, só os golpes ou situações que faltaram.
+  - Os casos difíceis ficam com o usuário; o agente não insiste neles.
+  - A lista entra depois da segunda passada do robô. Até lá, a cobertura por personagem muda a cada grupo.
+- [ ] **Fase bônus (pedido do usuário, 2026-12-13: fica com ele):** `BONUS.OVL` está em 0 de 272 pontos de entrada.
+  - Como abrir: carregar o card com tudo liberado; ou, com o cursor em Practice, Select, cima, frente, cima, frente, Select (um som confirma).
+  - O que fazer: jogar até o fim, perder uma vez, ver o replay e o menu de replay, usar Restart e chegar à tela de pontos e iniciais.
 - [ ] **M2, Expert até o fim:** cumprir os 16 desafios e ver a tela de conclusão. É o teste que decide as 159 palavras (§2).
   - Plano: usar o Ken, parar no 15º desafio e guardar um save, para repetir a conclusão com o coletor ligado.
   - Plano B: marcar a lição como concluída na RAM, só com autorização do usuário, em sessão separada e com memory card de teste.
@@ -48,9 +54,10 @@ O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do cole
 
 Antes dos testes manuais (execução nativa dos overlays, em andamento):
 
-- [ ] **Golpes no Versus 2P** (`overlay_sweep.py`): faltam os ids `06` a `09`, `0F`, `13`, `16`, `17`, `18` e `19`. Depois, segunda passada `--random-only` em quem ficar baixo.
+- [ ] **Segunda passada dos golpes** (`overlay_sweep.py --second-pass`): faltam todos os personagens menos `01`, `08`, `13`, `16` e `17`.
+- [ ] **Menus de memory card** (`menu_bot.py`): cartão ausente, sem formato, cheio, vazio e save no slot 2. O robô está escrito, mas ainda não rodou no jogo.
 - [ ] **Survival e Time Attack longos** (`arcade_bot.py`).
-- [ ] **Fase bônus** (`BONUS.OVL`, 0 de 272 entradas): carregar o card AllUnlock; alternativa, com o cursor em Practice: Select, cima, frente, cima, frente, Select.
+- [ ] **Hokuto e Blood Hokuto:** teste dirigido dos golpes que existem no arquivo de uma e parecem valer só para a outra.
 - [ ] **Build de release com overlays do disco:** gerada e empacotada localmente, sem publicar; falta testar a abertura.
 
 Depois dos testes manuais:

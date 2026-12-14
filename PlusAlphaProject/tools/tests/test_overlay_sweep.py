@@ -37,6 +37,38 @@ class OverlaySweepTest(unittest.TestCase):
                 self.assertGreater(frames, 0)
                 self.assertTrue(0 <= SW.word(d, buttons, 1) <= 0xFFFF)
 
+    def test_command_steps_by_kind(self):
+        P = ["LP", "MP", "HP"]
+        st, _ = SW.command_steps({"tipo": "carga", "passos": [4, 6], "botoes": P, "quadros": [50]}, ["LP"])
+        self.assertEqual(st[0], (4, [], 64))
+        self.assertEqual(st[-2], (6, ["LP"], 4))
+        st, _ = SW.command_steps({"tipo": "motion3", "passos": [6, 2, 3], "botoes": P}, None)
+        self.assertIn((3, P, 4), st)
+        st, _ = SW.command_steps({"tipo": "toque_duplo", "passos": [4, 5, 4], "botoes": []}, None)
+        self.assertEqual([d for d, _, _ in st], [4, 5, 4, 4, 5])
+        st, _ = SW.command_steps({"tipo": "segurar", "passos": [], "botoes": P, "hold": 70}, None)
+        self.assertEqual(st, [(5, P, 70), (5, [], 2)])
+
+    def test_calm_pass_never_attacks_from_the_other_side(self):
+        cmds = [{"tipo": "motion", "passos": [2, 3, 6], "botoes": ["LP", "MP", "HP"]},
+                {"tipo": "segurar", "passos": [], "botoes": ["LP"], "quadros": [60, 80, 120]},
+                {"tipo": "repetir", "passos": [], "botoes": ["LK"]}, {"tipo": "giro", "passos": [6, 2, 4], "botoes": ["LP"]},
+                {"tipo": "sequencia", "passos": [(5, ["LP"]), (6, [])], "botoes": []}]
+        pairs = SW.calm_pairs(cmds)
+        self.assertGreater(len(pairs), 100)
+        for where, (s1, w1), (s2, w2) in pairs:
+            self.assertIn(where, ("luta", "barra"))
+            self.assertTrue(all(not b for _, b, _ in s2))
+            for d, b, n in s1 + s2:
+                self.assertGreater(n, 0)
+                self.assertTrue(0 <= SW.word(d, b, -1) <= 0xFFFF)
+            self.assertGreaterEqual(min(w1, w2), 0)
+
+    def test_repeated_table_runs_once(self):
+        c = {"tipo": "motion", "passos": [2, 1, 4], "botoes": ["LP", "MP", "HP"]}
+        self.assertEqual(len(SW.character_actions([c, dict(c)])), 3)
+        self.assertEqual(len(SW.character_actions([c], short=True)), 1)
+
     def test_parse_chars(self):
         self.assertEqual(len(SW.parse_chars("all")), 26)
         self.assertEqual(SW.parse_chars("0C,11"), [0x0C, 0x11])

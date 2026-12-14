@@ -24,16 +24,19 @@ TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
 import auto_session as AS  # noqa: E402
 import bloco_b_collector as BC  # noqa: E402
+import overlay_moves as OM  # noqa: E402
 import overlay_native as ON  # noqa: E402
 
 ADDR_FLAGS = 0x801D39E4        # bit 0x400 = partida decidida (docs/VERSUS_SCORE.md)
-SLOT_MENU, SLOT_FIGHT, SLOT_GAUGE = 1, 3, 6
+SLOT_MENU, SLOT_FIGHT, SLOT_GAUGE, SLOT_KO = 1, 3, 6, 5
+ADDR_X1 = 0x801D4EB2            # posicao horizontal no mundo (s16); P2 = +0x1528
+IDLE = ([(5, [], 4)], 4)
 
 # id -> (celula da grade, extra). Extra = confirma com Select + X (so no Versus 2P).
 CELLS = {0x0F: (1, 1), 0x08: (1, 2), 0x01: (1, 3), 0x0C: (1, 4), 0x0D: (1, 5), 0x0E: (1, 6),
          0x03: (1, 7), 0x09: (1, 8), 0x04: (2, 1), 0x02: (2, 2), 0x00: (2, 3), 0x19: (2, 4),
          0x18: (2, 5), 0x07: (2, 6), 0x05: (2, 7), 0x06: (2, 8), 0x10: (3, 1), 0x14: (3, 2),
-         0x15: (3, 3), 0x12: (3, 4), 0x13: (3, 5), 0x16: (3, 6), 0x17: (3, 7)}
+         0x15: (3, 3), 0x12: (3, 4), 0x13: (3, 5), 0x17: (3, 6), 0x16: (3, 7)}
 EXTRAS = {0x11: (3, 1), 0x0A: (3, 2), 0x0B: (3, 3)}
 P1_HOME, P2_HOME = (1, 4), (1, 5)
 
@@ -98,6 +101,73 @@ def structured(supers):
     return out
 
 
+def command_steps(cmd, b):
+    """Comando lido do overlay (overlay_moves.decode) + botao -> (passos, espera ate o golpe acabar)."""
+    kind, ds, wait = cmd["tipo"], tuple(cmd["passos"]), 130
+    if kind == "motion3":
+        b = cmd["botoes"]
+        st = motion(ds, b, 3) if ds else [(5, b, 4), (5, [], 2)]
+    elif kind == "motion":
+        st, wait = motion(ds, b, 2 if len(ds) > 3 else 3), 240 if len(ds) > 3 else 130
+    elif kind == "sequencia":
+        st, wait = [], 260
+        for d, k in ds:
+            st += [(d, k, 3), (5, [], 2)]
+    elif kind == "carga":
+        st = [(ds[0], [], cmd["quadros"][0] + 14)] + [(d, [], 3) for d in ds[1:-1]] + [(ds[-1], [], 1), (ds[-1], b, 4), (5, [], 2)]
+        wait = 240 if len(ds) > 2 else 130
+    elif kind == "giro":
+        st = [(6, [], 2)] + [(d, [], 2) for d in ds] + [(5, b, 4), (5, [], 2)]
+        wait = 200
+    elif kind == "repetir":
+        st = [(5, b, 2), (5, [], 2)] * 12
+    elif kind == "segurar":
+        st = [(5, cmd["botoes"], cmd["hold"]), (5, [], 2)]
+    else:                                               # toque e toque_duplo
+        st = [(d, [], 3) for d in ds[:-1]] + [(ds[-1], [], 1), (ds[-1], b if kind == "toque" else [], 5), (5, [], 2)]
+    return st, wait
+
+
+def character_actions(cmds, short=False):
+    """Todas as variacoes dos comandos do personagem; short = um botao por comando."""
+    out, seen = [], set()
+    for c in cmds:
+        key = (c["tipo"], str(c["passos"]), tuple(c["botoes"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        if c["tipo"] == "segurar":
+            holds = [c["quadros"][0] + 10] if short else [c["quadros"][i] + 10 for i in (0, 2, 4) if i < len(c["quadros"])]
+            out += [command_steps(dict(c, hold=h), None) for h in holds]
+        elif c["tipo"] in ("sequencia", "toque_duplo", "motion3"):
+            out.append(command_steps(c, None))
+        else:
+            out += [command_steps(c, [b]) for b in (c["botoes"][-1:] if short else c["botoes"])]
+    return out
+
+
+def calm_pairs(cmds):
+    """Segunda passada: so um lado ataca e cada golpe vai ate o fim. -> [(estado, acao P1, acao P2)]."""
+    normals = [([(d, [], 3), (d, b, 4), (5, [], 2)], 70) for d in (5, 2, 6, 4) for b in SIX]
+    air = [([(d, [], 5), (5, [], 10), (5, b, 4), (5, [], 2)], 70) for d in (8, 9) for b in SIX]
+    full, short = character_actions(cmds), character_actions(cmds, short=True)
+
+    def near(acts, frames=46):
+        return [([(6, [], frames)] + s, w) for s, w in acts]
+    out = [("luta", a, IDLE) for a in normals + air]                             # no vazio
+    out += [("barra", a, IDLE) for a in full]
+    out += [("luta", a, IDLE) for a in near(normals)]                            # acertando
+    out += [("barra", a, IDLE) for a in near(full)]
+    for a in near(short):                                                        # defendido
+        out.append(("barra", a, ([(1, [], sum(n for _, _, n in a[0]) + 90)], 4)))
+    for a in near(short, 30):                                                    # adversario no ar
+        out.append(("barra", a, ([(5, [], max(1, sum(n for _, _, n in a[0]) - 14)), (8, [], 6)], 60)))
+    out += [("barra", ([(9, [], 5), (5, [], 7)] + s, w), IDLE) for s, w in short]    # comando no ar
+    out += [("barra", ([(6, [], 46), (2, ["LK"], 4), (5, [], 4)] + s, w), IDLE) for s, w in short]  # cancelando um normal
+    out += [("barra", ([(6, [], 46)] + s + [(5, [], 24)] + s + [(5, [], 24)] + s, w), IDLE) for s, w in short]  # repetido
+    return out
+
+
 def random_action(rng):
     """Sequencia aleatoria: aproximacao, normal, especial/super em cancelamento, arremesso, defesa."""
     st = []
@@ -131,7 +201,8 @@ class Sweep:
             raise RuntimeError("sem disco/mapa de codigo: nao da para atribuir entradas")
         self.interp = {}
         self.results = {}
-        self.random_only = False
+        self.random_only = self.second_pass = False
+        self.iso = BC.build_iso()
         self.t0 = time.time()
 
     # -- comandos
@@ -259,7 +330,10 @@ class Sweep:
 
     # -- acoes simultaneas nos dois pads
     def faces(self):
-        return 1, -1
+        """Lado para onde cada um olha, pela posicao: um golpe que atravessa troca os lados."""
+        x1, x2 = (AS.le_value(self.s.read_ram(a, 2)[1], 2) for a in (ADDR_X1, ADDR_X1 + 0x1528))
+        x1, x2 = (x - 0x10000 if x & 0x8000 else x for x in (x1, x2))
+        return (1, -1) if x1 <= x2 else (-1, 1)
 
     def play(self, a1, a2):
         """a1 vai pela input_route (exata por leitura do pad); a2 por `press` na porta 2."""
@@ -332,6 +406,50 @@ class Sweep:
             self.wait(150)
             self.sample(mark)
 
+    def calm(self, ch, deadline):
+        """Segunda passada: cada acao parte do estado salvo e roda inteira, sem o outro lado atacar."""
+        cmds = [m["comando"] for m in OM.moves(self.iso.read_file(f"OVL/{ch}_1.OVL")) if m["comando"]]
+        slots = {"luta": SLOT_FIGHT, "barra": SLOT_GAUGE}
+        acts = calm_pairs(cmds)
+        for k, (where, a1, a2) in enumerate(acts):
+            if time.time() > deadline:
+                return k, len(acts)
+            self.s.savestate("load", slots[where])
+            self.wait(6)
+            self.play(a1, a2)
+            if k % 8 == 7:
+                self.sample(ch)
+        self.sample(ch)
+        return len(acts), len(acts)
+
+    def endings(self, ch, times=4):
+        """Fins de luta repetidos para os dois lados: a pose e sorteada pelo jogo."""
+        for winner in (1, 2):
+            self.s.savestate("load", SLOT_GAUGE)
+            self.wait(6)
+            saved = False
+            for k in range(90):
+                a = ([(6, [], 14)] + motion(SPECIALS[k % 3], SIX[(k // 3) % 6]), 30)
+                self.play(*((a, IDLE) if winner == 1 else (IDLE, a)))
+                fl = self.s.read_ram(ADDR_FLAGS, 4)[0]
+                if fl & 0x400:
+                    break
+                if k % 4 == 3 and not fl & 0x200:
+                    self.s.savestate("save", SLOT_KO)
+                    saved = True
+            self.wait(420)
+            self.sample(ch)
+            for n in range(times if saved else 0):
+                self.s.savestate("load", SLOT_KO)
+                self.wait(7 + 5 * n)                    # outro instante, outro sorteio
+                for k in range(40):
+                    a = ([(6, [], 14)] + motion(SPECIALS[(k + n) % 3], SIX[(k + n) % 6]), 30)
+                    self.play(*((a, IDLE) if winner == 1 else (IDLE, a)))
+                    if self.decided():
+                        break
+                self.wait(420)
+                self.sample(ch)
+
     def progress(self, ch):
         s = self.tracker
         f1, f2 = self.em.canon(f"OVL/{ch}_1.OVL"), self.em.canon(f"OVL2/{ch}_2.OVL")
@@ -361,6 +479,11 @@ class Sweep:
             done("golpes")
         self.fill_gauge(ch)
         done("barra")
+        if self.second_pass:
+            ran, total = self.calm(ch, deadline)
+            done(f"calma {ran}/{total}")
+            self.endings(ch)
+            done("poses")
         if not self.random_only:
             self.batch([(a, idle) for a in structured(True)], SLOT_GAUGE, 1, ch, deadline)
             done("supers")
@@ -411,6 +534,8 @@ def main(argv=None):
     ap.add_argument("--seconds", type=float, default=300, help="limite por personagem")
     ap.add_argument("--random-only", action="store_true",
                     help="segunda passada: so a barra cheia e as sequencias aleatorias")
+    ap.add_argument("--second-pass", action="store_true",
+                    help="segunda passada: comandos lidos do overlay, um lado so, cada golpe ate o fim")
     ap.add_argument("--out", required=True, help="pasta nova de evidencia")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--port", type=int, default=AS.DEFAULT_PORT)
@@ -423,7 +548,8 @@ def main(argv=None):
     monitor = AS.pick_monitor1(AS.Win().monitors())
     before = BC.preflight_saves()
     sw = Sweep(AS.resolve_build_dir(args.build_dir), out, args.port, args.seed)
-    sw.random_only = args.random_only
+    sw.second_pass = args.second_pass
+    sw.random_only = args.random_only or args.second_pass
     err = None
     try:
         sw.start(monitor)
@@ -449,7 +575,10 @@ def main(argv=None):
     if BC.preflight_saves() != before:
         print("ERRO: saves/ mudou durante a sessao", file=sys.stderr)
         return 2
-    return 1 if err else 0
+    failed = [c for c, r in sw.results.items() if "erro" in r]
+    if failed:
+        print(f"ERRO: personagens sem varredura: {failed}", file=sys.stderr)
+    return 1 if err or failed else 0
 
 
 if __name__ == "__main__":
