@@ -47,7 +47,7 @@ EXPECT_CHECKS = {"frame_min", "fmv_field", "shot_differs", "shot_equals", "ok"}
 TELEMETRY_KEYS = {"dispatch_stats", "overlay_interp_hot", "static_text_misses",
                   "frame_perf", "fmv_state", "frame", "overlay_loader_status",
                   "dirty_ram_stats", "segment_misses", "phase_profile", "latency",
-                  "dispatch_misses"}
+                  "dispatch_misses", "mod_counters"}
 OVERLAY_SOURCES = ("aot", "retained")
 # O jogo le o controle fisico mesmo oculto e sem foco, e entre dois `press` esses botoes entrariam na
 # rota. Nas execucoes autonomas o SDL nao abre nenhum controle; a porta TCP continua injetando.

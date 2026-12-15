@@ -169,7 +169,7 @@ psxrecomp_add_game_runtime(psx-runtime
     EXE_NAME "exPlusAlpha"
     APP_ICON "${PSX_APP_ICON}"
     DEFAULT_GAME_CONFIG_PATH "game.toml"
-    PRELOADED_MODS_DIR NONE
+    PRELOADED_MODS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mods/preloaded"
     NETPLAY_LOBBY_URL "${PSX_NET_LOBBY_DEFAULT_URL}"
     ${_overlay_args}
     CODEGEN_SETUP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/codegen_setup.c"
@@ -177,7 +177,8 @@ psxrecomp_add_game_runtime(psx-runtime
     EXCLUDE_BUILTIN_MODS psx.enhancement.hd-textures
 )
 set_target_properties(psx-runtime PROPERTIES ENABLE_EXPORTS TRUE WIN32_EXECUTABLE TRUE)
-target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/player_nameplates.cpp")
+target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/player_nameplates.cpp"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/random_stages.c")
 # The retained set is linked with --export-all-symbols. The AOT set has far more
 # symbols than a PE export table holds (ld: "export ordinal too large"), and the
 # build runs with overlay_cache = false, so nothing loads a DLL that imports them;
