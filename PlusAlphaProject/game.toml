@@ -18,9 +18,13 @@ seeds = "seeds/entry_funcs.txt"
 out_dir = "generated-online"
 strict = true
 discovery = "reachable"
-# Guarded instruction hooks for the Random Stages mod (random_stages.c):
-# stage id store and music fighter-id store of the pre-fight handler.
-mod_instruction_sites = ["0x80172F94", "0x80173354"]
+# Guarded instruction hooks of the port's own mods.
+# Random Stages (random_stages.c): stage id store and music fighter-id store of
+# the pre-fight handler (0x80172F94, 0x80173354).
+# Evil Sakura (evil_sakura.c): select-screen hover id, confirmed id and cursor
+# color (0x80178E38, 0x80178EAC, 0x8017AC60); first instruction after each
+# fighter PAC read (0x8018E4F0, 0x8018E5D0) and after the overlay read (0x8018ED60).
+mod_instruction_sites = ["0x80172F94", "0x80173354", "0x80178E38", "0x80178EAC", "0x8017AC60", "0x8018E4F0", "0x8018E5D0", "0x8018ED60"]
 
 [prepare_disc]
 data_track_size = 528049872

@@ -1,0 +1,22 @@
+format_version = 7
+id = "explusalpha.versus.evil-sakura"
+version = "1.0.0"
+name = "Evil Sakura"
+author = "Ex Plus Alpha"
+description = "Adds Evil Sakura to offline Versus."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-00548"
+
+[[feature]]
+id = "evil-sakura"
+name = "Evil Sakura"
+description = "Hold Select on Sakura in offline Versus (the cursor turns yellow) and confirm to pick Evil Sakura: darker colors, red eyes and the teleport of Akuma and Evil Ryu (forward, down, down-forward or back, down, down-back with three punches or three kicks). Works in Versus only; other modes and online matches keep the original Sakura."
+group = "Gameplay"
+default_enabled = false
+
+[[plugin]]
+feature = "evil-sakura"
+id = "explusalpha.evil-sakura"
