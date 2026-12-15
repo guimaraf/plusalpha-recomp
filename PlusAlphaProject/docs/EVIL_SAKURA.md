@@ -58,6 +58,7 @@ Aplicados na primeira instrução depois da leitura do PAC de cada lado (`0x8018
 
   A conferência garante que nenhuma cor fica mais clara, que nada vira transparente e que o bit STP não muda.
 - Olhos: o Evil Ryu troca o olho inteiro por uma cor só. Aqui o interior dos olhos (linhas 38 a 47 da página, entre o primeiro e o último texel de branco ou íris) passa a usar o índice 15 da paleta 0, que recebe o vermelho do Evil Ryu (`0x001D`). Esse índice repetia a cor do índice 10 e não aparecia no rosto.
+- Retoque manual: 38 texels em volta dos olhos, feitos pelo dono do projeto com as cores já presentes no rosto, completam o preenchimento (`tools/evil_sakura_face_edits.json`; ver "Retoque manual do rosto").
 
 ### Teleporte
 
