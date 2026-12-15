@@ -105,6 +105,22 @@ python tools/evil_sakura_recipe.py live --port P --side N   # aplica o teleporte
 
 Para mudar os tons, edite as constantes de cor no começo da ferramenta, rode `header` e recompile.
 
+### Retoque manual do rosto
+
+```
+python tools/evil_sakura_recipe.py export-face <pasta fora do repositório>
+python tools/evil_sakura_recipe.py import-face <pasta>/evil_sakura_rosto_EDITAR.png
+python tools/evil_sakura_recipe.py header
+```
+
+- `export-face` grava três PNGs indexados de 256×256 (Evil Sakura para editar, Evil Ryu como referência e a Sakura original) e uma comparação ampliada. São texturas do jogo: ficam fora do repositório.
+- A edição vale só na região do rosto (104×72 no canto superior esquerdo) e só com as 16 cores da paleta do rosto. Não redimensione a imagem.
+- `import-face` compara o PNG com a página sem retoque e grava os texels trocados em `tools/evil_sakura_face_edits.json` (linha, intervalo e índice de paleta). O retoque vale para as três roupas, que têm o mesmo rosto.
+
+## Atalho do seletor de save states
+
+O padrão do atalho de controle do seletor de save states passou de Select + R1 para **Start + R1** (`psxrecomp/runtime/src/main.cpp`, `PSX_HOTKEY_PAD_START_R1`). Neste jogo, Select + botão de ataque escolhe as variantes ocultas na tela de seleção, e R1 é um desses botões. Quem já tem `settings.toml` com o atalho salvo mantém o valor salvo; a troca é feita em **Controls** no launcher.
+
 ## Validação (2026-12-15)
 
 - **Build:** `build-auto-20261215-152207` (incremental). Os oito endereços de `mod_instruction_sites` foram emitidos uma vez cada, e a auditoria de codegen saiu `STATUS CLEAN`.

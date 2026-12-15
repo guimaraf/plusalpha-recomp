@@ -25,6 +25,8 @@ Uso:
   python evil_sakura_recipe.py check                 confere a receita contra os arquivos do disco
   python evil_sakura_recipe.py header [saida.h]      gera evil_sakura_recipe.h
   python evil_sakura_recipe.py preview saida.PAC     grava o PAC da Sakura com as cores novas
+  python evil_sakura_recipe.py export-face pasta     exporta a textura do rosto para retoque (PNG)
+  python evil_sakura_recipe.py import-face arquivo.png   le o retoque e grava evil_sakura_face_edits.json
   python evil_sakura_recipe.py live --port P --side N   aplica pela porta de debug (jogo em luta)
 """
 import argparse
@@ -117,6 +119,12 @@ SCALE_HEADBAND = 0.14       # faixa da testa: preta, como a do Evil Ryu
 SCALE_WHITE = 0.30          # blusa branca: cinza escuro, como o gi do Evil Ryu
 SCALE_HAIR = 0.75
 SCALE_OTHER = 0.55
+# Retoque manual do rosto: texels trocados a mao, [linha, x0, x1, indice], sobre a pagina ja com os
+# olhos preenchidos. Gravado por `import-face`; so posicoes e indices de paleta.
+FACE_EDITS_PATH = TOOLS_DIR / "evil_sakura_face_edits.json"
+FACE_BOX = (104, 72)        # largura e altura da regiao do rosto na pagina (igual nas tres roupas)
+EVIL_RYU_PAC = "PL/P12.PAC"
+EVIL_RYU_SECTION = 9        # roupa em que o jogo mostra o Evil Ryu
 
 
 def tim_layout(pac, sec):
@@ -169,6 +177,13 @@ def eye_spans(pac):
     return spans
 
 
+def face_edits():
+    import json
+    if not FACE_EDITS_PATH.is_file():
+        return []
+    return [tuple(e) for e in json.loads(FACE_EDITS_PATH.read_text(encoding="utf-8"))["edits"]]
+
+
 def pac_ops(files):
     """Operacoes sobre o PAC (deslocamentos a partir da base do PAC, iguais nos dois lados):
        ("pal", offset, quantidade, primeira cor em `colors`, crc32 das cores originais)
@@ -184,7 +199,97 @@ def pac_ops(files):
         colors += [evil_color(i // 16, i % 16, v) for i, v in enumerate(old)]
         for y, x0, x1 in spans:
             ops.append(("nib", pix + y * stride, x0, x1, EYE_INDEX))
+        for y, x0, x1, idx in face_edits():
+            ops.append(("nib", pix + y * stride, x0, x1, idx))
     return ops, colors
+
+
+def rgb888(v):
+    return tuple((v >> s & 31) * 255 // 31 for s in (0, 5, 10))
+
+
+def page_indices(pac, sec):
+    _clut, pix, stride = tim_layout(pac, sec)
+    rows = []
+    for y in range(256):
+        row = pac[pix + y * stride:pix + (y + 1) * stride]
+        rows.append([(b >> 4) if x & 1 else (b & 15) for x in range(256) for b in (row[x >> 1],)])
+    return rows
+
+
+def palette0(pac, sec):
+    clut, _pix, _stride = tim_layout(pac, sec)
+    return [rgb888(v) for v in struct.unpack_from("<16H", pac, clut)]
+
+
+def export_face(files, out_dir):
+    """PNGs indexados (256x256, 16 cores da paleta 0) para retoque do rosto, mais uma comparacao
+    ampliada. A pagina inteira sai com a paleta do rosto; fora do rosto as cores nao valem."""
+    from PIL import Image
+    import bloco_b_collector as BC
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    iso = BC.build_iso()
+    evil_ryu = iso.read_file(EVIL_RYU_PAC)
+    sources = (("evil_sakura_rosto_EDITAR.png", apply_pac_ops(files, files["sak_pac"]), PAL_SECTIONS[0]),
+               ("evil_ryu_referencia.png", evil_ryu, EVIL_RYU_SECTION),
+               ("sakura_original.png", files["sak_pac"], PAL_SECTIONS[0]))
+    images = []
+    for name, pac, sec in sources:
+        im = Image.new("P", (256, 256))
+        pal = palette0(pac, sec)
+        im.putpalette([c for rgb in pal for c in rgb] + [0] * (768 - 48))
+        im.putdata([v for row in page_indices(pac, sec) for v in row])
+        im.save(out / name)
+        images.append(im.convert("RGB").crop((0, 0) + FACE_BOX).resize((FACE_BOX[0] * 8, FACE_BOX[1] * 8), Image.NEAREST))
+        print(f"gerado {out / name}")
+    sheet = Image.new("RGB", (images[0].width * 3 + 40, images[0].height), (40, 40, 40))
+    for i, im in enumerate(images):
+        sheet.paste(im, (i * (im.width + 20), 0))
+    sheet.save(out / "comparacao_x8_evil_sakura__evil_ryu__sakura.png")
+    print(f"gerado {out / 'comparacao_x8_evil_sakura__evil_ryu__sakura.png'}")
+
+
+def import_face(files, png):
+    """Compara o PNG retocado com a pagina Evil sem retoque e grava os texels trocados."""
+    from PIL import Image
+    import json
+    FACE_EDITS_PATH.unlink(missing_ok=True)                 # a base e a pagina sem retoque
+    base_pac = apply_pac_ops(files, files["sak_pac"])
+    base, pal = page_indices(base_pac, PAL_SECTIONS[0]), palette0(base_pac, PAL_SECTIONS[0])
+    im = Image.open(png)
+    if im.size != (256, 256):
+        raise SystemExit(f"o PNG precisa ter 256x256 (veio {im.size}); nao redimensione a imagem")
+    rgb = im.convert("RGB").load()
+    w, h = FACE_BOX
+    edits, unknown = [], []
+    for y in range(h):
+        x = 0
+        while x < w:
+            color = rgb[x, y]
+            if color == pal[base[y][x]]:                     # texel igual (vale tambem para cores repetidas)
+                x += 1
+                continue
+            if color not in pal:
+                unknown.append((x, y, color))
+                x += 1
+                continue
+            idx, x0 = pal.index(color), x
+            while x + 1 < w and rgb[x + 1, y] == color and rgb[x + 1, y] != pal[base[y][x + 1]]:
+                x += 1
+            edits.append([y, x0, x, idx])
+            x += 1
+    if unknown:
+        for x, y, color in unknown[:12]:
+            print(f"cor fora da paleta em x={x} y={y}: {color}")
+        raise SystemExit(f"{len(unknown)} texels com cor que nao esta nas 16 da paleta do rosto; use so essas cores")
+    outside = sum(1 for y in range(256) for x in range(256)
+                  if (x >= w or y >= h) and rgb[x, y] != pal[base[y][x]])
+    if edits:
+        FACE_EDITS_PATH.write_text(json.dumps({"edits": edits}, separators=(",", ":")) + "\n", encoding="utf-8")
+    texels = sum(e[2] - e[1] + 1 for e in edits)
+    print(f"{texels} texels retocados em {len(edits)} trechos" + (f"; {outside} mudancas fora do rosto ignoradas" if outside else ""))
+    return edits
 
 
 def apply_pac_ops(files, pac):
@@ -555,6 +660,9 @@ def check(files):
                 need(all((b & 15) != EYE_INDEX for b in row[:48]) and all((b >> 4) != EYE_INDEX for b in row[:48]),
                      f"olhos: indice {EYE_INDEX} ja usado no rosto (linha {y})")
     need(apply_pac_ops(files, apply_pac_ops(files, pac)) == apply_pac_ops(files, pac), "cores: nao idempotente")
+    for y, x0, x1, idx in face_edits():
+        need(0 <= y < FACE_BOX[1] and 0 <= x0 <= x1 < FACE_BOX[0] and 0 <= idx < 16,
+             f"retoque fora do rosto ou indice invalido: {(y, x0, x1, idx)}")
 
     for p in problems:
         print("FALHA:", p)
@@ -660,6 +768,10 @@ def main(argv=None):
     sub.add_parser("check")
     pv = sub.add_parser("preview", help="grava o PAC com as cores novas (para ver fora do jogo)")
     pv.add_argument("out")
+    ef = sub.add_parser("export-face", help="exporta a textura do rosto para retoque")
+    ef.add_argument("out")
+    imf = sub.add_parser("import-face", help="le o PNG retocado e grava evil_sakura_face_edits.json")
+    imf.add_argument("png")
     h = sub.add_parser("header")
     h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "evil_sakura_recipe.h"))
     lv = sub.add_parser("live")
@@ -673,6 +785,12 @@ def main(argv=None):
         return 0 if ok else 1
     if not check(files):
         return 1
+    if args.cmd == "export-face":
+        export_face(files, args.out)
+        return 0
+    if args.cmd == "import-face":
+        import_face(files, args.png)
+        return 0 if check(files) else 1
     if args.cmd == "preview":
         Path(args.out).write_bytes(apply_pac_ops(files, files["sak_pac"]))
         print(f"gerado {args.out}")
