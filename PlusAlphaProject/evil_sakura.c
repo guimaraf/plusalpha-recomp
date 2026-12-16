@@ -12,7 +12,13 @@
  *   - teleport: right after the fighter overlay is read, Evil Ryu's teleport
  *     (command tables, decision blocks, per-frame handler and the three
  *     animations) is copied from Ryu's files on the player's own disc into
- *     the unused tail of Sakura's overlay window and hooked into her code.
+ *     the unused tail of Sakura's overlay window and hooked into her code;
+ *   - air Hadouken: in the same step, Akuma's Zanku Hadouken handler and
+ *     animation are copied from Akuma's files and wired to a new air command
+ *     (236+P while airborne). It throws Sakura's own small fireball, angled
+ *     down like Akuma's, with her ground fireball's speed and lifetime. Some
+ *     animation data goes into the parts of Sakura's PAC that held poses the
+ *     variant no longer plays (listed in es_pac_free).
  *
  * Everything the plugin writes is listed in evil_sakura_recipe.h, generated
  * and checked by tools/evil_sakura_recipe.py. The recipe holds positions,
@@ -191,6 +197,22 @@ static int es_in_overlay(uint32_t side, uint32_t address) {
     return address - es_ovl_base[side] < ES_OVL_WINDOW;
 }
 
+/* A copy lands in the unused tail of the overlay window or in a freed part of
+ * the side's PAC, never anywhere else. */
+static int es_copy_target_ok(uint32_t side, uint32_t dst, uint32_t bytes) {
+    const uint32_t gap = es_ovl_base[side] + ES_OVL_SIZE;
+    const uint32_t ranges = (uint32_t)(sizeof(es_pac_free) / sizeof(es_pac_free[0]));
+    if (dst >= gap && dst - gap <= ES_OVL_WINDOW - ES_OVL_SIZE &&
+        bytes <= ES_OVL_WINDOW - ES_OVL_SIZE - (dst - gap))
+        return 1;
+    for (uint32_t i = 0; i < ranges; ++i) {
+        const uint32_t lo = es_pac_base[side] + es_pac_free[i][0];
+        const uint32_t hi = es_pac_base[side] + es_pac_free[i][1];
+        if (dst >= lo && dst <= hi && bytes <= hi - dst) return 1;
+    }
+    return 0;
+}
+
 /* Words inside the overlay window go through the executable-RAM path. */
 static void es_store(uint32_t side, uint32_t address, uint32_t value) {
     if (es_in_overlay(side, address)) psx_mod_write_code_word(address, value);
@@ -198,13 +220,12 @@ static void es_store(uint32_t side, uint32_t address, uint32_t value) {
 }
 
 static int es_recipe_ok(uint32_t side, const EsOp* ops, uint32_t count) {
-    const uint32_t gap = es_ovl_base[side] + ES_OVL_SIZE;
     for (uint32_t i = 0; i < count; ++i) {
         const EsOp* op = &ops[i];
         if (op->op == ES_OP_COPY) {
             if (op->src >= ES_SRC_COUNT || (op->b & 3u) || (op->c & 3u) ||
                 op->a > es_src_size[op->src] || op->b > es_src_size[op->src] - op->a ||
-                op->c < gap || op->c - gap > ES_OVL_WINDOW - ES_OVL_SIZE - op->b ||
+                !es_copy_target_ok(side, op->c, op->b) ||
                 es_crc32(0, s_src[op->src] + op->a, op->b) != op->d)
                 return 0;
         } else if (op->op == ES_OP_W32_GUARD) {

@@ -55,8 +55,12 @@ SRC_FILES = {
     "ryu_pac": "PL/P0C.PAC",
     "sak_pac": "PL/P19.PAC",
     "kairi_pac": "PL/P00.PAC",
+    "aku_ovl": "OVL/PL10_1.OVL",
+    "aku_pac": "PL/P10.PAC",
 }
-SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac", "kairi_pac"]
+SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac", "kairi_pac", "aku_ovl", "aku_pac"]
+EXE_FILE = "SLUS_005.48"    # so para a ferramenta calcular as velocidades da magia no ar
+EXE_BASE = 0x80101000
 SAK_OVL = ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL")
 RYU_OVL2 = "OVL2/PL0C_2.OVL"
 
@@ -108,16 +112,55 @@ G_RECS = 0x650
 G_POSES = 0x850
 G_END = G_POSES + R_POSE_LEN
 
-# --- Animacoes de pose novas (indices 0x33..0x36 do banco 3; ids 0x333..0x336) ---------------
-# (id novo, fonte, indice na fonte, quadros esperados). Um registro que termina em "salta"
-# (0x08000002) tem o operando remapeado para o id novo do registro de destino.
-NEW_ANIMS = ((0x333, "ryu_pac", 0x24, 40), (0x334, "ryu_pac", 0x38, 29),
-             (0x335, "kairi_pac", 0x2D, 6), (0x336, "kairi_pac", 0x2E, 4))
+# --- Animacoes novas (indices 0x33..0x37 do banco 3; ids 0x333..0x337) -----------------------
+# (id novo, fonte, indice na fonte, quadros esperados, quadros copiados). Um registro que termina
+# em "salta" (0x08000002) tem o operando remapeado para o id novo do registro de destino. A
+# animacao do Zanku do Akuma (0x337) e copiada so ate o quadro AIR_FRAMES - 1 e termina em "para":
+# o golpe aterrissa antes (medido: quadro ~70 com o golpe no alto do pulo).
+AIR_ANIM = 0x337
+AIR_FRAMES = 80
+NEW_ANIMS = ((0x333, "ryu_pac", 0x24, 40, None), (0x334, "ryu_pac", 0x38, 29, None),
+             (0x335, "kairi_pac", 0x2D, 6, None), (0x336, "kairi_pac", 0x2E, 4, None),
+             (AIR_ANIM, "aku_pac", 0x16, 88, AIR_FRAMES))
 NEW_FIRST = S_ANIM_COUNT + 3            # indice 0x33
-NEW_TOTAL = NEW_FIRST + len(NEW_ANIMS)  # 0x37 = posicao do sentinela
+NEW_TOTAL = NEW_FIRST + len(NEW_ANIMS)  # 0x38 = posicao do sentinela
 POSE_LEN = 79                           # bytes de uma pose
+POSE_MAX = 82                           # a primeira pose de um bloco pode ter 3 bytes a mais
 TERM_STOP, TERM_REPEAT, TERM_JUMP = 0x08000000, 0x08000001, 0x08000002
-BOX_WORDS = (0x333, 0x334, 0x335, 0x336)
+BOX_WORDS = (0x333, 0x334, 0x335, 0x336, AIR_ANIM)
+
+# Animacoes da Sakura que a Evil Sakura deixou de usar (indice no banco 3 -> id que passa a tocar,
+# caso algum caminho ainda as chame). As poses e os registros delas viram area livre para dados.
+# A 0x316 fica: o executavel a usa em agarroes (estado 0x1C, com o banco de quem agarra).
+FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334}
+
+# --- Hadouken no ar (Zanku Hadouken do Akuma, PL10_1.OVL) -------------------------------------
+AIR_ID = 0xE                # id do especial (estado 0x13) da Evil Sakura
+AIR_SLOT = 0x1364           # registro de comando livre na Sakura (o teleporte usa 0x1464..0x1470)
+AIR_VOICE = 0x18            # voz "Hadouken" da Sakura (a do Akuma no Zanku e 0x14)
+S_HADOUKEN_CMD = 0x80043064 # 236+P da Sakura (identico ao do Zanku, 0x800431A0 no Akuma)
+S_HADOUKEN_TAIL = 0x80044D6C  # sb v0,0x1517(s0): fim do teste do Hadouken (forca e ganho de barra)
+S_PROJ_TYPE = 0xE           # tipo da magia da Sakura
+S_PROJ_RELEASE = 0x80049BB8 # jal 0x80159e90: velocidade da magia ao soltar
+S_PROJ_MOVE = 0x80049E5C    # jal 0x80159fd8: movimento da magia em voo
+S_PROJ_INIT = 0x80049934    # jal 0x80194990 na criacao da magia (a0 = magia + 0xC0), logo depois de 0x48 = 0
+F_INIT_SPRITE = 0x80194990
+A_TILT = 0x80044A58         # inclinacao (0x48) da magia do Zanku por forca: 0x2B0, 0x278, 0x240
+A_HANDLER = ((0x80046E44, 0x800470F8), (0x800471D0, 0x800471FC))   # sem o cancelamento em golpe no ar
+A_VEL = 0x80043130          # 3 x (velocidade para tras, vy) do Akuma depois de soltar a magia
+A_PROJ_VY = 0x80044A4C      # vy da magia do Zanku por forca
+EXE_PROJ_PARAMS = 0x801B2990  # executavel: ponteiro dos parametros por tipo de magia (8 bytes por nivel)
+A_PROJ_TYPE = 1             # tipo da magia do Zanku
+GROUND_Y = -0x20            # a magia do Zanku explode ao chegar aqui; a do ar da Evil Sakura some
+# Velocidade da magia no ar por forca (LP, MP, HP): direcao do Zanku, rapidez e duracao do Hadouken
+# sem carga da Sakura, entao o percurso e o mesmo da magia do chao. (velocidade 0x40, vy 16.16 como
+# no Zanku: negativa, porque a posicao anda y -= vy)
+AIR_TILT_EXPECTED = (0x2B0, 0x278, 0x240)   # 60,5, 55,5 e 50,6 graus (4096 = volta)
+AIR_PROJ_EXPECTED = ((113, -0x11A41C), (148, -0x109BE7), (182, -0xF3333))
+F_CMD, F_CAN_SPECIAL, F_SET_STATE = 0x8015830C, 0x8015D718, 0x8015E12C
+F_PROJ_SLOT, F_SPAWN, F_SET_ANIM = 0x80123CA8, 0x8014E3C4, 0x80115574
+F_VEL, F_MOVE = 0x80159E90, 0x80159FD8
+PROJ_SLOTS = 0x801DF158     # 2 magias por lado, 0x10C4 bytes cada; o lado soma 0x2188
 
 # Remendos no codigo da Sakura (enderecos do lado 1): (endereco, palavra original, descricao).
 # A palavra nova e calculada em _build; `jal` do sorteio passa a chamar a rotina curta.
@@ -433,19 +476,487 @@ def anim_geometry(pac, idx):
             "target": (u32(pac, rec + 8 + 8 * (n + 2) + 4) if jump else None)}
 
 
-def new_layout(files):
-    """Posicao (a partir do fim do overlay) de cada bloco novo: poses, registro e rotina curta."""
-    off, out = G_END, []
-    for aid, src, sidx, frames in NEW_ANIMS:
-        g = anim_geometry(files[src], sidx)
+def anim_poses(pac, idx, frames=None):
+    """[(quadro, deslocamento da pose no banco, bytes a copiar)] dos `frames` primeiros quadros. Uma
+    pose ocupa ate a proxima (79 ou 82 bytes); a ultima leva POSE_MAX."""
+    g = anim_geometry(pac, idx)
+    n = g["n"] + 1 if frames is None else frames
+    offs = [u32(pac, g["rec"] + 8 + 8 * k + 4) for k in range(n)]
+    out = []
+    for k, o in enumerate(offs):
+        nxt = offs[k + 1] - o if k + 1 < n else POSE_MAX
+        if not POSE_LEN <= nxt <= POSE_MAX:
+            nxt = POSE_MAX if k + 1 == n else nxt
+        if nxt < POSE_LEN:
+            raise ValueError(f"poses sobrepostas na animacao 0x{idx:X}, quadro {k}")
+        out.append((k, o, min(nxt, POSE_MAX)))
+    return out
+
+
+def freed_regions(pac):
+    """Trechos do PAC (deslocamento no arquivo) que as animacoes de FREED_ANIMS ocupavam: poses e
+    registros, sem tocar em byte de outra animacao. [(inicio, fim)] ordenado."""
+    used = set()
+    for i in range(len(bank_offsets(pac))):
+        if i in FREED_ANIMS:
+            continue
+        g = anim_geometry(pac, i)
+        used.update(range(g["rec"], g["rec"] + g["len"]))
+        for _k, o, _n in anim_poses(pac, i):
+            used.update(range(PAC_BANK + o, PAC_BANK + o + POSE_LEN))
+    free = set()
+    for i in FREED_ANIMS:
+        g = anim_geometry(pac, i)
+        free.update(range(g["rec"], g["rec"] + g["len"]))
+        poses = anim_poses(pac, i)
+        lo, hi = PAC_BANK + poses[0][1], PAC_BANK + max(o + n for _k, o, n in poses)
+        free.update(range(min(lo, min(PAC_BANK + o for _k, o, _n in poses)), hi))
+    free -= used
+    runs, cur = [], None
+    for b in sorted(free):
+        if cur and b == cur[1]:
+            cur[1] = b + 1
+        else:
+            cur = [b, b + 1]
+            runs.append(cur)
+    return [tuple(r) for r in runs if r[1] - r[0] >= 64]
+
+
+class Alloc:
+    """Distribui blocos em regioes [(tipo, inicio, fim)]; tipo "gap" (a partir do fim do overlay) ou
+    "pac" (deslocamento no PAC). Tudo alinhado em 4 (a copia do plugin e por palavra)."""
+
+    def __init__(self, regions):
+        self.free = [[kind, (lo + 3) & ~3, hi & ~3] for kind, lo, hi in regions]
+
+    def take(self, size, need_whole=True):
+        size = (size + 3) & ~3
+        for r in self.free:
+            if r[2] - r[1] >= size:
+                at = r[1]
+                r[1] += size
+                return r[0], at
+        raise ValueError(f"sem espaco para {size} bytes")
+
+    def room(self):
+        return [(r[0], r[1], r[2] - r[1]) for r in self.free if r[2] - r[1] >= 4]
+
+
+def data_layout(files, code_end):
+    """Posicao de cada animacao nova: registro e pedacos de poses (quadros consecutivos copiados
+    juntos). Devolve (lista de animacoes, regioes que sobraram)."""
+    sak = files["sak_pac"]
+    regions = [("gap", code_end, OVL_WINDOW - SAKURA_OVL_SIZE)] + [("pac", lo, hi) for lo, hi in freed_regions(sak)]
+    al = Alloc(regions)
+    out = []
+    for aid, src, sidx, frames, keep in NEW_ANIMS:
+        pac = files[src]
+        g = anim_geometry(pac, sidx)
         if g["n"] != frames:
             raise ValueError(f"animacao 0x{aid:X}: {g['n']} quadros em vez de {frames}")
-        g = dict(g, id=aid, src=src, sidx=sidx, poses_at=off)
-        off += g["plen"]
-        g["rec_at"] = off
-        off += (g["len"] + 3) & ~3
-        out.append(g)
-    return out, off, off + 20           # (blocos, inicio da rotina curta, fim)
+        n = g["n"] + 1 if keep is None else keep
+        rec_len = g["len"] if keep is None else 8 + 8 * (keep + 1)    # cortada: n pares + terminador "para"
+        a = dict(g, id=aid, src=src, sidx=sidx, keep=keep, frames_out=n, rec_len=rec_len)
+        a["rec_at"] = al.take(rec_len)
+        poses = anim_poses(pac, sidx, n)
+        runs = []                          # quadros com poses contiguas na origem
+        for p in poses:
+            if runs and p[1] == runs[-1][-1][1] + runs[-1][-1][2]:
+                runs[-1].append(p)
+            else:
+                runs.append([p])
+        chunks = []
+        for run in runs:
+            while run:
+                r = max(al.free, key=lambda x: x[2] - x[1])     # maior trecho livre
+                room, used, cnt = r[2] - r[1], 0, 0
+                for _k, _o, ln in run:
+                    if ((used + ln + 3) & ~3) > room:
+                        break
+                    used += ln
+                    cnt += 1
+                if not cnt:
+                    raise ValueError(f"sem espaco para as poses da animacao 0x{aid:X}")
+                chunks.append({"first": run[0][0], "count": cnt, "src": run[0][1], "len": used,
+                               "dst": (r[0], r[1])})
+                r[1] += (used + 3) & ~3
+                run = run[cnt:]
+        a["chunks"] = chunks
+        out.append(a)
+    return out, al
+
+
+# --- Montador MIPS (subconjunto) para as rotinas novas -------------------------------------------
+REGS = {n: i for i, n in enumerate("zero at v0 v1 a0 a1 a2 a3 t0 t1 t2 t3 t4 t5 t6 t7 "
+                                   "s0 s1 s2 s3 s4 s5 s6 s7 t8 t9 k0 k1 gp sp fp ra".split())}
+_I_OPS = {"addiu": 9, "slti": 10, "sltiu": 11, "andi": 12, "ori": 13, "xori": 14}
+_MEM_OPS = {"lb": 0x20, "lh": 0x21, "lw": 0x23, "lbu": 0x24, "lhu": 0x25, "sb": 0x28, "sh": 0x29, "sw": 0x2B}
+_R_OPS = {"addu": 0x21, "subu": 0x23, "and": 0x24, "or": 0x25, "slt": 0x2A, "sltu": 0x2B}
+_SHIFTS = {"sll": 0, "srl": 2, "sra": 3}
+
+
+def asm(src, base, syms):
+    """Monta o texto `src` a partir de `base`. `syms`: nomes -> enderecos. Aceita rotulos "nome:",
+    %hi(x)/%lo(x), x+n e as pseudo-instrucoes nop, move, b, beqz e bnez. Devolve (palavras, rotulos)."""
+    items, labels, pc = [], {}, base
+    for raw in src.strip().splitlines():
+        line = raw.split("#")[0].strip()
+        if not line:
+            continue
+        if line.endswith(":"):
+            labels[line[:-1]] = pc
+            continue
+        items.append((pc, line))
+        pc += 4
+    env = dict(syms)
+    env.update(labels)
+
+    def val(t):
+        t = t.strip()
+        if t.startswith("%hi("):
+            a = val(t[4:-1])
+            return ((a >> 16) + (1 if a & 0x8000 else 0)) & 0xFFFF
+        if t.startswith("%lo("):
+            return val(t[4:-1]) & 0xFFFF
+        if t in env:
+            return env[t]
+        if "+" in t[1:]:
+            a, b = t.rsplit("+", 1)
+            return val(a) + val(b)
+        return int(t, 0)
+
+    def reg(t):
+        return REGS[t.strip()]
+
+    def imm16(v, signed):
+        if signed and not -0x8000 <= v <= 0x7FFF and not 0 <= v <= 0xFFFF:
+            raise ValueError(f"imediato fora do alcance: {v}")
+        if not signed and not 0 <= v <= 0xFFFF:
+            raise ValueError(f"imediato sem sinal fora do alcance: {v}")
+        return v & 0xFFFF
+
+    def branch(pc, target):
+        off = (target - (pc + 4)) >> 2
+        if target & 3 or not -0x8000 <= off <= 0x7FFF:
+            raise ValueError(f"desvio fora do alcance em 0x{pc:08X}")
+        return off & 0xFFFF
+
+    words = []
+    for pc, line in items:
+        op, _, rest = line.partition(" ")
+        a = [x.strip() for x in rest.split(",")] if rest else []
+        if op == "nop":
+            w = 0
+        elif op == "move":
+            w = (reg(a[1]) << 21) | (reg(a[0]) << 11) | 0x21
+        elif op in _R_OPS:
+            w = (reg(a[1]) << 21) | (reg(a[2]) << 16) | (reg(a[0]) << 11) | _R_OPS[op]
+        elif op in _SHIFTS:
+            w = (reg(a[1]) << 16) | (reg(a[0]) << 11) | ((val(a[2]) & 31) << 6) | _SHIFTS[op]
+        elif op == "jr":
+            w = (reg(a[0]) << 21) | 8
+        elif op in _I_OPS:
+            w = (_I_OPS[op] << 26) | (reg(a[1]) << 21) | (reg(a[0]) << 16) | imm16(val(a[2]), op in ("addiu", "slti", "sltiu"))
+        elif op == "lui":
+            w = (15 << 26) | (reg(a[0]) << 16) | imm16(val(a[1]), False)
+        elif op in _MEM_OPS:
+            off, _, base_r = a[1].partition("(")
+            w = (_MEM_OPS[op] << 26) | (reg(base_r[:-1]) << 21) | (reg(a[0]) << 16) | imm16(val(off or "0"), True)
+        elif op in ("beq", "bne"):
+            w = ((4 if op == "beq" else 5) << 26) | (reg(a[0]) << 21) | (reg(a[1]) << 16) | branch(pc, val(a[2]))
+        elif op in ("beqz", "bnez"):
+            w = ((4 if op == "beqz" else 5) << 26) | (reg(a[0]) << 21) | branch(pc, val(a[1]))
+        elif op == "b":
+            w = (4 << 26) | branch(pc, val(a[0]))
+        elif op in ("j", "jal"):
+            t = val(a[0])
+            if (t ^ pc) & 0xF0000000 or t & 3:
+                raise ValueError(f"salto invalido para 0x{t:08X}")
+            w = j_word(t, link=op == "jal")
+        else:
+            raise ValueError(f"instrucao nao suportada: {line}")
+        words.append(w & 0xFFFFFFFF)
+    return words, labels
+
+
+# Rotinas novas do Hadouken no ar. Simbolos: ver Recipe._air_code.
+AIR_ASM = """
+# Teste do comando no ar, encadeado depois dos quatro blocos do teleporte (que caem aqui).
+air_block:
+    ori   v0, zero, AIR_ID          # numero do golpe para a CPU (a da Sakura nunca escolhe 0xE)
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    addiu a1, s0, AIR_SLOT
+    lui   a2, %hi(CMD)
+    addiu a2, a2, %lo(CMD)
+    jal   F_CMD
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xFFFF
+    beqz  v0, air_resume
+    ori   v1, zero, 3
+    lbu   v0, 0x1513(s0)            # 3 = no ar
+    nop
+    bne   v0, v1, air_resume
+    move  a0, s0
+    ori   a1, zero, 6
+    jal   F_CAN_SPECIAL
+    ori   a2, zero, AIR_ID
+    beqz  v0, air_resume
+    nop
+    jal   can_fire
+    move  a0, s0
+    beqz  v0, air_resume
+    move  a0, s0
+    jal   F_SET_STATE
+    ori   a1, zero, 0x13
+    j     HADOUKEN_TAIL             # grava o id, a forca e o ganho de barra como no Hadouken
+    ori   v0, zero, AIR_ID
+air_resume:
+    ori   v0, zero, 2               # instrucoes trocadas pelo desvio em 0x80044BD8
+    sw    v0, 0x10(sp)
+    j     HOOK_RESUME
+    move  a0, s0
+
+# v0 = 1 se ha lugar para uma magia do lado de a0 e a outra magia do lado nao esta ativa.
+can_fire:
+    addiu sp, sp, -0x18
+    sw    ra, 0x10(sp)
+    sw    s0, 0x14(sp)
+    move  s0, a0
+    lhu   a0, 0x70(s0)
+    jal   F_PROJ_SLOT
+    andi  a0, a0, 1
+    beqz  v0, cf_out
+    nop
+    lbu   v0, 0x10BE(v0)
+    lhu   a0, 0x70(s0)
+    addiu v0, v0, 1
+    andi  v0, v0, 1
+    sll   v1, v0, 4
+    addu  v1, v1, v0
+    sll   v1, v1, 2
+    subu  v1, v1, v0
+    sll   v1, v1, 4
+    addu  v1, v1, v0
+    sll   v1, v1, 2                 # outra magia * 0x10C4
+    andi  a0, a0, 1
+    sll   v0, a0, 4
+    addu  v0, v0, a0
+    sll   v0, v0, 2
+    subu  v0, v0, a0
+    sll   v0, v0, 4
+    addu  v0, v0, a0
+    sll   v0, v0, 3                 # lado * 0x2188
+    addu  v1, v1, v0
+    lui   at, %hi(PROJ_SLOTS)
+    addiu at, at, %lo(PROJ_SLOTS)
+    addu  at, at, v1
+    lbu   v0, 0(at)
+    nop
+    beqz  v0, cf_yes
+    nop
+    lbu   v0, 3(at)
+    nop
+    andi  v0, v0, 0x80
+    beqz  v0, cf_out
+    move  v0, zero
+cf_yes:
+    ori   v0, zero, 1
+cf_out:
+    lw    ra, 0x10(sp)
+    lw    s0, 0x14(sp)
+    jr    ra
+    addiu sp, sp, 0x18
+
+# No lugar de jal F_VEL quando a magia e solta (a0 = magia; 0x40 ja tem a velocidade do Hadouken).
+# Magia do ar: direcao do Zanku por forca; a do chao fica sem velocidade vertical.
+proj_release:
+    lw    t0, 0x10B4(a0)
+    sw    zero, 0x2C(a0)
+    sw    zero, 0x38(a0)
+    lbu   t1, 0x1517(t0)
+    ori   t2, zero, AIR_ID
+    bne   t1, t2, pr_go
+    nop
+    lw    t1, 0x10(t0)              # a Sakura solta a magia 0x1700 a frente; o Zanku, 0xE00 (a mao da
+    lw    t3, 0x10(a0)              # pose do Akuma): x e z do ponto de saida * 0.609
+    nop                             # R3000A: o valor carregado so vale uma instrucao depois
+    subu  t3, t3, t1
+    sra   t4, t3, 1
+    sra   t5, t3, 3
+    addu  t4, t4, t5
+    sra   t5, t3, 6
+    subu  t4, t4, t5
+    addu  t4, t4, t1
+    sw    t4, 0x10(a0)
+    lw    t1, 0x18(t0)
+    lw    t3, 0x18(a0)
+    nop
+    subu  t3, t3, t1
+    sra   t4, t3, 1
+    sra   t5, t3, 3
+    addu  t4, t4, t5
+    sra   t5, t3, 6
+    subu  t4, t4, t5
+    addu  t4, t4, t1
+    sw    t4, 0x18(a0)
+    lbu   t1, 0x1518(t0)
+    nop
+    andi  t1, t1, 3
+    sll   t1, t1, 3
+    lui   t2, %hi(AIR_PROJ)
+    addiu t2, t2, %lo(AIR_PROJ)
+    addu  t2, t2, t1
+    lw    t1, 0(t2)
+    lw    t3, 4(t2)
+    sw    t1, 0x40(a0)
+    sw    t3, 0x2C(a0)
+pr_go:
+    j     F_VEL
+    nop
+
+# No lugar de jal F_MOVE na magia em voo: a magia do ar some ao chegar ao chao.
+proj_move:
+    addiu sp, sp, -0x18
+    sw    ra, 0x10(sp)
+    sw    s0, 0x14(sp)
+    jal   F_MOVE
+    move  s0, a0
+    lw    v0, 0x2C(s0)
+    nop
+    beqz  v0, pm_out
+    nop
+    lh    v0, 0x16(s0)
+    nop
+    slti  v0, v0, GROUND_Y
+    bnez  v0, pm_out
+    nop
+    lbu   v1, 0x10C1(s0)            # como no fim da duracao (estado 5: some aos poucos)
+    ori   v0, zero, 5
+    sb    v0, 4(s0)
+    sb    zero, 5(s0)
+    sb    zero, 7(s0)
+    andi  v1, v1, 0xF9
+    sb    v1, 0x10C1(s0)
+    sw    zero, 0x2C(s0)
+    addiu v0, zero, GROUND_Y
+    sh    v0, 0x16(s0)
+pm_out:
+    lw    ra, 0x10(sp)
+    lw    s0, 0x14(sp)
+    jr    ra
+    addiu sp, sp, 0x18
+
+# Chamadas do handler do Akuma desviadas para cá (a0 = lutador ou magia, como na chamada original).
+# No lugar de jal F_INIT_SPRITE na criacao da magia (a0 = magia + 0xC0, 0x48 acabou de ser zerado):
+# a magia do ar fica inclinada na direcao em que desce, com o angulo que o Akuma usa para aquela
+# forca; a do chao continua reta.
+proj_tilt:
+    lw    t0, 0xFF4(a0)             # dono (0x10B4 - 0xC0)
+    move  t2, zero
+    lbu   t1, 0x1517(t0)
+    ori   t3, zero, AIR_ID
+    bne   t1, t3, pt_set
+    nop
+    lbu   t1, 0x1518(t0)
+    nop
+    andi  t1, t1, 3
+    sll   t1, t1, 1
+    lui   t3, %hi(AIR_TILT)
+    addiu t3, t3, %lo(AIR_TILT)
+    addu  t3, t3, t1
+    lh    t2, 0(t3)
+    nop
+pt_set:
+    j     F_INIT_SPRITE
+    sh    t2, -0x78(a0)             # 0x48 - 0xC0
+
+w_init:                             # inicio do golpe: sem carga e sem sinal de soltar
+    sw    zero, 0x13A0(a0)
+    sw    zero, 0x13A4(a0)
+    j     F_SET_ANIM
+    sw    zero, 0x13A8(a0)
+w_spawn:                            # magia nova (a0) com o indice de imagem zerado, como a Sakura faz
+    j     F_SPAWN
+    sb    zero, 3(a0)
+w_release:                          # quadro 10: a magia da Sakura sai quando 0x13A0 != 0
+    ori   t0, zero, 1
+    j     F_VEL
+    sw    t0, 0x13A0(a0)
+"""
+# (endereco no Akuma, palavra original, palavra nova ou simbolo) para o handler copiado.
+A_HANDLER_PATCHES = (
+    (0x80046EF4, 0x24A50316, ("ori", "a1", AIR_ANIM)),       # addiu a1,a1,0x316 (animacao por forca)
+    (0x80046EF8, 0x0C04555D, ("jal", "w_init")),              # jal 0x80115574
+    (0x80046FF8, 0x92071518, 0x00003821),                     # lbu a3,0x1518(s0) -> move a3,zero
+    (0x80046FFC, 0x0C0538F1, ("jal", "w_spawn")),             # jal 0x8014e3c4
+    (0x80047000, 0x34060001, ("ori", "a2", S_PROJ_TYPE)),     # tipo 1 (Zanku) -> 0xE (Sakura)
+    (0x80047030, 0x3C018004, ("hi", "A_VEL")),
+    (0x80047034, 0x24213130, ("lo", "A_VEL")),
+    (0x80047058, 0x3C018004, ("hi", "A_VEL+4")),
+    (0x8004705C, 0x24213134, ("lo", "A_VEL+4")),
+    (0x80047074, 0x0C0567A4, ("jal", "w_release")),           # jal 0x80159e90
+    (0x8004707C, 0x34060014, ("ori", "a2", AIR_VOICE)),       # voz 0x14 -> 0x18
+    (0x800470C0, 0x24A50319, ("ori", "a1", AIR_ANIM)),        # addiu a1,a1,0x319
+    (0x800470EC, 0x2842000B, 0x00001021),                     # sem cancelamento em golpe no ar
+)
+
+
+def a_handler_map(addr):
+    """Endereco no handler do Akuma -> deslocamento na copia (os dois trechos ficam juntos)."""
+    off = 0
+    for lo, hi in A_HANDLER:
+        if lo <= addr < hi:
+            return off + addr - lo
+        off += hi - lo
+    return None
+
+
+A_HANDLER_LEN = sum(hi - lo for lo, hi in A_HANDLER)
+
+
+def code_layout(files):
+    """Posicao (a partir do fim do overlay) de cada rotina nova, logo depois do teleporte:
+    rotina da vitoria, rotinas montadas, tabela da magia no ar, velocidades do Akuma e handler."""
+    dummy = {k: 0 for k in ("AIR_ID", "AIR_SLOT", "CMD", "HADOUKEN_TAIL", "HOOK_RESUME", "PROJ_SLOTS",
+                            "AIR_PROJ", "AIR_TILT", "F_INIT_SPRITE", "F_CMD", "F_CAN_SPECIAL", "F_SET_STATE", "F_PROJ_SLOT",
+                            "F_SPAWN", "F_SET_ANIM", "F_VEL", "F_MOVE")}
+    dummy["GROUND_Y"] = GROUND_Y
+    words, labels = asm(AIR_ASM, 0, dummy)
+    off = G_END
+    code = {"win_stub": off}
+    off += 4 * len(win_stub())
+    code["air_asm"] = off
+    code.update({k: off + v for k, v in labels.items() if not k.startswith(("cf_", "pr_", "pm_", "pt_", "air_resume"))})
+    off += 4 * len(words)
+    code["air_proj"] = off
+    off += 32
+    code["a_vel"] = off
+    off += 24
+    code["air_tilt"] = off
+    off += 8
+    code["air_handler"] = off
+    off += A_HANDLER_LEN
+    return code, off
+
+
+def air_proj_table(files):
+    """Velocidade (0x40) e vy da magia no ar por forca: direcao do Zanku com a rapidez do Hadouken
+    sem carga da Sakura (mesma duracao, entao o mesmo percurso)."""
+    import math
+    exe, aku = files["exe"], files["aku_ovl"]
+    e32 = lambda a: u32(exe, 0x800 + a - EXE_BASE)                      # noqa: E731
+    zanku = e32(EXE_PROJ_PARAMS + 4 * A_PROJ_TYPE)
+    sak = e32(EXE_PROJ_PARAMS + 4 * S_PROJ_TYPE)
+    sak_speed = struct.unpack("<i", struct.pack("<I", e32(sak)))[0]
+    out = []
+    for k in range(3):
+        sp = struct.unpack("<i", struct.pack("<I", e32(zanku + 8 * k)))[0]
+        vy = struct.unpack_from("<i", aku, A_PROJ_VY - OVL_BASE[0] + 4 * k)[0]
+        vx_px, vy_px = sp / 16.0, vy / 65536.0
+        scale = (sak_speed / 16.0) / math.hypot(vx_px, vy_px)
+        out.append((round(sp * scale), -round(vy * scale)))     # vy < 0: desce (y cresce para baixo)
+    return tuple(out)
 
 
 def win_stub():
@@ -453,6 +964,7 @@ def win_stub():
     hi, lo = hi_lo(MATCH_STATE)
     return (lui(V0, hi),
             0x94000000 | (V0 << 21) | (V0 << 16) | lo,              # lhu v0,lo(v0)
+            0,                                                       # nop (atraso da carga no R3000A)
             (V0 << 16) | (V0 << 11) | (MATCH_DECIDED_SHIFT << 6) | 2,  # srl v0,v0,10
             0x03E00008,                                              # jr ra
             0x38000000 | (V0 << 21) | (V0 << 16) | 1)               # xori v0,v0,1 (delay slot)
@@ -474,11 +986,92 @@ class Recipe:
         self.gap = OVL_BASE[side] + SAKURA_OVL_SIZE
         self.pac = PAC_BASE[side]
         self.bank = self.pac + PAC_BANK
+        self.code, self.code_end = code_layout(files)
+        self.code = {k: self.g(v) for k, v in self.code.items()}
+        self.layout, self.alloc = data_layout(files, self.code_end)
         self._build()
 
     # helpers ------------------------------------------------------------------------------
     def g(self, off):
         return self.gap + off
+
+    def at(self, loc):
+        """("gap", deslocamento) ou ("pac", deslocamento no PAC) -> endereco deste lado."""
+        kind, off = loc
+        return (self.gap if kind == "gap" else self.pac) + off
+
+    def air_syms(self):
+        return {"AIR_ID": AIR_ID, "AIR_SLOT": AIR_SLOT, "CMD": S_HADOUKEN_CMD + self.d,
+                "HADOUKEN_TAIL": S_HADOUKEN_TAIL + self.d, "HOOK_RESUME": S_HOOK_RESUME + self.d,
+                "PROJ_SLOTS": PROJ_SLOTS, "AIR_PROJ": self.code["air_proj"], "GROUND_Y": GROUND_Y,
+                "AIR_TILT": self.code["air_tilt"], "F_INIT_SPRITE": F_INIT_SPRITE,
+                "F_CMD": F_CMD, "F_CAN_SPECIAL": F_CAN_SPECIAL, "F_SET_STATE": F_SET_STATE,
+                "F_PROJ_SLOT": F_PROJ_SLOT, "F_SPAWN": F_SPAWN, "F_SET_ANIM": F_SET_ANIM,
+                "F_VEL": F_VEL, "F_MOVE": F_MOVE}
+
+    def _air_code(self):
+        """Rotinas montadas, tabelas e o handler do Zanku copiado do Akuma com os ajustes."""
+        words, labels = asm(AIR_ASM, self.code["air_asm"], self.air_syms())
+        for k, w in enumerate(words):
+            self.w32(self.code["air_asm"] + 4 * k, w)
+        for name in ("air_block", "can_fire", "proj_release", "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"):
+            if labels[name] != self.code[name]:
+                raise ValueError(f"rotulo {name} fora do lugar")
+        table = air_proj_table(self.files)
+        for k, (speed, vy) in enumerate(table + table[-1:]):          # 4a entrada = forte
+            self.w32(self.code["air_proj"] + 8 * k, speed)
+            self.w32(self.code["air_proj"] + 8 * k + 4, vy)
+        self.copy("aku_ovl", A_VEL - OVL_BASE[0], 24, self.code["a_vel"])
+        self.copy("aku_ovl", A_TILT - OVL_BASE[0], 8, self.code["air_tilt"])
+
+        aku = self.files["aku_ovl"]
+        h = self.code["air_handler"]
+        for lo, hi in A_HANDLER:
+            self.copy("aku_ovl", lo - OVL_BASE[0], hi - lo, h + a_handler_map(lo))
+        patched = {}
+        for addr, old, new in A_HANDLER_PATCHES:
+            if u32(aku, addr - OVL_BASE[0]) != old:
+                raise ValueError(f"Akuma: palavra inesperada em 0x{addr:08X}")
+            if isinstance(new, int):
+                word = new
+            elif new[0] == "ori":
+                word = ori(REGS[new[1]], 0, new[2])
+            elif new[0] == "jal":
+                word = j_word(self.code[new[1]], link=True)
+            else:
+                target = self.code["a_vel"] + (4 if new[1].endswith("+4") else 0)
+                hh, ll = hi_lo(target)
+                word = lui(AT, hh) if new[0] == "hi" else addiu(AT, AT, ll)
+            patched[addr] = word
+        for lo, hi in A_HANDLER:
+            for a in range(lo, hi, 4):
+                w = u32(aku, a - OVL_BASE[0])
+                dst = h + a_handler_map(a)
+                op = w >> 26
+                if a in patched:
+                    word = patched[a]
+                elif op in (2, 3):
+                    tgt = (a & 0xF0000000) | ((w & 0x03FFFFFF) << 2)
+                    if a_handler_map(tgt) is not None:
+                        word = j_word(h + a_handler_map(tgt), link=op == 3)
+                    elif EXE_BASE <= tgt < 0x801C0000:
+                        continue
+                    else:
+                        raise ValueError(f"Akuma: salto sem destino conhecido em 0x{a:08X}")
+                elif op in (1, 4, 5, 6, 7):
+                    off = w & 0xFFFF
+                    tgt = a + 4 + ((off - 0x10000 if off & 0x8000 else off) << 2)
+                    m = a_handler_map(tgt)
+                    if m is None:
+                        raise ValueError(f"Akuma: desvio para fora da copia em 0x{a:08X}")
+                    new_off = ((h + m) - (dst + 4)) >> 2
+                    word = (w & 0xFFFF0000) | (new_off & 0xFFFF)
+                elif op == 15 and (w & 0xFFFF) in (0x8004, 0x8005):
+                    raise ValueError(f"Akuma: endereco do overlay sem ajuste em 0x{a:08X}")
+                else:
+                    continue
+                if word != w:
+                    self.w32(dst, word)
 
     def copy(self, src, off, length, dst):
         data = self.files[src][off:off + length]
@@ -512,11 +1105,9 @@ class Recipe:
             self.pair(dec + pos, A2, self.g(G_CMD) + 12 * k)
         for pos in (0x60, 0xCC, 0x138, 0x1A4):
             self.w32(dec + pos, j_word(S_EXIT + self.d))
-        stub = self.g(G_STUB)
-        self.w32(stub + 0, ori(V0, 0, 2))                    # ori v0,zero,2
-        self.w32(stub + 4, 0xAFA20010)                       # sw v0,0x10(sp)
-        self.w32(stub + 8, j_word(S_HOOK_RESUME + self.d))
-        self.w32(stub + 12, 0x02002021)                      # move a0,s0
+        stub = self.g(G_STUB)                                # segue para o teste do Hadouken no ar,
+        self.w32(stub + 0, j_word(self.code["air_block"]))   # que devolve o controle a 0x80044BE0
+        self.w32(stub + 4, 0)
 
         # 3. Handler por quadro.
         h = self.g(G_HANDLER)
@@ -539,6 +1130,7 @@ class Recipe:
         self.w32(tab + 9 * 4, u32(sak, S_HANDLERS - OVL_BASE[0]))      # id 9: sem uso
         for i in TELEPORT_IDS:
             self.w32(tab + i * 4, h)
+        self.w32(tab + AIR_ID * 4, self.code["air_handler"])          # Hadouken no ar
 
         # 5. Animacoes: registro 0 da Sakura sai do lugar para o indice crescer tres entradas.
         self.copy("sak_pac", PAC_BANK + S_REC0_OFF, S_REC0_LEN, self.g(G_REC0))
@@ -548,21 +1140,30 @@ class Recipe:
         for off, frames in R_REC:
             self.ops.append(("rebase", self.g(G_RECS) + off + 8 + 4, frames + 1, delta))
 
-        # 5b. Quatro animacoes de pose (Ryu e Kairi): poses, registro com terminador (e operando
-        # de salto), ponteiros das poses rebaseados.
-        layout, stub_off, _end = new_layout(self.files)
-        new_idx = {(a["src"], a["sidx"]): NEW_FIRST + k for k, a in enumerate(layout)}
-        for a in layout:
-            dst_poses, dst_rec = self.g(a["poses_at"]), self.g(a["rec_at"])
-            self.copy(a["src"], PAC_BANK + a["lo"], a["plen"], dst_poses)
-            self.copy(a["src"], a["rec"], a["len"], dst_rec)
-            delta = (dst_poses - self.bank - a["lo"]) & 0xFFFFFFFF
-            self.ops.append(("rebase", dst_rec + 8 + 4, a["n"] + 1, delta))
+        # 5b. Codigo novo (rotina da vitoria e Hadouken no ar) e as cinco animacoes novas (Ryu,
+        # Kairi e o Zanku do Akuma): registro com terminador (e operando de salto), poses em pedacos
+        # na area livre e nos trechos liberados do PAC, ponteiros das poses rebaseados.
+        for k, word in enumerate(win_stub()):
+            self.w32(self.code["win_stub"] + 4 * k, word)
+        self._air_code()
+        new_idx = {(a["src"], a["sidx"]): NEW_FIRST + k for k, a in enumerate(self.layout)}
+        for a in self.layout:
+            dst_rec = self.at(a["rec_at"])
+            if a["keep"] is None:
+                self.copy(a["src"], a["rec"], a["len"], dst_rec)
+            else:                           # cortada: os primeiros pares e um terminador "para"
+                self.copy(a["src"], a["rec"], 8 + 8 * a["keep"], dst_rec)
+                self.w32(dst_rec, (u32(self.files[a["src"]], a["rec"]) & 0xFFFF0000) | (a["keep"] - 1))
+                self.w32(dst_rec + 8 + 8 * a["keep"], 0)
+                self.w32(dst_rec + 8 + 8 * a["keep"] + 4, TERM_STOP)
+            for c in a["chunks"]:
+                dst = self.at(c["dst"])
+                self.copy(a["src"], PAC_BANK + c["src"], (c["len"] + 3) & ~3, dst)
+                delta = (dst - self.bank - c["src"]) & 0xFFFFFFFF
+                self.ops.append(("rebase", dst_rec + 8 + 8 * c["first"] + 4, c["count"], delta))
             if a["jump"]:
                 tgt = (a["src"], a["target"] & 0xFF)
                 self.w32(dst_rec + 8 + 8 * (a["n"] + 2) + 4, 0x300 | new_idx[tgt], None)
-        for k, word in enumerate(win_stub()):
-            self.w32(self.g(stub_off) + 4 * k, word)
 
         # 6. Remendos no que o jogo carregou (so depois de a area livre estar pronta).
         rel = lambda a: (a - self.bank) & 0xFFFFFFFF   # noqa: E731
@@ -572,9 +1173,13 @@ class Recipe:
         sak_pac = self.files["sak_pac"]
         for bid in BOX_WORDS:               # ids novos sem caixas, como no Ryu (guarda: valor do disco)
             self.w32(box + (bid & 0x3FF) * 4, 0, u32(sak_pac, u32(sak_pac, PAC_W_BOX) + (bid & 0x3FF) * 4))
-        for k, a in enumerate(layout):
-            self.w32(self.bank + (NEW_FIRST + k) * 4, rel(self.g(a["rec_at"])), None)
+        for k, a in enumerate(self.layout):
+            self.w32(self.bank + (NEW_FIRST + k) * 4, rel(self.at(a["rec_at"])), None)
         self.w32(self.bank + NEW_TOTAL * 4, SENTINEL, None)
+        # Animacoes liberadas: o indice passa a apontar para uma animacao nova valida.
+        by_id = {a["id"]: a for a in self.layout}
+        for idx, target in FREED_ANIMS.items():
+            self.w32(self.bank + idx * 4, rel(self.at(by_id[target]["rec_at"])), bank_offsets(sak_pac)[idx])
         for k, (off, _frames) in enumerate(R_REC):
             self.w32(self.bank + (S_ANIM_COUNT + k) * 4, rel(self.g(G_RECS) + off), None)
         self.w32(self.bank, rel(self.g(G_REC0)), S_REC0_OFF)
@@ -593,7 +1198,11 @@ class Recipe:
         old = u32(sak, PATCH_WIN_TRIGGER - OVL_BASE[0])
         self.w32(PATCH_WIN_TRIGGER + self.d, ori(V0, 0, 0x336), old)
         old = u32(sak, PATCH_RAND - OVL_BASE[0])
-        self.w32(PATCH_RAND + self.d, j_word(self.g(stub_off), link=True), old)
+        self.w32(PATCH_RAND + self.d, j_word(self.code["win_stub"], link=True), old)
+        # Magia da Sakura: velocidade ao soltar (direcao do Zanku no ar) e chegada ao chao.
+        for addr, name, target in ((S_PROJ_RELEASE, "proj_release", F_VEL), (S_PROJ_MOVE, "proj_move", F_MOVE),
+                                   (S_PROJ_INIT, "proj_tilt", F_INIT_SPRITE)):
+            self.w32(addr + self.d, j_word(self.code[name], link=True), j_word(target, link=True))
 
     # aplicacao sobre uma imagem de memoria (dict endereco -> bytearray) ---------------------
     def apply(self, mem):
@@ -680,6 +1289,7 @@ def load_files():
     files = {k: iso.read_file(p)[:dir_size(iso, p)] for k, p in SRC_FILES.items()}
     files["sak_ovl"] = [iso.read_file(p) for p in SAK_OVL]
     files["ryu_ovl2"] = iso.read_file(RYU_OVL2)
+    files["exe"] = iso.read_file(EXE_FILE)
     return files
 
 
@@ -691,6 +1301,87 @@ def stock_mem(side, files):
 
 
 # --- conferencias estaticas --------------------------------------------------------------------
+def check_air(rec, mem, files, md, need, side):
+    """Hadouken no ar: desvio do teste de comando, tabela da magia, codigo novo, ganchos e copias."""
+    tag = f"lado {side + 1}"
+    c = rec.code
+    stub = rec.g(G_STUB)
+    need(mem.r32(stub) == j_word(c["air_block"]) and mem.r32(stub + 4) == 0, f"{tag}: desvio para o teste no ar")
+    table = air_proj_table(files)
+    for k, (speed, vy) in enumerate(table + table[-1:]):
+        need(mem.r32(c["air_proj"] + 8 * k) == speed and mem.r32(c["air_proj"] + 8 * k + 4) == vy & 0xFFFFFFFF,
+             f"{tag}: tabela da magia no ar, forca {k}")
+    need(mem.read(c["a_vel"], 24) == files["aku_ovl"][A_VEL - OVL_BASE[0]:][:24], f"{tag}: velocidades do Akuma")
+    tilt = struct.unpack("<3h", mem.read(c["air_tilt"], 6))
+    need(tilt == AIR_TILT_EXPECTED, f"{tag}: inclinacao da magia no ar {tilt}")
+    for addr, name in ((S_PROJ_RELEASE, "proj_release"), (S_PROJ_MOVE, "proj_move"), (S_PROJ_INIT, "proj_tilt")):
+        need(mem.r32(addr + rec.d) == j_word(c[name], link=True), f"{tag}: gancho da magia em 0x{addr:08X}")
+
+    # Codigo novo: tudo decodifica; desvios ficam na propria regiao; saltos para o executavel, para
+    # o proprio codigo ou para os pontos de volta conhecidos da Sakura.
+    known = {S_HOOK_RESUME + rec.d, S_HADOUKEN_TAIL + rec.d}
+    own = set(c[k] for k in ("air_block", "can_fire", "proj_release", "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"))
+    for name, start, end in (("rotinas", c["air_asm"], c["air_proj"]),
+                             ("handler", c["air_handler"], c["air_handler"] + A_HANDLER_LEN)):
+        code = mem.read(start, end - start)
+        decoded = list(md.disasm(code, start))
+        need(len(decoded) == (end - start) // 4, f"{tag} {name}: instrucao que nao decodifica")
+        for ins in decoded:
+            w = u32(code, ins.address - start)
+            op = w >> 26
+            if op in (2, 3):
+                tgt = (ins.address & 0xF0000000) | ((w & 0x03FFFFFF) << 2)
+                ok = EXE_BASE <= tgt < 0x801C0000 or tgt in known or tgt in own or (op == 2 and start <= tgt < end)
+                need(ok, f"{tag} {name}: salto para 0x{tgt:08X} em 0x{ins.address:08X}")
+            elif op in (1, 4, 5, 6, 7):
+                off = w & 0xFFFF
+                tgt = ins.address + 4 + ((off - 0x10000 if off & 0x8000 else off) << 2)
+                need(start <= tgt < end, f"{tag} {name}: desvio para fora em 0x{ins.address:08X}")
+            elif op == 15 and (w & 0xFFFF) in (0x8004, 0x8005, 0x8009, 0x800A):
+                nxt = u32(code, ins.address - start + 4)
+                lo = nxt & 0xFFFF
+                tgt = ((w & 0xFFFF) << 16) + (lo - 0x10000 if lo & 0x8000 else lo)
+                need(c["air_proj"] <= tgt < c["air_handler"] or tgt == S_HADOUKEN_CMD + rec.d,
+                     f"{tag} {name}: endereco 0x{tgt:08X} fora das tabelas novas")
+    # R3000A sem interlock: o registro de um load nao pode ser lido na instrucao seguinte.
+    def reads(w):
+        op = w >> 26
+        if op == 0:
+            return {(w >> 21) & 31, (w >> 16) & 31}
+        if op in (2, 3, 15):
+            return set()
+        if op in (0x28, 0x29, 0x2B, 4, 5):
+            return {(w >> 21) & 31, (w >> 16) & 31}
+        return {(w >> 21) & 31}
+    for start, end in ((c["win_stub"], c["air_proj"]), (c["air_handler"], c["air_handler"] + A_HANDLER_LEN)):
+        for a in range(start, end - 4, 4):
+            w = mem.r32(a)
+            if w >> 26 in (0x20, 0x21, 0x23, 0x24, 0x25) and (w >> 16) & 31 in reads(mem.r32(a + 4)) - {0}:
+                need(False, f"{tag}: uso do registro carregado logo depois do load em 0x{a:08X}")
+    # O handler copiado: as palavras que nao foram remendadas sao as do Akuma.
+    aku = files["aku_ovl"]
+    changed = 0
+    for lo, hi in A_HANDLER:
+        for a in range(lo, hi, 4):
+            if mem.r32(c["air_handler"] + a_handler_map(a)) != u32(aku, a - OVL_BASE[0]):
+                changed += 1
+    need(changed <= len(A_HANDLER_PATCHES) + 12, f"{tag}: handler do Akuma com {changed} palavras trocadas")
+
+    # Copias: destino na area livre ou nos trechos liberados do PAC, sem sobreposicao.
+    free = [(rec.pac + lo, rec.pac + hi) for lo, hi in freed_regions(files["sak_pac"])]
+    gap = (rec.gap, rec.gap + OVL_WINDOW - SAKURA_OVL_SIZE)
+    spans = []
+    for op in rec.ops:
+        if op[0] == "copy":
+            _, _src, _off, length, dst, _crc = op
+            inside = gap[0] <= dst and dst + length <= gap[1] or any(lo <= dst and dst + length <= hi for lo, hi in free)
+            need(inside and dst % 4 == 0 and length % 4 == 0, f"{tag}: copia fora das areas livres em 0x{dst:08X}")
+            spans.append((dst, dst + length))
+    spans.sort()
+    for (a0, a1), (b0, _b1) in zip(spans, spans[1:]):
+        need(a1 <= b0, f"{tag}: copias sobrepostas em 0x{b0:08X}")
+
+
 def check(files):
     from capstone import Cs, CS_ARCH_MIPS, CS_MODE_MIPS32, CS_MODE_LITTLE_ENDIAN
     md = Cs(CS_ARCH_MIPS, CS_MODE_MIPS32 | CS_MODE_LITTLE_ENDIAN)
@@ -702,10 +1393,19 @@ def check(files):
             problems.append(msg)
 
     need(len(files["sak_ovl"][0]) == SAKURA_OVL_SIZE == len(files["sak_ovl"][1]), "tamanho do overlay da Sakura")
-    layout, stub_off, new_end = new_layout(files)
-    need(new_end <= OVL_WINDOW - SAKURA_OVL_SIZE, f"area livre insuficiente: fim 0x{new_end:X} > 0x{OVL_WINDOW - SAKURA_OVL_SIZE:X}")
-    need(G_END <= layout[0]["poses_at"], "blocos novos invadem o teleporte")
+    code, code_end = code_layout(files)
+    layout, _alloc = data_layout(files, code_end)
+    need(code_end <= OVL_WINDOW - SAKURA_OVL_SIZE, f"area livre insuficiente para o codigo: fim 0x{code_end:X}")
     need(NEW_TOTAL * 4 + 4 <= S_REC0_OFF + S_REC0_LEN, "indice do banco invade o primeiro registro")
+    need(air_proj_table(files) == AIR_PROJ_EXPECTED, f"magia no ar: velocidades {air_proj_table(files)}")
+    aku = files["aku_ovl"]
+    need(aku[0x1A0:0x1AC] == files["sak_ovl"][0][S_HADOUKEN_CMD - OVL_BASE[0]:][:12], "comando 236+P difere do Zanku")
+    for side in (0, 1):
+        so = files["sak_ovl"][side]
+        for addr, word in ((S_PROJ_RELEASE, j_word(F_VEL, True)), (S_PROJ_MOVE, j_word(F_MOVE, True)),
+                           (S_PROJ_INIT, j_word(F_INIT_SPRITE, True)),
+                           (S_HADOUKEN_TAIL, 0xA2021517)):
+            need(u32(so, addr - OVL_BASE[0]) == word, f"lado {side + 1}: palavra original em 0x{addr:08X}")
     for side in (0, 1):
         for addr, word in PATCHES_OLD.items():
             need(u32(files["sak_ovl"][side], addr - OVL_BASE[0]) == word, f"lado {side + 1}: palavra original em 0x{addr:08X}")
@@ -731,7 +1431,7 @@ def check(files):
         lo_ovl, hi_ovl = OVL_BASE[side], OVL_BASE[side] + OVL_WINDOW
 
         # Desvios e chamadas do codigo novo: alvo dentro do proprio trecho, do overlay ou do EXE.
-        for name, start, length in (("decisao", rec.g(G_DECISION), R_DECISION_LEN + 16),
+        for name, start, length in (("decisao", rec.g(G_DECISION), R_DECISION_LEN + 8),
                                     ("handler", rec.g(G_HANDLER), R_HANDLER_LEN)):
             code = mem.read(start, length)
             for ins in md.disasm(code, start):
@@ -743,7 +1443,7 @@ def check(files):
                     need(ok, f"lado {side + 1} {name}: salto para 0x{tgt:08X} em 0x{ins.address:08X}")
                     if lo_ovl <= tgt < hi_ovl and op == 2:
                         inside = start <= tgt < start + length
-                        known = tgt in (S_EXIT + rec.d, S_HOOK_RESUME + rec.d)
+                        known = tgt in (S_EXIT + rec.d, S_HOOK_RESUME + rec.d, rec.code["air_block"])
                         need(inside or known, f"lado {side + 1} {name}: j para 0x{tgt:08X}")
                 elif op in (1, 4, 5, 6, 7):
                     off = w & 0xFFFF
@@ -767,7 +1467,11 @@ def check(files):
             return m.read(r, 8), [m.r32(r + 8 + 8 * k) for k in range(n + 2)], [m.read(p, 79) for p in poses]
 
         for i in range(S_ANIM_COUNT):
-            need(anim(mem, i) == anim(stock, i), f"lado {side + 1}: animacao 0x{i:X} mudou")
+            if i in FREED_ANIMS:
+                k = [a["id"] for a in layout].index(FREED_ANIMS[i])
+                need(mem.r32(bank + 4 * i) == mem.r32(bank + 4 * (NEW_FIRST + k)), f"lado {side + 1}: indice liberado 0x{i:X}")
+            else:
+                need(anim(mem, i) == anim(stock, i), f"lado {side + 1}: animacao 0x{i:X} mudou")
         rp = files["ryu_pac"]
         for k, (off, frames) in enumerate(R_REC):
             hdr, durs, poses = anim(mem, S_ANIM_COUNT + k)
@@ -780,29 +1484,32 @@ def check(files):
                  f"lado {side + 1}: terminador do registro {k}")
         need(mem.r32(bank + 4 * NEW_TOTAL) == SENTINEL, f"lado {side + 1}: sentinela do indice em 0x{NEW_TOTAL:X}")
 
-        # Quatro animacoes de pose novas: mesmos bytes de pose e duracoes da origem, terminador
-        # correto, operando de salto remapeado para um id novo existente.
+        # Animacoes novas: mesmos bytes de pose e duracoes da origem (a do Zanku ate AIR_FRAMES),
+        # terminador correto, operando de salto remapeado para um id novo existente.
         ids_new = {(a["src"], a["sidx"]): 0x300 | (NEW_FIRST + k) for k, a in enumerate(layout)}
         for k, a in enumerate(layout):
-            pac_src, n = files[a["src"]], a["n"]
+            pac_src, n = files[a["src"]], a["frames_out"] - 1
             i = NEW_FIRST + k
             rec_addr = (bank + mem.r32(bank + 4 * i)) & 0xFFFFFFFF
-            need(rec_addr == rec.g(a["rec_at"]), f"lado {side + 1}: indice 0x{i:X} aponta fora do bloco novo")
+            need(rec_addr == rec.at(a["rec_at"]), f"lado {side + 1}: indice 0x{i:X} aponta fora do bloco novo")
             hdr, durs, poses = anim(mem, i)
-            need(hdr == pac_src[a["rec"]:a["rec"] + 8], f"lado {side + 1}: cabecalho da animacao 0x{a['id']:X}")
-            need(durs == [u32(pac_src, a["rec"] + 8 + 8 * q) for q in range(n + 2)], f"lado {side + 1}: duracoes da animacao 0x{a['id']:X}")
+            want_hdr = struct.pack("<H", n) + pac_src[a["rec"] + 2:a["rec"] + 8]
+            need(hdr == want_hdr, f"lado {side + 1}: cabecalho da animacao 0x{a['id']:X}")
+            need(durs == [u32(pac_src, a["rec"] + 8 + 8 * q) for q in range(n + 1)] + [0], f"lado {side + 1}: duracoes da animacao 0x{a['id']:X}")
             want = [pac_src[PAC_BANK + u32(pac_src, a["rec"] + 8 + 8 * q + 4):][:POSE_LEN] for q in range(n + 1)]
             need(poses == want, f"lado {side + 1}: poses da animacao 0x{a['id']:X}")
-            need(mem.r32(rec_addr + 8 + 8 * (n + 1) + 4) == a["term"], f"lado {side + 1}: terminador da animacao 0x{a['id']:X}")
+            term = TERM_STOP if a["keep"] is not None else a["term"]
+            need(mem.r32(rec_addr + 8 + 8 * (n + 1) + 4) == term, f"lado {side + 1}: terminador da animacao 0x{a['id']:X}")
             if a["jump"]:
                 operand = mem.r32(rec_addr + 8 + 8 * (n + 2) + 4)
                 need(operand == ids_new.get((a["src"], a["target"] & 0xFF)) and 0x300 <= operand < 0x300 + NEW_TOTAL,
                      f"lado {side + 1}: operando de salto da animacao 0x{a['id']:X}")
             else:
                 need(a["term"] in (TERM_STOP, TERM_REPEAT), f"lado {side + 1}: terminador desconhecido 0x{a['id']:X}")
-            for q in range(n + 1):           # ponteiros das poses dentro do bloco novo
+            spans = [(rec.at(c["dst"]), rec.at(c["dst"]) + c["len"]) for c in a["chunks"]]
+            for q in range(n + 1):           # ponteiros das poses dentro de um pedaco copiado
                 ptr = (bank + mem.r32(rec_addr + 8 + 8 * q + 4)) & 0xFFFFFFFF
-                need(rec.g(a["poses_at"]) <= ptr and ptr + POSE_LEN <= rec.g(a["poses_at"]) + a["plen"],
+                need(any(lo <= ptr and ptr + POSE_LEN <= hi for lo, hi in spans),
                      f"lado {side + 1}: ponteiro de pose fora do bloco (0x{a['id']:X}, quadro {q})")
         box_addr = rec.pac + u32(files["sak_pac"], PAC_W_BOX)
         for bid in BOX_WORDS + tuple(S_ANIMS):
@@ -812,13 +1519,12 @@ def check(files):
                               (PATCH_WIN_ROUND, 0x335)):
             need(mem.r32(addr + rec.d) == ori(A1, 0, anim_id), f"lado {side + 1}: remendo 0x{addr:08X}")
         need(mem.r32(PATCH_WIN_TRIGGER + rec.d) == ori(V0, 0, 0x336), f"lado {side + 1}: gatilho 0x{PATCH_WIN_TRIGGER:08X}")
-        need(mem.r32(PATCH_RAND + rec.d) == j_word(rec.g(stub_off), link=True), f"lado {side + 1}: jal da rotina curta")
-        need(rec.g(stub_off) >= rec.g(layout[-1]["rec_at"]) and rec.g(stub_off) + 20 <= rec.gap + OVL_WINDOW - SAKURA_OVL_SIZE,
-             f"lado {side + 1}: rotina curta fora da area nova")
-        stub = [mem.r32(rec.g(stub_off) + 4 * q) for q in range(5)]
-        need(tuple(stub) == win_stub() and stub[3] == 0x03E00008, f"lado {side + 1}: rotina curta")
-        for q, ins in enumerate(md.disasm(b"".join(struct.pack("<I", w) for w in stub), rec.g(stub_off))):
-            need(q > 4 or ins.mnemonic in ("lui", "lhu", "srl", "jr", "xori"), f"lado {side + 1}: rotina curta decodifica {ins.mnemonic}")
+        stub_at = rec.code["win_stub"]
+        need(mem.r32(PATCH_RAND + rec.d) == j_word(stub_at, link=True), f"lado {side + 1}: jal da rotina curta")
+        stub = [mem.r32(stub_at + 4 * q) for q in range(len(win_stub()))]
+        need(tuple(stub) == win_stub() and stub[-2] == 0x03E00008, f"lado {side + 1}: rotina curta")
+        for q, ins in enumerate(md.disasm(b"".join(struct.pack("<I", w) for w in stub), stub_at)):
+            need(ins.mnemonic in ("lui", "lhu", "nop", "srl", "jr", "xori"), f"lado {side + 1}: rotina curta decodifica {ins.mnemonic}")
 
         # Tabela de handlers e despacho.
         tab = rec.g(G_HANDLERS)
@@ -826,6 +1532,8 @@ def check(files):
             need(mem.r32(tab + 4 * i) == stock.r32(S_HANDLERS + rec.d + 4 * i), f"lado {side + 1}: handler {i}")
         for i in TELEPORT_IDS:
             need(mem.r32(tab + 4 * i) == rec.g(G_HANDLER), f"lado {side + 1}: handler do id 0x{i:X}")
+        need(mem.r32(tab + 4 * AIR_ID) == rec.code["air_handler"], f"lado {side + 1}: handler do Hadouken no ar")
+        check_air(rec, mem, files, md, need, side)
         w0, w1 = mem.r32(S_DISPATCH + rec.d), mem.r32(S_DISPATCH + rec.d + 4)
         lo = w1 & 0xFFFF
         need(((w0 & 0xFFFF) << 16) + (lo - 0x10000 if lo & 0x8000 else lo) == tab, f"lado {side + 1}: despacho")
@@ -900,6 +1608,11 @@ def emit_header(files):
     out += [f'    "{SRC_FILES[k]}",' for k in SRC_ORDER]
     out += ["};", "static const uint32_t es_src_size[ES_SRC_COUNT] = {"]
     out += [f"    {len(files[k])}u," for k in SRC_ORDER]
+    out += ["};", "",
+            "/* Trechos do PAC da Sakura (deslocamento a partir da base do PAC) liberados pelas animacoes",
+            "   que a Evil Sakura deixou de usar: destino permitido para copias, alem da area livre. */",
+            "static const uint32_t es_pac_free[][2] = {"]
+    out += [f"    {{0x{lo:X}u, 0x{hi:X}u}}," for lo, hi in freed_regions(files["sak_pac"])]
     out += ["};", ""]
     for side in (0, 1):
         rec = Recipe(side, files)
