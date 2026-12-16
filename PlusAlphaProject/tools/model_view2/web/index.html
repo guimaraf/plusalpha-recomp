@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Model View 2 — EX2 Plus</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="fighters" aria-label="Lutadores"></nav>
+
+<main>
+  <header class="bar">
+    <h1 id="title"></h1><span class="brand">Model View 2 — EX2 Plus</span>
+    <div class="seg" id="costumes" role="group" aria-label="Roupa">
+      <button data-sec="3">Roupa 1</button><button data-sec="9">Roupa 2</button><button data-sec="10">Roupa 3</button>
+    </div>
+    <span class="grow"></span>
+    <label><input type="checkbox" id="compare"> Comparar com a original</label>
+    <label><input type="checkbox" id="light" checked> Luz</label>
+    <label title="Espada, máscara e efeitos que o jogo só mostra em golpes; aqui ficam numa posição aproximada"><input type="checkbox" id="props"> Peças de golpe</label>
+    <select id="mode" aria-label="Modo de desenho">
+      <option value="solid">Sólido</option><option value="wire">Arame</option><option value="both">Sólido e arame</option>
+    </select>
+    <button id="reset-view" title="Voltar a câmera para a frente">Centralizar</button>
+    <button id="shot">Salvar imagem</button>
+  </header>
+
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <p id="hint">Arraste para girar, use a roda para aproximar e o botão direito para mover. Clique no modelo para achar a cor.</p>
+    <div id="compare-labels" hidden><span>Original</span><span>Editada</span></div>
+    <p id="status" role="status"></p>
+  </div>
+
+  <section class="timeline" aria-label="Animação">
+    <select id="anim" aria-label="Animação"></select>
+    <button id="prev" title="Quadro anterior (←)" aria-label="Quadro anterior">◀</button>
+    <button id="play" title="Tocar ou pausar (espaço)">Pausar</button>
+    <button id="next" title="Próximo quadro (→)" aria-label="Próximo quadro">▶</button>
+    <input type="range" id="scrub" min="0" value="0" aria-label="Quadro">
+    <output id="frame"></output>
+    <select id="speed" aria-label="Velocidade">
+      <option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">⅒×</option>
+    </select>
+    <label><input type="checkbox" id="loop" checked> Repetir</label>
+    <label title="Move o corpo pelo cenário: pulos, corridas e golpes que avançam"><input type="checkbox" id="travel" checked> Deslocar</label>
+  </section>
+</main>
+
+<aside aria-label="Editor de paletas">
+  <section>
+    <div class="row"><h2>Paletas</h2><span class="grow"></span>
+      <button id="undo" title="Desfazer (Ctrl+Z)">Desfazer</button><button id="redo" title="Refazer (Ctrl+Y)">Refazer</button></div>
+    <div id="palettes"></div>
+    <p class="note">Ctrl ou Shift para marcar várias cores. Clique no nome para marcar a paleta toda.</p>
+  </section>
+
+  <section id="editor" hidden>
+    <div class="row"><input type="color" id="picker" aria-label="Cor"><div><strong id="sel-name"></strong><br><span id="sel-value" class="mono"></span></div>
+      <span class="grow"></span><button id="revert">Restaurar</button></div>
+    <div id="rgb">
+      <label>R <input type="range" min="0" max="31" id="r"><output></output></label>
+      <label>G <input type="range" min="0" max="31" id="g"><output></output></label>
+      <label>B <input type="range" min="0" max="31" id="b"><output></output></label>
+    </div>
+    <div id="hsv">
+      <label>Matiz <input type="range" min="-180" max="180" value="0" id="dh"><output>0</output></label>
+      <label>Saturação <input type="range" min="-100" max="100" value="0" id="ds"><output>0</output></label>
+      <label>Brilho <input type="range" min="-100" max="100" value="0" id="dv"><output>0</output></label>
+    </div>
+    <label class="check"><input type="checkbox" id="same" checked> Mudar junto as cores iguais desta roupa</label>
+    <label class="check"><input type="checkbox" id="blink"> Piscar a seleção no modelo</label>
+  </section>
+
+  <section>
+    <div class="row"><h2>Textura</h2><span class="grow"></span><button id="save-tex">Salvar PNG</button></div>
+    <canvas id="texture" width="256" height="256"></canvas>
+  </section>
+
+  <section>
+    <h2>Predefinições</h2>
+    <form id="save-form" class="row"><input id="preset-name" placeholder="Nome" maxlength="48" aria-label="Nome da predefinição" required><button>Salvar</button></form>
+    <ul id="presets"></ul>
+  </section>
+
+  <section class="actions">
+    <button id="revert-all">Restaurar todas as cores</button>
+  </section>
+</aside>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,437 @@
+import { Viewer, skin, HANDS } from "/view3d.js";
+
+const $ = id => document.getElementById(id);
+const BONES = { 1: "cintura", 2: "tronco", 3: "cabeça", 5: "braço", 6: "antebraço", 7: "mão", 9: "braço", 10: "antebraço", 11: "mão",
+  12: "quadril", 13: "coxa", 14: "perna", 15: "pé", 16: "coxa", 17: "perna", 18: "pé" };
+const ANIMS = { 0x100: "postura de luta", 0x101: "agachado" };
+const work = new Map();                           // edicoes por lutador, mantidas ate fechar a janela
+const START = "0c";                               // Ryu
+let viewer, cur, sec = 3, selection = new Set(), anchor = null;   // as 3 roupas do EX2 usam as chaves 3, 9 e 10
+let timeline, tick = 0, playing = true, statusTimer, loading = 0;
+
+// ------------------------------------------------------------ cores
+const rgb5 = v => [v & 31, v >> 5 & 31, v >> 10 & 31];
+const to8 = c => Math.round(c * 255 / 31);
+const hex = v => "#" + rgb5(v).map(c => to8(c).toString(16).padStart(2, "0")).join("");
+const id16 = v => "0x" + v.toString(16).toUpperCase();
+const pack = (rgb, old) => {                      // mantem o bit STP e nunca cria o 0x0000, que e transparente
+  const v = rgb[0] | rgb[1] << 5 | rgb[2] << 10 | old & 0x8000;
+  return v || 0x0421;
+};
+function shiftHsv(v, dh, ds, dv) {
+  const c = rgb5(v).map(x => x / 31), mx = Math.max(...c), d = mx - Math.min(...c);
+  let h = !d ? 0 : mx === c[0] ? (c[1] - c[2]) / d % 6 : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+  h = ((h + dh / 60) % 6 + 6) % 6;
+  let s = mx ? d / mx : 0;
+  s = ds < 0 ? s * (1 + ds / 100) : d ? s + (1 - s) * ds / 100 : 0;       // cinza continua cinza
+  const l = dv < 0 ? mx * (1 + dv / 100) : mx + (1 - mx) * dv / 100;
+  const f = n => { const k = (n + h) % 6; return Math.round(31 * l * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return pack([f(5), f(3), f(1)], v);
+}
+
+// ------------------------------------------------------------ estado das paletas
+const section = () => sec;
+const pals = () => cur.w.pals[section()];
+const snapshot = () => Object.fromEntries(Object.entries(cur.w.pals).map(([k, v]) => [k, v.slice()]));
+function remember(before) {
+  cur.w.undo.push(before);
+  if (cur.w.undo.length > 200) cur.w.undo.shift();
+  cur.w.redo = []; cur.w.dirty = true;
+}
+function diff() {
+  const out = {};
+  for (const s in cur.w.pals) cur.w.pals[s].forEach((v, i) => { if (v !== cur.orig[s][i]) (out[s] ||= {})[i] = v; });
+  return out;
+}
+function setEdits(edits) {
+  for (const s in cur.w.pals) {
+    cur.w.pals[s].set(cur.orig[s]);
+    for (const i in edits[s] || {}) cur.w.pals[s][i] = edits[s][i];
+  }
+}
+
+// cores que aparecem no modelo, pela area de textura de cada poligono
+function usage(char, s) {
+  if (char.used[s]) return char.used[s];
+  const tex = char.textures[s], used = new Set();
+  const tri = (a, b, c, pal) => {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const e = (p, q, x, y) => ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / area;
+    for (let y = Math.min(a[1], b[1], c[1]); y <= Math.max(a[1], b[1], c[1]); y++)
+      for (let x = Math.min(a[0], b[0], c[0]); x <= Math.max(a[0], b[0], c[0]); x++) {
+        if (area && (e(a, b, x, y) < -.02 || e(b, c, x, y) < -.02 || e(c, a, x, y) < -.02)) continue;
+        used.add(pal * 16 + tex.bytes[y * tex.width + x]);
+      }
+  };
+  for (const part of char.parts) for (const [, uv, pal] of part) if (pal !== null) {
+    tri(uv[0], uv[1], uv[2], pal);
+    if (uv[3]) tri(uv[1], uv[3], uv[2], pal);
+  }
+  if (char.cloth) {
+    const [u0, v0, u1, v1] = char.cloth.uv;
+    tri([u0, v0], [u1, v0], [u0, v1], char.cloth.pal); tri([u1, v0], [u1, v1], [u0, v1], char.cloth.pal);
+  }
+  return char.used[s] = used;
+}
+function bodyNames(char) {                        // paleta -> partes do corpo que a usam
+  const names = {};
+  char.bones.forEach((b, i) => {
+    const hand = HANDS.find(h => h[0] === i);
+    for (const p of hand ? [1, 2, 3].map(k => hand[1] + k) : [b.part]) for (const prim of char.parts[p] || [])
+      if (prim[2] !== null) (names[prim[2]] ||= new Set()).add(BONES[i] || "cabelo e acessórios");
+  });
+  for (const [pal] of char.skin || []) (names[pal] ||= new Set()).add("articulações");    // pele das juntas (parte 0)
+  return names;
+}
+
+// ------------------------------------------------------------ paineis
+function rgba(values, marked) {
+  const out = new Uint8Array(1024);
+  values.forEach((v, i) => { if (i < 256) out.set([...rgb5(v).map(to8), v === 0 ? 0 : marked?.has(i) ? 128 : 255], i * 4); });
+  return out;
+}
+function refresh() {                              // cores ou selecao mudaram
+  const marks = $("blink").checked ? selection : null;
+  viewer.setPalette(0, rgba(cur.w.pals[sec], marks));
+  viewer.setPalette(1, rgba(cur.orig[sec]));
+  const values = pals(), orig = cur.orig[section()];
+  for (const b of $("palettes").querySelectorAll(".sw")) {
+    const i = +b.dataset.i, v = values[i];
+    b.style.backgroundColor = v ? hex(v) : "";
+    b.classList.toggle("clear", !v); b.classList.toggle("edited", v !== orig[i]);
+    b.setAttribute("aria-pressed", selection.has(i));
+  }
+  $("undo").disabled = !cur.w.undo.length; $("redo").disabled = !cur.w.redo.length;
+  $("revert-all").disabled = !Object.keys(diff()).length;
+  $("revert").disabled = ![...selection].some(i => values[i] !== orig[i]);
+  drawEditor(); drawTexture();
+}
+function buildPalettes() {
+  const box = $("palettes"), s = section(), used = usage(cur, s), names = cur.bodies;
+  box.replaceChildren();
+  for (let p = 0; p < Math.min(16, cur.orig[s].length / 16); p++) {
+    if (used ? !names[p] : !cur.orig[s].slice(p * 16, p * 16 + 16).some(Boolean)) continue;
+    const div = document.createElement("div"), name = document.createElement("button"), row = document.createElement("div");
+    div.className = "pal"; row.className = "swatches";
+    name.textContent = used ? `${p}: ${[...names[p]].join(", ")}` : `Paleta ${p}`;
+    name.onclick = () => select([...Array(16).keys()].map(i => p * 16 + i).filter(i => pals()[i]));
+    for (let i = p * 16; i < p * 16 + 16; i++) {
+      const b = document.createElement("button"), clear = cur.orig[s][i] === 0, idle = used && !clear && !used.has(i);
+      b.className = "sw"; b.dataset.i = i; b.disabled = clear; b.classList.toggle("unused", Boolean(idle));
+      b.title = clear ? "Transparente" : `Paleta ${p}, cor ${i % 16}${idle ? " (não aparece no modelo)" : ""}`;
+      b.setAttribute("aria-label", b.title);
+      b.onclick = e => select([i], e.ctrlKey || e.metaKey, e.shiftKey);
+      row.append(b);
+    }
+    div.append(name, row); box.append(div);
+  }
+  if (!box.children.length) box.textContent = "Este lutador não usa textura: as cores vêm do código do jogo.";
+}
+function select(list, toggle, range) {
+  commit();
+  if (range && anchor !== null) {
+    const [a, b] = [anchor, list[0]].sort((x, y) => x - y);
+    for (let i = a; i <= b; i++) if (pals()[i]) selection.add(i);
+  } else if (toggle) {
+    for (const i of list) selection.has(i) ? selection.delete(i) : selection.add(i);
+    anchor = list[0];
+  } else { selection = new Set(list); anchor = list[0] ?? null; }
+  refresh();
+}
+function drawEditor() {
+  const list = [...selection], one = list.length === 1;
+  $("editor").hidden = !list.length;
+  if (!list.length) return;
+  const v = pals()[list[0]], c = rgb5(v);
+  $("rgb").hidden = $("picker").hidden = !one;
+  $("sel-name").textContent = one ? `Paleta ${list[0] >> 4}, cor ${list[0] & 15}` : `${list.length} cores`;
+  $("sel-value").textContent = one ? `${hex(v)}  0x${v.toString(16).toUpperCase().padStart(4, "0")}` : "";
+  if (one) {
+    $("picker").value = hex(v);
+    ["r", "g", "b"].forEach((k, i) => { $(k).value = c[i]; $(k).nextElementSibling.textContent = c[i]; });
+  }
+}
+const shownPalette = () => selection.size ? [...selection][0] >> 4 : 0;
+function drawTexture() {
+  const cv = $("texture"), tex = cur.textures[section()], g = cv.getContext("2d"), p = shownPalette();
+  cv.width = tex.width; cv.height = tex.height;
+  const img = g.createImageData(tex.width, tex.height);
+  const colors = Array.from(pals().slice(p * 16, p * 16 + 16), x => [...rgb5(x).map(to8), x ? 255 : 0]);
+  for (let i = 0; i < tex.bytes.length; i++) img.data.set(colors[tex.bytes[i]], i * 4);
+  g.putImageData(img, 0, 0);
+}
+
+// ------------------------------------------------------------ edicao
+let drag = null;                                  // um arrasto inteiro vira um so passo de desfazer
+function edit(fn) {
+  if (!drag) {
+    const v = pals(), list = new Set([...selection].filter(i => v[i]));
+    if ($("same").checked) {
+      const same = new Set([...list].map(i => v[i]));
+      v.forEach((x, i) => { if (x && same.has(x)) list.add(i); });
+    }
+    drag = { before: snapshot(), list, base: v.slice(), values: v, s: section() };
+  }
+  for (const i of drag.list) drag.values[i] = fn(drag.base[i]);
+  refresh();
+}
+function commit() {
+  if (!drag) return;
+  const { before, values, s } = drag;
+  drag = null;
+  if (before[s].some((x, i) => x !== values[i])) remember(before);
+  for (const k of ["dh", "ds", "dv"]) { $(k).value = 0; $(k).nextElementSibling.textContent = "0"; }
+  refresh();
+}
+function step(from, to) {
+  commit();
+  if (!cur.w[from].length) return;
+  cur.w[to].push(snapshot()); cur.w.pals = cur.w[from].pop(); cur.w.dirty = true;
+  refresh();
+}
+
+// ------------------------------------------------------------ animacao
+const wrap = a => ((a + 2048) % 4096 + 4096) % 4096 - 2048;
+export function buildTimeline(a) {                // uma entrada por tick do jogo (0x801157A4 e 0x8011618C)
+  const out = [], hands = [1, 1];
+  out.starts = [];
+  let pos, root, rot;
+  a.frames.forEach((f, n) => {
+    f.h.forEach((h, i) => { if (h) hands[i] = h; });
+    out.starts.push(out.length);
+    if (!n) {
+      pos = f.pos; root = f.root; rot = f.rot;
+      out.push({ pos, root, rot, hands: hands.slice(), frame: 0 });
+      return;
+    }
+    const ticks = Math.max(1, f.t), scale = a.interp ? 1 << a.shift : 1, p0 = pos, r0 = root, a0 = rot;
+    for (let k = 1; k <= ticks; k++) {
+      const t = k / ticks;
+      pos = p0.map((v, i) => v + f.pos[i] * scale * t); root = r0.map((v, i) => v + f.root[i] * t);
+      rot = a0.map((v, i) => v + wrap(f.rot[i] - v) * t);
+      out.push({ pos, root, rot, hands: hands.slice(), frame: n });
+    }
+  });
+  return out;
+}
+const byId = id => cur.anims.find(a => a.id === id);
+const animOf = id => { const a = byId(id); return a.same === null ? a : byId(a.same); };
+function timelineOf(id) {
+  if (!cur.timelines.has(id)) cur.timelines.set(id, byId(id) ? buildTimeline(animOf(id)) : null);
+  return cur.timelines.get(id);
+}
+const length = () => timeline.length;
+function setAnim(id) {
+  tick = 0; timeline = timelineOf(id);
+  $("anim").value = id; $("scrub").max = timeline.length - 1;
+}
+function setPlaying(on) { playing = on; $("play").textContent = on ? "Pausar" : "Tocar"; }
+function jog(d) { setPlaying(false); tick = (Math.floor(tick) + d + length()) % length(); }
+
+let lastTime = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - lastTime) / 1000);
+  lastTime = now;
+  if (!cur || !timeline) return;
+  const total = length();
+  if (playing) {
+    tick += dt * 60 * $("speed").value;
+    if (tick >= total) {
+      if ($("loop").checked) tick %= total; else { tick = total - 1; setPlaying(false); }
+    }
+  }
+  const n = Math.floor(tick), travel = $("travel").checked, t = timeline[n];
+  $("scrub").value = n; $("frame").textContent = `${n + 1} / ${total}`;
+  const pose = { pos: t.pos, root: travel ? t.root : [0, 0, 0], rot: t.rot };
+  const blink = $("blink").checked ? .5 + .5 * Math.sin(now / 130) : 0;
+  viewer.draw({ matrices: skin(cur.bones, pose, null), hands: t.hands, mode: $("mode").value, lit: $("light").checked, blink, compare: $("compare").checked, props: $("props").checked });
+}
+
+// ------------------------------------------------------------ servidor
+function say(text, error = false) {
+  clearTimeout(statusTimer);
+  $("status").textContent = text; $("status").classList.toggle("error", error);
+  if (text) statusTimer = setTimeout(() => say(""), error ? 12000 : 7000);
+}
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw new Error("O Model View 2 foi encerrado. Abra o programa de novo."); }
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+const attempt = fn => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); } };
+
+const load = attempt(async key => {
+  const ticket = ++loading, c = await api(`/api/char/${key}`);
+  if (ticket !== loading) return;                 // outro lutador foi escolhido enquanto este carregava
+  if (cur) commit();
+  c.used = {}; c.orig = {};
+  for (const s in c.textures) {
+    const t = c.textures[s];
+    t.bytes = Uint8Array.from(atob(t.texels), x => x.charCodeAt(0));
+    c.orig[s] = Uint16Array.from(t.palettes);
+  }
+  c.bodies = bodyNames(c);
+  const fresh = !work.has(key);
+  if (fresh) work.set(key, { pals: Object.fromEntries(Object.entries(c.orig).map(([k, v]) => [k, v.slice()])), undo: [], redo: [], dirty: false });
+  c.w = work.get(key); cur = c;
+  if (fresh) setEdits(c.edits);
+  $("title").textContent = c.name; document.title = `${c.name} - Model View 2`;
+  for (const b of $("fighters").children) b.setAttribute("aria-current", b.dataset.key === key);
+  c.timelines = new Map();
+  const option = a => {
+    const end = a.end === "loop" ? ", repete" : a.end === "jump" ? `, segue em ${id16(a.target)}` : "";
+    return new Option(id16(a.id) + (ANIMS[a.id] ? ` ${ANIMS[a.id]}` : "") + (a.same === null ? ` (${a.frames.length} poses${end})` : ` (igual a ${id16(a.same)})`), a.id);
+  };
+  $("anim").replaceChildren(...[["Do lutador", a => a.id >= 0x300], ["Comuns a todos", a => a.id < 0x300]].map(([label, pick]) => {
+    const g = document.createElement("optgroup");
+    g.label = label; g.append(...c.anims.filter(pick).map(option));
+    return g;
+  }));
+  viewer.setModel(c);
+  setAnim(0x100);
+  setPlaying(true); drawPresets(c.presets); setSection(sec);
+});
+function setSection(s) {
+  commit();
+  sec = s; selection = new Set(); anchor = null;
+  for (const b of $("costumes").children) b.setAttribute("aria-pressed", +b.dataset.sec === s);
+  viewer.setPage(cur.textures[sec]); buildPalettes(); refresh();
+}
+function drawPresets(names) {
+  const key = cur.key;
+  $("presets").replaceChildren(...names.map(name => {
+    const li = document.createElement("li"), open = document.createElement("button"), del = document.createElement("button");
+    open.textContent = name; open.title = "Carregar";
+    open.onclick = attempt(async () => {
+      const { edits } = await api("/api/preset/load", { key, name });
+      if (cur.key !== key) return;
+      commit();
+      const before = snapshot();
+      setEdits(edits); remember(before); cur.w.dirty = false;
+      $("preset-name").value = name; refresh(); say(`Predefinição "${name}" carregada.`);
+    });
+    del.textContent = "Excluir"; del.setAttribute("aria-label", `Excluir ${name}`);
+    del.onclick = attempt(async () => {           // pede um segundo clique
+      if (del.dataset.sure) return drawPresets((await api("/api/preset/delete", { key, name })).presets);
+      del.dataset.sure = 1; del.textContent = "Confirmar";
+      setTimeout(() => { delete del.dataset.sure; del.textContent = "Excluir"; }, 3000);
+    });
+    li.append(open, del);
+    return li;
+  }));
+}
+function download(canvas, name) {
+  canvas.toBlob(b => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(b); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+}
+
+// ------------------------------------------------------------ eventos
+function wire() {
+  for (const b of $("costumes").children) b.onclick = () => { commit(); setSection(+b.dataset.sec); };
+  $("anim").onchange = e => setAnim(+e.target.value);
+  $("play").onclick = () => { if (!playing && tick >= length() - 1) tick = 0; setPlaying(!playing); };
+  $("prev").onclick = () => jog(-1); $("next").onclick = () => jog(1);
+  $("scrub").oninput = e => { setPlaying(false); tick = +e.target.value; };
+  $("reset-view").onclick = () => viewer.resetCamera();
+  $("compare").onchange = e => { $("compare-labels").hidden = !e.target.checked; };
+  $("blink").onchange = refresh;
+  $("undo").onclick = () => step("undo", "redo"); $("redo").onclick = () => step("redo", "undo");
+  ["r", "g", "b"].forEach((k, n) => {
+    $(k).oninput = e => { const x = +e.target.value; edit(v => { const c = rgb5(v); c[n] = x; return pack(c, v); }); };
+    $(k).onchange = commit;
+  });
+  for (const k of ["dh", "ds", "dv"]) {
+    $(k).oninput = () => { $(k).nextElementSibling.textContent = $(k).value; edit(v => shiftHsv(v, +$("dh").value, +$("ds").value, +$("dv").value)); };
+    $(k).onchange = commit;
+  }
+  $("picker").oninput = e => {
+    const c = [1, 3, 5].map(i => Math.round(parseInt(e.target.value.slice(i, i + 2), 16) * 31 / 255));
+    edit(v => pack(c, v));
+  };
+  $("picker").onchange = commit;
+  $("revert").onclick = () => {
+    commit();
+    const before = snapshot();
+    for (const i of selection) pals()[i] = cur.orig[section()][i];
+    remember(before); refresh();
+  };
+  $("revert-all").onclick = () => {
+    commit();
+    const before = snapshot();
+    setEdits({}); remember(before); refresh(); say("Cores originais restauradas. Use Desfazer para voltar.");
+  };
+  $("shot").onclick = () => download($("view"), `${cur.name}.png`);
+  $("save-tex").onclick = () => download($("texture"), `${cur.name} textura.png`);
+  $("texture").onclick = e => {
+    const t = cur.textures[section()], r = e.target.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) * t.width / r.width), y = Math.floor((e.clientY - r.top) * t.height / r.height);
+    const i = shownPalette() * 16 + t.bytes[y * t.width + x];
+    if (pals()[i]) select([i], e.ctrlKey);
+  };
+  $("save-form").onsubmit = attempt(async e => {
+    e.preventDefault(); commit();
+    const c = cur, name = $("preset-name").value, r = await api("/api/preset/save", { key: c.key, name, edits: diff() });
+    c.w.dirty = false;
+    if (cur === c) drawPresets(r.presets);
+    say(`Predefinição "${name}" salva.`);
+  });
+
+  const cv = $("view");
+  let down = null;
+  cv.oncontextmenu = e => e.preventDefault();
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, moved: false, pan: e.button !== 0 || e.shiftKey }; };
+  cv.onpointermove = e => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (!down.moved && Math.hypot(dx, dy) < 4) return;
+    down.moved = true; down.x = e.clientX; down.y = e.clientY;
+    if (down.pan) { const k = viewer.dist / cv.clientHeight / 1.6; viewer.pan[0] += dx * k; viewer.pan[1] -= dy * k; }
+    else { viewer.yaw += dx * .01; viewer.pitch = Math.max(-1.5, Math.min(1.5, viewer.pitch + dy * .01)); }
+  };
+  cv.onpointercancel = () => { down = null; };
+  cv.onpointerup = e => {
+    if (down && !down.moved && !down.pan) {
+      const r = cv.getBoundingClientRect(), hit = viewer.pick(e.clientX - r.left, e.clientY - r.top);
+      if (hit) {
+        select([hit.pal * 16 + hit.idx], e.ctrlKey);
+      }
+    }
+    down = null;
+  };
+  cv.addEventListener("wheel", e => {
+    e.preventDefault(); viewer.dist = Math.max(200, Math.min(6000, viewer.dist * Math.exp(e.deltaY * .001)));
+  }, { passive: false });
+
+  addEventListener("keydown", e => {
+    if (!cur || e.target.matches("#preset-name, select")) return;
+    const k = e.key.toLowerCase(), range = e.target.matches("input[type=range]");
+    if (e.ctrlKey && k === "z") { e.preventDefault(); e.shiftKey ? step("redo", "undo") : step("undo", "redo"); }
+    else if (e.ctrlKey && k === "y") { e.preventDefault(); step("redo", "undo"); }
+    else if (k === " " && !e.target.matches("button, input")) { e.preventDefault(); $("play").click(); }
+    else if (!range && k === "arrowleft") jog(-1);
+    else if (!range && k === "arrowright") jog(1);
+  });
+  addEventListener("beforeunload", e => { if ([...work.values()].some(w => w.dirty)) e.preventDefault(); });
+  setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
+}
+
+attempt(async () => {
+  viewer = new Viewer($("view"));
+  wire();
+  for (const c of await api("/api/chars")) {
+    const b = document.createElement("button");
+    b.textContent = c.name; b.dataset.key = c.key; b.onclick = () => load(c.key);
+    $("fighters").append(b);
+  }
+  const start = location.hash.slice(1);
+  await load([...$("fighters").children].some(b => b.dataset.key === start) ? start : START);
+  requestAnimationFrame(frame);
+})();
