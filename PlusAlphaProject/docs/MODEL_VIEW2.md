@@ -12,6 +12,8 @@ python tools/model_view2/model_view2.py --no-window   # só o servidor local
 python -m unittest discover -s tools/tests -p test_model_view2.py
 ```
 
+A comparação das animações com as do α e o processo de importação de lutadores estão em [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md) (`tools/model_view2/alpha_map.py`).
+
 ## Diferenças para o Model View
 
 - Elenco: ids `00`–`1E`, sem o `1D` (Extra, em `PL2/P1DX.PAC`, com textura embutida ainda não decodificada). Os ids alternativos `12`, `13`, `14`, `1A`, `1B` e `1C` não têm nome no EXE e aparecem como "<lutador da textura> (alt.)".
