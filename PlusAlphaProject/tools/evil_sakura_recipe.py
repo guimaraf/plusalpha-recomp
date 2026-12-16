@@ -197,6 +197,7 @@ SCALE_OTHER = 0.55
 # Retoque manual do rosto: texels trocados a mao, [linha, x0, x1, indice], sobre a pagina ja com os
 # olhos preenchidos. Gravado por `import-face`; so posicoes e indices de paleta.
 FACE_EDITS_PATH = TOOLS_DIR / "evil_sakura_face_edits.json"
+PALETTE_EDITS_PATH = TOOLS_DIR / "evil_sakura_palette_edits.json"   # gravado pelo Model View
 FACE_BOX = (104, 72)        # largura e altura da regiao do rosto na pagina (igual nas tres roupas)
 # Efeito do hadouken: secao 4 do PAC (TIM 4 bpp). A paleta 0 e a do Hadouken normal e a paleta 1 (azul)
 # e a do Super (236236+P); as duas (16 cores cada) recebem as mesmas cores roxo escuro, derivadas
@@ -291,19 +292,33 @@ def face_edits():
     return [tuple(e) for e in json.loads(FACE_EDITS_PATH.read_text(encoding="utf-8"))["edits"]]
 
 
-def pac_ops(files):
+def palette_edits():
+    """{(secao, paleta, indice): cor} escolhidas a mao no Model View (tools/model_view); vazio sem o arquivo."""
+    import json
+    if not PALETTE_EDITS_PATH.is_file():
+        return {}
+    rows = json.loads(PALETTE_EDITS_PATH.read_text(encoding="utf-8"))["edits"]
+    out = {(sec, pal, idx): color for sec, pal, idx, color in rows}
+    for (sec, pal, idx), color in out.items():
+        if sec not in PAL_SECTIONS or not (0 <= pal < PAL_COUNT and 0 <= idx < 16 and 0 <= color <= 0xFFFF):
+            raise ValueError(f"{PALETTE_EDITS_PATH.name}: entrada invalida {[sec, pal, idx, color]}")
+    return out
+
+
+def pac_ops(files, use_edits=True):
     """Operacoes sobre o PAC (deslocamentos a partir da base do PAC, iguais nos dois lados):
        ("pal", offset, quantidade, primeira cor em `colors`, crc32 das cores originais)
        ("nib", offset da linha, x0, x1, indice)"""
     pac = files["sak_pac"]
     ops, colors = [], []
     spans = eye_spans(pac)
+    edits = palette_edits() if use_edits else {}
     for sec in PAL_SECTIONS:
         clut, pix, stride = tim_layout(pac, sec)
         n = PAL_COUNT * 16
         old = struct.unpack_from(f"<{n}H", pac, clut)
         ops.append(("pal", clut, n, len(colors), zlib.crc32(pac[clut:clut + 2 * n]) & 0xFFFFFFFF))
-        colors += [evil_color(i // 16, i % 16, v) for i, v in enumerate(old)]
+        colors += [edits.get((sec, i // 16, i % 16), evil_color(i // 16, i % 16, v)) for i, v in enumerate(old)]
         for y, x0, x1 in spans:
             ops.append(("nib", pix + y * stride, x0, x1, EYE_INDEX))
         for y, x0, x1, idx in face_edits():
@@ -405,8 +420,8 @@ def import_face(files, png):
     return edits
 
 
-def apply_pac_ops(files, pac):
-    ops, colors = pac_ops(files)
+def apply_pac_ops(files, pac, use_edits=True):
+    ops, colors = pac_ops(files, use_edits)
     out = bytearray(pac)
     for op in ops:
         if op[0] == "pal":
@@ -1544,6 +1559,8 @@ def check(files):
     ops, colors = pac_ops(files)
     lum = lambda v: (v & 31) + (v >> 5 & 31) + (v >> 10 & 31)   # noqa: E731
     sec_cluts = {tim_layout(pac, sec)[0] for sec in PAL_SECTIONS}
+    # cores escolhidas a mao podem ser mais claras que a original; as outras regras continuam valendo
+    by_hand = {tim_layout(pac, sec)[0] + 2 * (pal * 16 + idx) for sec, pal, idx in palette_edits()}
     for op in ops:
         if op[0] != "pal":
             continue
@@ -1553,7 +1570,7 @@ def check(files):
             eye = off in sec_cluts and i // 16 == 0 and i % 16 == EYE_INDEX
             need((old == 0) == (new == 0), f"cor 0x{off + 2 * i:X}: transparencia mudou")
             need((old & 0x8000) == (new & 0x8000) or eye, f"cor 0x{off + 2 * i:X}: bit STP mudou")
-            need(eye or off not in sec_cluts or lum(new) <= lum(old), f"cor 0x{off + 2 * i:X}: ficou mais clara")
+            need(eye or off not in sec_cluts or off + 2 * i in by_hand or lum(new) <= lum(old), f"cor 0x{off + 2 * i:X}: ficou mais clara")
     # Hadouken roxo escuro: paletas 0 e 1 da secao 4, cores esperadas, CRC das originais, transparencia
     # e STP preservados; nenhuma cor mais clara que a da mesma posicao na paleta 1 azul.
     fx_clut = tim_layout(pac, FX_SECTION)[0]

@@ -169,7 +169,7 @@ python tools/evil_sakura_recipe.py live --port P --side N   # aplica o teleporte
 
 `check` confere, nos dois lados: as palavras relocadas, os alvos de todos os desvios do código novo, as 48 animações antigas intactas, as três novas iguais às do Ryu, a tabela de handlers, o despacho e as regras das cores. `live` aplica a parte do teleporte pela porta de debug, numa luta já carregada com a Sakura; serve para testar uma mudança na receita sem compilar.
 
-Para mudar os tons, edite as constantes de cor no começo da ferramenta, rode `header` e recompile. Para mudar o tom do roxo da magia, basta editar as constantes `FX_STOPS` (e os valores esperados `FX_EXPECTED`, que o `check` confere) e rodar `header`. Com a mistura aditiva do jogo, a magia sempre aparece mais clara na tela do que na paleta.
+Para mudar os tons das roupas vendo o resultado no modelo 3D, use o [Model View](MODEL_VIEW.md): o botão "Usar estas cores no mod" grava `tools/evil_sakura_palette_edits.json`, e depois basta rodar `header` e recompilar. Essas cores substituem as calculadas pela receita e podem ser mais claras que as originais. Também dá para editar as constantes de cor no começo da ferramenta. Para mudar o tom do roxo da magia, basta editar as constantes `FX_STOPS` (e os valores esperados `FX_EXPECTED`, que o `check` confere) e rodar `header`. Com a mistura aditiva do jogo, a magia sempre aparece mais clara na tela do que na paleta.
 
 ### Retoque manual do rosto
 
