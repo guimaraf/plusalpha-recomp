@@ -24,7 +24,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 | 1 | Comparar as animações dos lutadores repetidos com as do α e herdar os nomes | feita (2026-12-16) |
 | 2 | Gravar no EX2 as ações de todos os lutadores, para nomear as animações novas | gravador pronto (`record_moves2.py`) e validado no Sagat e no Ryu (2026-12-16); falta gravar os demais lutadores |
 | 3 | Classificar as animações do lutador escolhido: o que vem do α, o que é novo, o que fica de fora (Excel, nível 3) | a fazer |
-| 4 | Converter modelo, textura e animações para o formato do α | a fazer |
+| 4 | Converter modelo, textura e animações para o formato do α | modelo, textura e esqueleto do Sagat no jogo, com os golpes do Ryu (2026-12-16); faltam as animações |
 | 5 | Golpes: montar sobre o código do lutador do slot, com os números do EX2 | a fazer |
 | 6 | Vozes e sons | a fazer |
 
@@ -176,6 +176,66 @@ python tools/model_view2/record_moves2.py --chars 0C --compare-only   # só conf
 - **Sagat:** cada golpe saiu com animação própria: Tiger Fake `0x338`; Tiger Shot `0x317`–`0x319`; Ground Tiger Shot `0x31A`–`0x31C`; Tiger Blow `0x31D`–`0x31F` (o forte acrescenta `0x339`); Tiger Crush `0x320`–`0x322`; Tiger Cannon `0x32B`; Ground Tiger Cannon `0x32C`; Tiger Raid `0x32D`/`0x32E`; Tiger Cyclone `0x32F`–`0x331`; Tiger Storm (nível 3) `0x332`/`0x336`. Os arremessos usam `0x323`/`0x324` (MP e HP) e `0x325`/`0x326` com o corpo do adversário em `0x328`/`0x329` (MK e HK); o fim do round e da luta saiu com as poses `0x306`/`0x307`. **Ficaram sem ação as 7 animações** `0x308`, `0x309`, `0x30A` (11, 12 e 55 quadros), `0x334`, `0x335`, `0x337` e `0x33B` (laço de 80 quadros): nenhuma ação do plano as provoca. Pelo tamanho e pelo que o plano deixa de fora, são candidatas a poses de vitória que o jogo não sorteou, provocação e golpes de Excel ou de situação, mas isso não foi verificado.
 - **Ryu, conferência com a etapa 1** (`PL0C_conferencia_alpha_map.json`, `--compare-only` repete a conta): das 72 ações que o alpha_map herdou do α, **55 batem exatamente** na sequência de ids, **9 batem com uma animação a mais no começo ou no fim** (a volta à postura, por exemplo `0x10E` no fim dos arremessos), **3 não batem** (`fim_round1`, `fim_luta0` e `fim_luta1`: poses de vitória e de nocaute sorteadas) e **5 não têm chave comparável** (golpes `cmdN` e `uniN` do α, cuja chave depende da ordem do plano de cada jogo; os nomes saíram do mesmo jeito: Hadou-Ken, Shoryu-Ken etc. com animações `0x301`–`0x309`). Nas ações de base (movimentos, normais, arremessos, defesa e dano), 64 de 64 concordam com o que a etapa 1 previu.
 - **Ryu, animações próprias sem ação** (15): `0x300`, `0x30A`, `0x30D`, `0x310`, `0x31D` e `0x325`–`0x329` são "iguais" ao α, e também não aparecem na gravação do α (nenhuma ação alcança essas animações nos dois jogos); `0x32A`, `0x32B`, `0x332`, `0x333` e `0x336` são exclusivas do EX2 (classificação da etapa 1).
+
+## Etapa 4: o Sagat no jogo (prova visual, 2026-12-16)
+
+Primeiro lutador importado de outro jogo. Nesta etapa ele tem o **corpo, a textura e o esqueleto** do Sagat do EX2, com as animações, golpes, caixas, efeitos e voz do Ryu. Fica no mod **Extra Characters** (antes "Evil Sakura"), só no Versus offline: segure Select sobre o Ryu (o cursor fica amarelo) e confirme; o botão escolhe a roupa, como sempre.
+
+### Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `tools/model_view2/ex2_to_alpha.py` | Conversor de referência (Python): documenta cada decisão, gera o PAC para conferência (`--check`, `--out`) |
+| `PlusAlphaProject/ex2_fighter.c` / `.h` | O mesmo conversor em C, usado pelo plugin no jogo; leitor de ISO 9660 sobre o disco doador |
+| `PlusAlphaProject/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c`): seleção comum, Evil Sakura e Sagat |
+| `mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` | Feature `extra-characters` e o recurso opcional `ex2-disc` |
+| `tools/tests/test_ex2_to_alpha.py` | Testes do conversor (os de disco real são pulados sem `disc-a` e `disc-ex2`) |
+
+O conversor recebe o id do lutador do EX2 e o slot do α como parâmetros; nada nele é próprio do Sagat. O C e o Python geram os mesmos bytes (conferido nas três roupas, 251.264 bytes cada).
+
+### Disco do EX2 como mídia doadora
+
+O manifesto (formato 8) declara o recurso `ex2-disc` com `format = "psx-disc"`, tamanho `389332992` e o SHA-256 do conteúdo canônico (setores de 2048 bytes da faixa de dados): `98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5`. O jogador aponta o próprio disco no launcher; o motor confere tamanho e hash antes de ativar. O plugin lê os bytes com `psx_mod_current_resource_bytes`. Sem o disco, o Ryu não oferece variante e a Evil Sakura continua funcionando. Nenhum byte do EX2 vai para o repositório.
+
+### Conversão (o que foi preciso adaptar)
+
+- **Esqueleto:** o Sagat tem os mesmos 19 ossos e a mesma hierarquia do Ryu; só mudam os comprimentos. A tabela osso → parte é comum aos dois jogos, com deslocamento de 2 no EX2.
+- **Partes:** a parte k do α (1 a 19) é a parte k + 2 do EX2. A parte 0 do α (osso 1) não tem malha no EX2.
+- **Pele das juntas:** a parte 0 do EX2 tem 176 triângulos com vértices em dois ossos; o α só tem partes rígidas. Cada bloco vai para o osso pai (ou para o outro, se o pai não tem parte), e os vértices do outro osso são levados para o espaço dele na postura do Sagat (`0x300`, quadro 0). A cada quadro, antes do desenho do corpo (gancho em `0x8010C1E0`), o plugin recalcula esses vértices com as matrizes de osso que o jogo vai usar (`inv(G_parte) · G_osso · p`). Entre os pontos inteiros perto da posição exata, escolhe o que a GTE leva ao mesmo IR do vértice rígido vizinho (97,4% exatos; o resto, o mais próximo). Isso fecha as frestas de 1 pixel que o arredondamento abria. Contadores: `sagat.skin_frames`, `sagat.seam_vertices`, `sagat.seam_exact`.
+- **Normais:** a ordem dos vértices do EX2 já segue a convenção do α (cerca de 90% das faces apontam para fora, como no Ryu), mas as normais gravadas não: metade aponta para dentro. A ordem é mantida e as normais são recalculadas pela geometria (média das faces que tocam a mesma posição, na parte; quina viva fica com a da face). Antes dessa correção o modelo aparecia com buracos.
+- **Textura:** a página do `PLTEX/KAO_16.DP` já está no formato da VRAM. Cada roupa usa o TIM do Ryu (mesma posição na VRAM) com a página do KAO e as 16 paletas do conjunto da roupa (`0xA000`, `0xA200`, `0xA400`). Página `0x28`, CLUT `0x7800 | paleta`.
+- **Pares de triângulos viram quadriláteros:** a GPU desenha o quadrilátero (p, q, r, s) como (p, q, r) e (q, s, r). Dois triângulos com a mesma aresta, UV e normal iguais nos vértices comuns e faces a menos de ~37° viram um só (52 pares no Sagat). Isso economiza 44 bytes por par. Triângulos da pele com vértice em outro osso **não** se unem: o desenho descarta o quadrilátero só pela orientação de (p, q, r), e com a junta dobrada as metades deixam de ser coplanares, o que fazia o quadrilátero sumir (buraco) ou aparecer do avesso (triângulo escuro). Pacotes da malha: `0xED80` de `0xF180`.
+- **Faixa do Ryu:** as pontas da faixa são um objeto do lutador de tipo 1 (lista `0x801D2040`, 4 × `0x514`: `+0` ativo, `+2` tipo, `+0x10` lutador). O laço `0x80167E34` chama a entrada 11 da tabela do overlay (`0x80049500` no lado 1), que move a corrente e a desenha. O gancho em `0x80167E58` desliga esse objeto no lado do Sagat antes da primeira chamada (`sagat.headband_removed`); o overlay não muda e continua compilado. Lutadores sem corrente têm a entrada 11 zerada. A seção 2 do PAC (16 caixas por osso, iguais em todos os lutadores) não é a faixa e fica.
+
+### Memória do lutador (medido no jogo)
+
+| O quê | Onde | Regra |
+|---|---|---|
+| PAC do lado 1 / lado 2 | `0x8004E800` / `0x80098200` | lido inteiro de uma vez; o gancho troca o conteúdo logo depois da leitura (`0x8018E4F0`, `0x8018E5D0`) |
+| Ordem da carga | `0x8018E3C0`… | PAC 1 → texturas 1 → PAC 2 → texturas 2 → overlays (`0x8018ECF8`) → montagem dos lutadores (`0x80163CB0`) |
+| Janela de cada lado | `0x3E200` | do PAC do lado 1 até o overlay do lado 2 (`0x8008CA00`); o overlay é lido por cima do fim do PAC |
+| Seções residentes | 0, 1, 2, 6, 7, 8 | 0 animações, 1 malha, 2 malha secundária (16 partes), 6 a 8 dados que `0x8016345C` aponta e copia |
+| Texturas | 3, 4, 5, 9, 10 | vão para a VRAM logo após a leitura; só a da roupa escolhida (3, 9 ou 10) é usada |
+| Área de desenho | início da seção 3 | depois do envio à VRAM, a montagem (`0x80163CB0`) usa a seção 3 como área de pacotes de GPU: tabela de partes, pacotes da malha até `+0xF180`, depois a tabela e os pacotes da seção 2. Precisa de tanto espaço quanto o slot deixa entre as seções 3 e 6 (`0x10660` no Ryu) e tem de acabar antes do overlay do lado 2 |
+| Pacotes da malha | `0x801643EC` | um grupo por código, nesta ordem: `0x20, 0x28, 0x30, 0x38, 0x24, 0x2C, 0x34, 0x3C`; o montador para no primeiro fora de ordem. Dois pacotes por polígono: `0x24` 64 B, `0x2C` 80 B, `0x34` 80 B, `0x3C` 104 B |
+| Comprimentos dos ossos | `0x80163DD4` (`lw fp`) | lidos da tabela `0x801B4230` pelo id do lutador e copiados para a estrutura do lado; o gancho em `0x80163DDC` aponta `fp` para os do Sagat, guardados na parte residente do PAC |
+
+Arranjo do PAC do Sagat: tabela, seções 0, 1, 2, 6, 7, 8, comprimentos dos ossos (parte residente, `0x2D7B8` bytes), depois a TIM da roupa (seções 3, 9 e 10 apontam para ela) e as seções 4 e 5. Total `0x3DE18`, menor que o PAC do Ryu (`0x4C39C`). As animações (seção 0) ficam no mesmo lugar do PAC do Ryu. Pacotes da malha: `0xED80` de `0xF180`.
+
+Dois defeitos encontrados no caminho, ambos no código do jogo, não no runtime:
+1. com a parte residente maior, a área de desenho passava `0x510` bytes da janela e os pacotes da GPU sobrescreviam o cabeçalho do overlay do lado 2 (o jogo parava ao chamar `[0x8008CA04]`);
+2. com os grupos da malha fora da ordem do montador, o Sagat aparecia em pedaços.
+
+### Validação (2026-12-16)
+
+- Build incremental `build-auto-20261215-152207`; o gancho `0x80163DDC` foi emitido no código gerado.
+- Rotas no monitor 1 (`relatorios/sagat/v3/`): Sagat (P1) contra Ryu (P2): o P1 fica com os comprimentos do Sagat (osso 2: 48) e o P2 com os do Ryu (39); Sagat contra Sagat, roupas 1 e 2; Evil Sakura (P1) contra Sagat (P2): cores e teleporte da Evil Sakura e o Sagat ao mesmo tempo; Sakura e Ryu sem Select: nenhum contador do mod e o Ryu normal. Saves intactos em todas.
+- Contadores (`mod_counters`): `sagat.selected`, `sagat.built`, `sagat.pac_applied`, `sagat.skeleton_applied`; em falha, `sagat.build_failed` (o Ryu fica normal e a variante deixa de ser oferecida) e `sagat.write_failed`.
+
+### Próximos passos
+
+1. Animações do Sagat: postura, andar, golpes normais e poses de vitória dele no banco do Ryu (etapa 3 e o resto da 4), com o orçamento de memória da tabela acima.
+2. Golpes (etapa 5) e voz (etapa 6).
 
 ## Fatos úteis sobre o EX2
 

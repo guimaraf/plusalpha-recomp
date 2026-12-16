@@ -1,0 +1,629 @@
+/* Extra Characters (offline Versus only).
+ *
+ * Extra fighters picked like the game's own hidden variants: hold Select on a
+ * fighter's cell (the cursor turns yellow) and confirm with any button. A
+ * variant keeps the cell's fighter id, so stage, music, voice, portrait and
+ * name stay the cell fighter's; the plugin remembers the choice per side and
+ * changes what the game loaded for that side only.
+ *
+ * Sagat (Select on Ryu, id 0x0C): first fighter imported from Street Fighter
+ * EX2 Plus (docs/IMPORTAR_LUTADOR_EX2.md). Needs the player's own EX2 disc,
+ * the feature's optional verified resource "ex2-disc"; without it Ryu offers
+ * no variant. Right after Ryu's PAC is read, the side's PAC is replaced by one
+ * built from Ryu's (animations, boxes, effects) with Sagat's mesh, texture and
+ * bone lengths (ex2_fighter.c); when the fighter is set up, the skeleton
+ * pointer of that side is moved to Sagat's bone lengths. Moves stay Ryu's.
+ *
+ * Evil Sakura (Select on Sakura, id 0x19):
+ *
+ *   - colors: right after the fighter PAC is read (before its texture goes to
+ *     VRAM) the three costume palettes are replaced by darker ones and the
+ *     eyes are filled with red, as Evil Ryu's are;
+ *   - teleport: right after the fighter overlay is read, Evil Ryu's teleport
+ *     (command tables, decision blocks, per-frame handler and the three
+ *     animations) is copied from Ryu's files on the player's own disc into
+ *     the unused tail of Sakura's overlay window and hooked into her code;
+ *   - air Hadouken: in the same step, Akuma's Zanku Hadouken handler and
+ *     animation are copied from Akuma's files and wired to a new air command
+ *     (236+P while airborne). It throws Sakura's own small fireball, angled
+ *     down like Akuma's, with her ground fireball's speed and lifetime. Some
+ *     animation data goes into the parts of Sakura's PAC that held poses the
+ *     variant no longer plays (listed in es_pac_free).
+ *
+ * Everything the plugin writes is listed in evil_sakura_recipe.h, generated
+ * and checked by tools/evil_sakura_recipe.py. The recipe holds positions,
+ * sizes, CRCs and new words only; no game bytes are stored in the port.
+ * Inactive plans (and online matches, where the mod plan is cleared) leave
+ * the stock behavior. */
+#include "mod_plugins.h"
+#include "cpu_state.h"
+#include "evil_sakura_recipe.h"
+#include "ex2_fighter.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define ES_MODE_ADDR     0x801DC9D0u /* game mode byte: 1 = Versus */
+#define ES_MODE_VERSUS   1u
+#define ES_SAKURA        0x19u
+#define XC_RYU           0x0Cu
+#define XC_SAGAT_EX2_ID  0x16u
+#define XC_EX2_RESOURCE  "ex2-disc"
+#define XC_BONE_PARTS    0x801B4368u /* alpha bone -> mesh part */
+#define XC_SKELETONS     0x801B4230u /* alpha: 12 bytes per fighter (offsets, children, count) */
+#define XC_SITE_SKELETON 0x80163DDCu /* lui at,0x801B after `lw fp` (bone offsets); s4 = fighter */
+#define XC_WORD_SKELETON 0x3C01801Bu
+#define XC_SITE_DRAW     0x8010C1E0u /* fighter body draw entry (addiu sp,-0x28); a0 = fighter */
+#define XC_WORD_DRAW     0x27BDFFD8u
+#define XC_SITE_OBJECT   0x80167E58u /* fighter object loop: lbu v0,(s0) reads the slot's active byte */
+#define XC_WORD_OBJECT   0x92020000u
+#define XC_OBJECTS       0x801D2040u /* 4 slots of 0x514: +0 active, +2 type, +0x10 fighter */
+#define XC_OBJECT_STEP   0x514u
+#define XC_BONES         0x1FCu      /* fighter + this: one 0xC0-byte record per bone */
+#define XC_BONE_STEP     0xC0u
+#define XC_BONE_MATRIX   0x08u       /* 3x3 s16 drawn this frame (camera included) */
+#define XC_BONE_TRANS    0x1Cu       /* 3 x s32 */
+#define ES_PLAYER        0x801D4EA0u /* fighter struct, side 1; +2 = fighter id */
+#define ES_PLAYER_STEP   0x1528u
+#define ES_CELL          0x801DC9D1u /* + side: select-screen cell under the cursor */
+#define ES_CELL_RANDOM   0x17u
+#define ES_HOVER_ID      0x801D39C8u /* + side: fighter id under the cursor */
+#define ES_PAD_HELD      0x801E9970u /* + 2 * pad: buttons held */
+#define ES_PAD_SELECT    0x0100u
+
+#define ES_SITE_HOVER    0x80178E38u /* sb v0,(at): hover id; s0 = side, s4 = pad */
+#define ES_WORD_HOVER    0xA0220000u
+#define ES_SITE_CONFIRM  0x80178EACu /* sb v1,(at): confirmed id; s0 = side, s4 = pad */
+#define ES_WORD_CONFIRM  0xA0230000u
+#define ES_SITE_CURSOR   0x8017AC60u /* lui v1: s1 = cursor color index, s6 = side */
+#define ES_WORD_CURSOR   0x3C03801Du
+#define ES_CURSOR_YELLOW 2u
+#define ES_SITE_PAC1     0x8018E4F0u /* first instruction after the side 1 PAC read */
+#define ES_SITE_PAC2     0x8018E5D0u /* same, side 2 */
+#define ES_WORD_PAC      0x3C03801Du
+#define ES_SITE_OVL      0x8018ED60u /* first instruction after the overlay read; s0 = fighter */
+#define ES_WORD_OVL      0x0C064C9Bu
+
+#define ES_OVL_WINDOW    0xB800u     /* overlay base .. fighter PAC base */
+#define ES_OVL_SIZE      0x8000u     /* Sakura's overlay; the rest of the window is unused */
+
+static const uint32_t es_ovl_base[2] = {0x80043000u, 0x8008CA00u};
+static const uint32_t es_pac_base[2] = {0x8004E800u, 0x80098200u};
+
+enum { XC_NONE, XC_EVIL_SAKURA, XC_SAGAT };
+
+static uint8_t s_hover[2];  /* variant under the cursor while Select is held (cursor color) */
+static uint8_t s_final[2];  /* variant the side confirmed */
+static uint8_t* s_src[ES_SRC_COUNT];
+static Ex2Pac s_sagat[3];   /* Sagat's PAC per costume, built on first use */
+static uint8_t s_sagat_failed;
+static uint8_t s_sagat_side[2]; /* the side's PAC in RAM is Sagat's */
+static uint8_t s_parent[32];     /* slot skeleton parents, 0xFF = root */
+static uint32_t s_bones;
+
+static uint32_t es_crc32(uint32_t crc, const uint8_t* p, uint32_t n) {
+    crc = ~crc;
+    while (n--) {
+        crc ^= *p++;
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+static int es_versus(void) {
+    return psx_mod_read_byte(ES_MODE_ADDR) == ES_MODE_VERSUS;
+}
+
+static int xc_ex2_disc(Ex2Disc* disc) {
+    const uint8_t* bytes = NULL;
+    uint64_t size = 0;
+    if (!psx_mod_current_resource_bytes(XC_EX2_RESOURCE, &bytes, &size) || !bytes) return 0;
+    if (disc) { disc->bytes = bytes; disc->size = size; }
+    return 1;
+}
+
+/* The variant a cell's fighter id offers (Sagat only with the EX2 disc). */
+static uint8_t xc_variant_of(uint32_t id) {
+    if (id == ES_SAKURA) return XC_EVIL_SAKURA;
+    if (id == XC_RYU && !s_sagat_failed && xc_ex2_disc(NULL)) return XC_SAGAT;
+    return XC_NONE;
+}
+
+static uint32_t xc_id_of(uint8_t variant) {
+    return variant == XC_EVIL_SAKURA ? ES_SAKURA : variant == XC_SAGAT ? XC_RYU : 0xFFu;
+}
+
+/* Select held by `pad` with the cursor of `side` resting on a cell with a variant. */
+static uint8_t es_picking(uint32_t side, uint32_t pad, uint32_t id) {
+    if (side >= 2 || pad >= 2 || !es_versus() ||
+        psx_mod_read_byte(ES_CELL + side) == ES_CELL_RANDOM ||
+        (psx_mod_read_half(ES_PAD_HELD + 2 * pad) & ES_PAD_SELECT) == 0)
+        return XC_NONE;
+    return xc_variant_of(id);
+}
+
+static int xc_loading(uint32_t side, uint8_t variant) {
+    return side < 2 && s_final[side] == variant && es_versus() &&
+           psx_mod_read_byte(ES_PLAYER + side * ES_PLAYER_STEP + 2) == xc_id_of(variant);
+}
+
+static int es_variant_loading(uint32_t side) {
+    return xc_loading(side, XC_EVIL_SAKURA);
+}
+
+static void evil_sakura_activate(void) {
+    memset(s_hover, 0, sizeof(s_hover));
+    memset(s_final, 0, sizeof(s_final));
+    memset(s_sagat_side, 0, sizeof(s_sagat_side));
+    for (int c = 0; c < 3; ++c) ex2_pac_free(&s_sagat[c]);   /* the donor may have changed */
+    s_sagat_failed = 0;
+}
+
+/* --- select screen ------------------------------------------------------ */
+
+static void evil_sakura_hover(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[16];
+    (void)address;
+    if (side < 2) s_hover[side] = es_picking(side, cpu->gpr[20], cpu->gpr[2] & 0xFFu);
+}
+
+static void evil_sakura_confirm(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[16];
+    (void)address;
+    if (side >= 2) return;
+    s_final[side] = es_picking(side, cpu->gpr[20], cpu->gpr[3] & 0xFFu);
+    s_hover[side] = s_final[side];
+    if (s_final[side] == XC_EVIL_SAKURA) psx_mod_counter_add("evil_sakura.selected", 1);
+    if (s_final[side] == XC_SAGAT) psx_mod_counter_add("sagat.selected", 1);
+}
+
+static void evil_sakura_cursor(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[22];
+    (void)address;
+    if (side < 2 && s_hover[side] && es_versus() &&
+        psx_mod_read_byte(ES_HOVER_ID + side) == xc_id_of(s_hover[side]) &&
+        psx_mod_read_byte(ES_CELL + side) != ES_CELL_RANDOM)
+        cpu->gpr[17] = ES_CURSOR_YELLOW;
+}
+
+/* --- colors: fighter PAC, right after the read ---------------------------- */
+
+static uint32_t es_ram_crc(uint32_t address, uint32_t bytes) {
+    uint32_t crc = 0;
+    for (uint32_t i = 0; i < bytes; ++i) {
+        const uint8_t b = psx_mod_read_byte(address + i);
+        crc = es_crc32(crc, &b, 1);
+    }
+    return crc;
+}
+
+static void es_apply_colors(uint32_t side) {
+    const uint32_t base = es_pac_base[side];
+    const uint32_t count = (uint32_t)(sizeof(es_pac_ops) / sizeof(es_pac_ops[0]));
+    for (uint32_t i = 0; i < count; ++i) {      /* every palette is stock or already ours */
+        const EsOp* op = &es_pac_ops[i];
+        if (op->op != ES_OP_PAL) continue;
+        const uint32_t now = es_ram_crc(base + op->a, op->b * 2);
+        if (now != op->d &&
+            now != es_crc32(0, (const uint8_t*)&es_colors[op->c], op->b * 2)) {
+            psx_mod_counter_add("evil_sakura.colors_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const EsOp* op = &es_pac_ops[i];
+        if (op->op == ES_OP_PAL) {
+            for (uint32_t k = 0; k < op->b; ++k)
+                psx_mod_write_half(base + op->a + 2 * k, es_colors[op->c + k]);
+        } else if (op->op == ES_OP_NIB) {       /* texels b..c of one row -> palette index d */
+            for (uint32_t x = op->b; x <= op->c; ++x) {
+                const uint32_t at = base + op->a + (x >> 1);
+                const uint8_t old = psx_mod_read_byte(at);
+                psx_mod_write_byte(at, (x & 1u) ? (uint8_t)((old & 0x0Fu) | (op->d << 4))
+                                                : (uint8_t)((old & 0xF0u) | op->d));
+            }
+        }
+    }
+    psx_mod_counter_add("evil_sakura.colors_applied", 1);
+}
+
+static int es_load_sources(void);
+static void sagat_apply_pac(uint32_t side);
+
+static void xc_pac(uint32_t side) {
+    s_sagat_side[side] = 0;
+    if (es_variant_loading(side)) es_apply_colors(side);
+    else if (xc_loading(side, XC_SAGAT)) sagat_apply_pac(side);
+}
+
+static void evil_sakura_pac1(struct CPUState* cpu, uint32_t address) {
+    (void)cpu; (void)address;
+    xc_pac(0);
+}
+
+static void evil_sakura_pac2(struct CPUState* cpu, uint32_t address) {
+    (void)cpu; (void)address;
+    xc_pac(1);
+}
+
+/* --- Sagat: fighter PAC and skeleton ------------------------------------- */
+
+static int sagat_slot(Ex2Slot* slot) {
+    memset(slot, 0, sizeof(*slot));
+    if (!es_load_sources()) return 0;
+    slot->pac = s_src[ES_SRC_RYU_PAC];
+    slot->pac_size = es_src_size[ES_SRC_RYU_PAC];
+    const uint32_t entry = XC_SKELETONS + 12 * XC_RYU;
+    const uint32_t kids = psx_mod_read_word(entry + 4);
+    slot->bones = psx_mod_read_byte(entry + 8);
+    if (slot->bones < 19 || slot->bones > 23) return 0;
+    memset(slot->parent, 0xFF, sizeof(slot->parent));
+    for (uint32_t b = 0; b < slot->bones; ++b) {
+        const uint32_t n = psx_mod_read_byte(kids + 8 * b);
+        for (uint32_t k = 0; k < n && k < 7; ++k) {
+            const uint32_t c = psx_mod_read_byte(kids + 8 * b + 1 + k);
+            if (c < slot->bones) slot->parent[c] = (uint8_t)b;
+        }
+        slot->bone_part[b] = psx_mod_read_byte(XC_BONE_PARTS + b);
+    }
+    memcpy(s_parent, slot->parent, sizeof(s_parent));
+    s_bones = slot->bones;
+    return 1;
+}
+
+static void sagat_apply_pac(uint32_t side) {
+    const uint32_t costume = psx_mod_read_byte(ES_PLAYER + side * ES_PLAYER_STEP + 3);
+    const uint32_t c = costume < 3 ? costume : 0;  /* the loader uses section 3 for anything but 1 and 2 */
+    if (!s_sagat[c].data) {
+        Ex2Disc disc;
+        Ex2Slot slot;
+        const char* why = "";
+        if (!xc_ex2_disc(&disc) || !sagat_slot(&slot) ||
+            !ex2_build_pac(&disc, XC_SAGAT_EX2_ID, c, &slot, &s_sagat[c], &why)) {
+            s_sagat_failed = 1;                        /* Ryu stays; the variant is withdrawn */
+            psx_mod_counter_add("sagat.build_failed", 1);
+            return;
+        }
+        psx_mod_counter_add("sagat.built", 1);
+    }
+    if (!psx_mod_host_write_ram(es_pac_base[side], s_sagat[c].data, s_sagat[c].size)) {
+        psx_mod_counter_add("sagat.write_failed", 1);
+        return;
+    }
+    s_sagat_side[side] = 1;
+    psx_mod_counter_add("sagat.pac_applied", 1);
+}
+
+/* Joint skin, every frame (the EX2 draws it from two bones; the alpha only
+ * has rigid parts): before the body is drawn, each moving skin vertex is put
+ * back in its part's bone space with the bone matrices of this draw. */
+typedef struct XcMat { float m[3][4]; } XcMat;
+
+static void xc_mul(const XcMat* a, const XcMat* b, XcMat* o) {
+    XcMat r;
+    for (int i = 0; i < 3; ++i) {
+        for (int c = 0; c < 3; ++c) r.m[i][c] = a->m[i][0] * b->m[0][c] + a->m[i][1] * b->m[1][c] + a->m[i][2] * b->m[2][c];
+        r.m[i][3] = a->m[i][0] * b->m[0][3] + a->m[i][1] * b->m[1][3] + a->m[i][2] * b->m[2][3] + a->m[i][3];
+    }
+    *o = r;
+}
+
+static int16_t xc_s16(float v) {
+    const float r = v < 0 ? v - 0.5f : v + 0.5f;
+    return (int16_t)(r < -32768.0f ? -32768 : r > 32767.0f ? 32767 : (int)r);
+}
+
+static int sagat_pac_live(uint32_t side);
+
+/* The draw (0x8010C1E0) loads, per bone record, a ready matrix: rotation
+ * (3x3 s16, 4096 = 1) at +0x08 and translation (3 x s32) at +0x1C, camera
+ * included. Using the very matrices drawn this frame keeps the skin exactly on
+ * the parts; the camera cancels out in inverse(G_target) * G_src. */
+static int xc_game_mat(uint32_t rec, XcMat* o) {
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c)
+            o->m[r][c] = (int16_t)psx_mod_read_half(rec + XC_BONE_MATRIX + 2 * (3 * r + c)) / 4096.0f;
+        o->m[r][3] = (float)(int32_t)psx_mod_read_word(rec + XC_BONE_TRANS + 4 * r);
+    }
+    return 1;
+}
+
+static int xc_general_inverse(const XcMat* a, XcMat* o) {
+    const float (*m)[4] = a->m;
+    const float c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+    const float c01 = m[1][2] * m[2][0] - m[1][0] * m[2][2];
+    const float c02 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+    const float det = m[0][0] * c00 + m[0][1] * c01 + m[0][2] * c02;
+    if (det > -1e-6f && det < 1e-6f) return 0;
+    const float id = 1.0f / det;
+    XcMat r;
+    r.m[0][0] = c00 * id; r.m[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * id; r.m[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * id;
+    r.m[1][0] = c01 * id; r.m[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * id; r.m[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * id;
+    r.m[2][0] = c02 * id; r.m[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * id; r.m[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * id;
+    for (int i = 0; i < 3; ++i) r.m[i][3] = -(r.m[i][0] * m[0][3] + r.m[i][1] * m[1][3] + r.m[i][2] * m[2][3]);
+    *o = r;
+    return 1;
+}
+
+/* The integer matrix the GTE loads for a bone: R (s16, 4096 = 1) and TR. */
+typedef struct XcGte { int32_t r[3][3]; int32_t t[3]; } XcGte;
+
+static void xc_game_gte(uint32_t rec, XcGte* o) {
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) o->r[r][c] = (int16_t)psx_mod_read_half(rec + XC_BONE_MATRIX + 2 * (3 * r + c));
+        o->t[r] = (int32_t)psx_mod_read_word(rec + XC_BONE_TRANS + 4 * r);
+    }
+}
+
+/* RTPS with sf = 1: IR = (TR * 0x1000 + R * V) >> 12. Equal IR1..3 give equal SX, SY and SZ. */
+static void xc_rtps_ir(const XcGte* g, const int32_t v[3], int64_t ir[3]) {
+    for (int r = 0; r < 3; ++r)
+        ir[r] = ((int64_t)g->t[r] * 4096 + (int64_t)g->r[r][0] * v[0] + (int64_t)g->r[r][1] * v[1] +
+                 (int64_t)g->r[r][2] * v[2]) >> 12;
+}
+
+/* A moving skin vertex is drawn with its part's matrix, the rigid vertex it joins with
+ * its own bone's: rounding the exact position left them one unit apart in camera space
+ * about half the time, a one-pixel crack along the seam. Among the integer points around
+ * the exact position, take the one the GTE puts on the very IR of the rigid vertex
+ * (screen x and y first, then depth). */
+static int xc_seam_vertex(const XcGte* gt, const XcGte* gs, const float p[3], const float exact[3],
+                          int16_t out[3]) {
+    int32_t ps[3], base[3], q[3], best[3];
+    int64_t want[3], got[3];
+    for (int c = 0; c < 3; ++c) {
+        ps[c] = (int32_t)lrintf(p[c]);
+        base[c] = (int32_t)lrintf(exact[c]);
+        best[c] = base[c];
+    }
+    xc_rtps_ir(gs, ps, want);
+    xc_rtps_ir(gt, base, got);
+    int64_t best_cost = got[0] == want[0] && got[1] == want[1] && got[2] == want[2] ? 0 : INT64_MAX;
+    for (int reach = 1; reach <= 2 && best_cost; ++reach)
+        for (int dx = -reach; dx <= reach && best_cost; ++dx)
+            for (int dy = -reach; dy <= reach && best_cost; ++dy)
+                for (int dz = -reach; dz <= reach && best_cost; ++dz) {
+                    q[0] = base[0] + dx; q[1] = base[1] + dy; q[2] = base[2] + dz;
+                    xc_rtps_ir(gt, q, got);
+                    const int64_t ex = llabs(got[0] - want[0]), ey = llabs(got[1] - want[1]), ez = llabs(got[2] - want[2]);
+                    const int64_t cost = (ex + ey) * 16 + ez * 4 + abs(dx) + abs(dy) + abs(dz);
+                    if (ex + ey + ez == 0) { memcpy(best, q, sizeof(best)); best_cost = 0; break; }
+                    if (cost < best_cost) { best_cost = cost; memcpy(best, q, sizeof(best)); }
+                }
+    for (int c = 0; c < 3; ++c) out[c] = (int16_t)(best[c] < -32768 ? -32768 : best[c] > 32767 ? 32767 : best[c]);
+    return best_cost == 0;
+}
+
+static void sagat_skin(uint32_t side, uint32_t fighter) {
+    const int live = sagat_pac_live(side);
+    if (!live || s_bones < 19 || s_bones > 32) return;
+    const Ex2Pac* pac = &s_sagat[live - 1];
+    XcMat game[32], inv[32];
+    XcGte gte[32];
+    uint8_t ok[32];
+    for (uint32_t b = 0; b < s_bones; ++b) {
+        xc_game_mat(fighter + XC_BONES + XC_BONE_STEP * b, &game[b]);
+        xc_game_gte(fighter + XC_BONES + XC_BONE_STEP * b, &gte[b]);
+        ok[b] = (uint8_t)xc_general_inverse(&game[b], &inv[b]);
+    }
+    const uint32_t base = es_pac_base[side];
+    uint32_t exact_hits = 0;
+    for (uint32_t i = 0; i < pac->nskin; ++i) {
+        const Ex2SkinVertex* v = &pac->skin[i];
+        if (v->target >= s_bones || v->src >= s_bones || !ok[v->target]) continue;
+        XcMat rel;
+        xc_mul(&inv[v->target], &game[v->src], &rel);
+        float n[3], len, exact[3];
+        int16_t pos[3];
+        for (int c = 0; c < 3; ++c) {
+            const float* r = rel.m[c];
+            n[c] = r[0] * v->n[0] + r[1] * v->n[1] + r[2] * v->n[2];
+            exact[c] = r[0] * v->p[0] + r[1] * v->p[1] + r[2] * v->p[2] + r[3];
+        }
+        exact_hits += (uint32_t)xc_seam_vertex(&gte[v->target], &gte[v->src], v->p, exact, pos);
+        for (int c = 0; c < 3; ++c) psx_mod_write_half(base + v->pos + 2 * c, (uint16_t)pos[c]);
+        len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);     /* fixed-point drift: keep 4096 = 1 */
+        for (int c = 0; c < 3; ++c)
+            psx_mod_write_half(base + v->norm + 2 * c, (uint16_t)xc_s16(len > 1.0f ? n[c] * 4096.0f / len : 0.0f));
+    }
+    psx_mod_counter_add("sagat.skin_frames", 1);
+    psx_mod_counter_add("sagat.seam_vertices", pac->nskin);
+    psx_mod_counter_add("sagat.seam_exact", exact_hits);
+}
+
+static void sagat_draw(struct CPUState* cpu, uint32_t address) {
+    const uint32_t fighter = cpu->gpr[4];
+    const uint32_t offset = fighter - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (offset % ES_PLAYER_STEP || side >= 2 || !s_sagat_side[side] ||
+        psx_mod_read_byte(fighter + 2) != XC_RYU)
+        return;
+    sagat_skin(side, fighter);
+}
+
+/* The PAC in RAM still is the one this plugin wrote (the first three section
+ * offsets differ from every stock PAC, whose section 2 follows the mesh). */
+static int sagat_pac_live(uint32_t side) {
+    for (int c = 0; c < 3; ++c) {
+        const Ex2Pac* pac = &s_sagat[c];
+        if (!pac->data) continue;
+        int same = 1;
+        for (uint32_t i = 0; i < 12 && same; i += 4) {
+            uint32_t want;
+            memcpy(&want, pac->data + i, 4);
+            same = psx_mod_read_word(es_pac_base[side] + i) == want;
+        }
+        if (same) return (int)c + 1;
+    }
+    return 0;
+}
+
+/* Fighter setup (0x80163348) just loaded the bone offsets pointer for the
+ * fighter id into fp; for a Sagat side it points at Sagat's bone lengths,
+ * stored in the resident part of the side's PAC. */
+static void sagat_skeleton(struct CPUState* cpu, uint32_t address) {
+    const uint32_t offset = cpu->gpr[20] - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (offset % ES_PLAYER_STEP || side >= 2 || !s_sagat_side[side] ||
+        psx_mod_read_byte(cpu->gpr[20] + 2) != XC_RYU)
+        return;
+    const int live = sagat_pac_live(side);
+    if (!live) {
+        s_sagat_side[side] = 0;
+        return;
+    }
+    cpu->gpr[30] = es_pac_base[side] + s_sagat[live - 1].skeleton;
+    psx_mod_counter_add("sagat.skeleton_applied", 1);
+}
+
+/* Ryu's headband: a fighter object of type 1, whose handler (entry 11 of the
+ * overlay table, 0x80049500 on side 1) runs the tails' chain and draws them.
+ * Sagat has none: his slot is switched off before the loop (0x80167E34) reads
+ * it, so the overlay stays as compiled and nothing is drawn. Fighters without
+ * a chain have entry 11 = 0 and never fill such a slot. */
+static void sagat_object(struct CPUState* cpu, uint32_t address) {
+    const uint32_t slot = cpu->gpr[16];
+    (void)address;
+    if (slot - XC_OBJECTS >= 4 * XC_OBJECT_STEP || (slot - XC_OBJECTS) % XC_OBJECT_STEP ||
+        !psx_mod_read_byte(slot) || !psx_mod_read_byte(slot + 2))
+        return;
+    const uint32_t fighter = psx_mod_read_word(slot + 0x10);
+    const uint32_t offset = fighter - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    if (offset % ES_PLAYER_STEP || side >= 2 || !s_sagat_side[side] ||
+        psx_mod_read_byte(fighter + 2) != XC_RYU)
+        return;
+    psx_mod_write_byte(slot, 0);
+    psx_mod_counter_add("sagat.headband_removed", 1);
+}
+
+/* --- teleport: fighter overlay, right after the read ---------------------- */
+
+static int es_load_sources(void) {
+    for (int i = 0; i < ES_SRC_COUNT; ++i) {
+        uint32_t size = 0;
+        uint8_t* buffer;
+        if (s_src[i]) continue;
+        buffer = (uint8_t*)malloc(es_src_size[i]);
+        if (!buffer) return 0;
+        if (!psx_mod_read_disc_file(es_src_path[i], buffer, es_src_size[i], &size) ||
+            size != es_src_size[i]) {
+            free(buffer);
+            return 0;
+        }
+        s_src[i] = buffer;
+    }
+    return 1;
+}
+
+static int es_in_overlay(uint32_t side, uint32_t address) {
+    return address - es_ovl_base[side] < ES_OVL_WINDOW;
+}
+
+/* A copy lands in the unused tail of the overlay window or in a freed part of
+ * the side's PAC, never anywhere else. */
+static int es_copy_target_ok(uint32_t side, uint32_t dst, uint32_t bytes) {
+    const uint32_t gap = es_ovl_base[side] + ES_OVL_SIZE;
+    const uint32_t ranges = (uint32_t)(sizeof(es_pac_free) / sizeof(es_pac_free[0]));
+    if (dst >= gap && dst - gap <= ES_OVL_WINDOW - ES_OVL_SIZE &&
+        bytes <= ES_OVL_WINDOW - ES_OVL_SIZE - (dst - gap))
+        return 1;
+    for (uint32_t i = 0; i < ranges; ++i) {
+        const uint32_t lo = es_pac_base[side] + es_pac_free[i][0];
+        const uint32_t hi = es_pac_base[side] + es_pac_free[i][1];
+        if (dst >= lo && dst <= hi && bytes <= hi - dst) return 1;
+    }
+    return 0;
+}
+
+/* Words inside the overlay window go through the executable-RAM path. */
+static void es_store(uint32_t side, uint32_t address, uint32_t value) {
+    if (es_in_overlay(side, address)) psx_mod_write_code_word(address, value);
+    else psx_mod_write_word(address, value);
+}
+
+static int es_recipe_ok(uint32_t side, const EsOp* ops, uint32_t count) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const EsOp* op = &ops[i];
+        if (op->op == ES_OP_COPY) {
+            if (op->src >= ES_SRC_COUNT || (op->b & 3u) || (op->c & 3u) ||
+                op->a > es_src_size[op->src] || op->b > es_src_size[op->src] - op->a ||
+                !es_copy_target_ok(side, op->c, op->b) ||
+                es_crc32(0, s_src[op->src] + op->a, op->b) != op->d)
+                return 0;
+        } else if (op->op == ES_OP_W32_GUARD) {
+            const uint32_t now = psx_mod_read_word(op->a);
+            if (now != op->c && now != op->b) return 0;
+        }
+    }
+    return 1;
+}
+
+static void es_apply_teleport(uint32_t side) {
+    const EsOp* ops = side ? es_ops_side2 : es_ops_side1;
+    const uint32_t count = side ? (uint32_t)(sizeof(es_ops_side2) / sizeof(es_ops_side2[0]))
+                                : (uint32_t)(sizeof(es_ops_side1) / sizeof(es_ops_side1[0]));
+    if (!es_load_sources()) {
+        psx_mod_counter_add("evil_sakura.teleport_no_source", 1);
+        return;
+    }
+    if (!es_recipe_ok(side, ops, count)) {
+        psx_mod_counter_add("evil_sakura.teleport_guard", 1);
+        return;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const EsOp* op = &ops[i];
+        switch (op->op) {
+        case ES_OP_COPY:
+            for (uint32_t k = 0; k < op->b; k += 4) {
+                uint32_t word;
+                memcpy(&word, s_src[op->src] + op->a + k, 4);
+                es_store(side, op->c + k, word);
+            }
+            break;
+        case ES_OP_RAMCOPY:
+            for (uint32_t k = 0; k < op->b; k += 4)
+                es_store(side, op->c + k, psx_mod_read_word(op->a + k));
+            break;
+        case ES_OP_W32:
+        case ES_OP_W32_GUARD:
+            es_store(side, op->a, op->b);
+            break;
+        case ES_OP_REBASE:
+            for (uint32_t k = 0; k < op->b; ++k)
+                es_store(side, op->a + 8 * k, psx_mod_read_word(op->a + 8 * k) + op->c);
+            break;
+        default:
+            break;
+        }
+    }
+    psx_mod_counter_add("evil_sakura.teleport_applied", 1);
+}
+
+static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
+    const uint32_t offset = cpu->gpr[16] - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (offset % ES_PLAYER_STEP || side >= 2 || cpu->gpr[17] != es_ovl_base[side]) return;
+    if (es_variant_loading(side)) es_apply_teleport(side);
+}
+
+PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
+    static const char id[] = "explusalpha.extra-characters";
+    (void)psx_mod_register_activation_plugin(id, evil_sakura_activate);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_HOVER, ES_WORD_HOVER, evil_sakura_hover);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CONFIRM, ES_WORD_CONFIRM,
+                                              evil_sakura_confirm);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CURSOR, ES_WORD_CURSOR,
+                                              evil_sakura_cursor);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC1, ES_WORD_PAC, evil_sakura_pac1);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC2, ES_WORD_PAC, evil_sakura_pac2);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_OVL, ES_WORD_OVL, evil_sakura_overlay);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_SKELETON, XC_WORD_SKELETON, sagat_skeleton);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_DRAW, XC_WORD_DRAW, sagat_draw);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_OBJECT, XC_WORD_OBJECT, sagat_object);
+}

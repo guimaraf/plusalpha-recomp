@@ -1,6 +1,6 @@
 # Evil Sakura (variante da Sakura no Versus)
 
-Mod do próprio port, no catálogo do launcher (**Mods → Evil Sakura**, grupo Gameplay). Vem desligado por padrão. Quando está ligado, o **Versus offline** ganha uma variante da Sakura, escolhida como o jogo já faz com as variantes ocultas de Akuma, M. Bison e Garuda:
+Parte do mod **Extra Characters** do próprio port (catálogo do launcher, **Mods → Extra Characters**, grupo Gameplay; antes o mod se chamava "Evil Sakura"). Vem desligado por padrão. O mesmo mod traz o Sagat (Select sobre o Ryu; ver [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md)). Quando está ligado, o **Versus offline** ganha uma variante da Sakura, escolhida como o jogo já faz com as variantes ocultas de Akuma, M. Bison e Garuda:
 
 1. Leve o cursor até a Sakura e **segure Select**. O cursor e a moldura do retrato ficam amarelos.
 2. Confirme com qualquer botão. O botão escolhe a roupa, como na Sakura normal.
@@ -22,11 +22,11 @@ O restante é a Sakura: vozes, golpes, nome, retrato, cenário e música continu
 
 | Arquivo | Papel |
 |---|---|
-| `PlusAlphaProject/evil_sakura.c` | Plugin `explusalpha.evil-sakura` (callbacks de instrução) |
+| `PlusAlphaProject/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c` e `explusalpha.evil-sakura`): seleção comum dos extras e callbacks de instrução |
 | `PlusAlphaProject/evil_sakura_recipe.h` | Receita gerada: posições, tamanhos, CRCs, palavras novas e cores |
 | `PlusAlphaProject/tools/evil_sakura_recipe.py` | Gera e confere a receita (`check`, `header`, `preview`, `live`) |
-| `PlusAlphaProject/mods/preloaded/packages/explusalpha.versus.evil-sakura/1.0.0/manifest.toml` | Feature e plugin |
-| `PlusAlphaProject/game.toml` | Seis endereços novos em `[recompiler] mod_instruction_sites` |
+| `PlusAlphaProject/mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` | Feature `extra-characters` e plugin (antes pacote `explusalpha.versus.evil-sakura`, feature `evil-sakura`; quem tinha o mod ligado precisa ligar de novo) |
+| `PlusAlphaProject/game.toml` | Endereços em `[recompiler] mod_instruction_sites` (seis da Evil Sakura; o Sagat acrescenta `0x80163DDC`, `0x8010C1E0` e `0x80167E58`) |
 | `PlusAlphaProject/CMakeLists.txt` | Fonte do plugin |
 
 ## Desenho
