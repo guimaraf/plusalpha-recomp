@@ -126,8 +126,8 @@ def action(key, name, group, steps, wait, slot="luta", watch=("p1",), p2=None, c
             "olhar": list(watch), "p2": p2 or [], "comando": command}
 
 
-def plan(exe, ovl, char_id):
-    """Lista de acoes do lutador. Cada acao parte de um estado salvo da luta ('luta' ou 'barra')."""
+def base_actions():
+    """Acoes comuns a todos os lutadores: movimentos, golpes normais, arremessos, defesa e dano."""
     out = []
     a = out.append
     # movimentos
@@ -164,6 +164,13 @@ def plan(exe, ovl, char_id):
              watch=("p2",), p2=[(2, [], 140)]))
     a(action("derrubado", "Derrubado e levantar", "Defesa e dano", NEAR + [(2, ["HK"], 4), (5, [], 2)], 170,
              watch=("p1", "p2")))
+    return out
+
+
+def plan(exe, ovl, char_id):
+    """Lista de acoes do lutador. Cada acao parte de um estado salvo da luta ('luta' ou 'barra')."""
+    out = base_actions()
+    a = out.append
     # golpes do lutador: os comandos que o codigo testa, com o nome da Command List quando ha
     names = movelist(exe, char_id)
     by_sig = {}
