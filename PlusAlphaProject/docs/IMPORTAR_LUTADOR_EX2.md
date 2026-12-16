@@ -14,6 +14,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 - **Sem a mecânica Excel.** O EX2 tem animações e código para ela; nada disso é importado, o que também economiza espaço.
 - **Super de nível 3:** só se sobrar espaço, como bônus.
 - **Voz:** no começo fica a do lutador do slot (Ryu, no caso do Sagat). As vozes próprias entram depois que as animações estiverem acertadas.
+- **Um mod só, "Extra Characters"** (decisão de 2026-12-16): em vez de um mod por lutador, o mod da Evil Sakura passa a se chamar Extra Characters e reúne todos os lutadores extras (Evil Sakura, Sagat e os próximos). A descrição no launcher lista os lutadores incluídos e como escolher cada um, no mesmo estilo da descrição atual da Evil Sakura. Um único interruptor no launcher.
 - **Ordem:** primeiro mapear todas as animações do EX2 (nomes, como no [Model View](MODEL_VIEW.md) do α); depois importar.
 
 ## Etapas
