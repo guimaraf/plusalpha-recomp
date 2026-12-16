@@ -14,9 +14,14 @@ do lado 2):
   - desvia a rotina de decisao da Sakura para esse trecho, antes do teste do 623+soco (mesma
     posicao do Evil Ryu), e troca a tabela de handlers do estado 0x13 por uma de 14 entradas;
   - acrescenta ao PAC da Sakura as tres animacoes do teleporte (indices 0x30..0x32), copiadas do
-    PAC do Ryu, e zera as entradas de caixas de colisao desses ids (como no Ryu).
+    PAC do Ryu, e zera as entradas de caixas de colisao desses ids (como no Ryu);
+  - acrescenta quatro animacoes de pose (indices 0x33..0x36): braco cruzado e final do especial
+    secreto (Ryu, 0x24 e 0x38 de P0C) e a vitoria de round em duas partes (Kairi, 0x2D e 0x2E de
+    P00); remenda os ids que o codigo da Sakura usa nessas cenas e troca o sorteio da pose de
+    vitoria por um teste de partida decidida (rotina curta na area livre).
 
-Cores (aplicadas ao PAC logo depois da leitura, antes de a textura ir para a VRAM): as paletas das
+Cores (aplicadas ao PAC logo depois da leitura, antes de a textura ir para a VRAM): a paleta 1 da
+secao 4 (efeito do hadouken) e a paleta 0 (Hadouken normal) passam para roxo escuro; as paletas das
 tres roupas sao trocadas por versoes mais escuras, com a pele no tom do Evil Ryu, e o interior dos
 olhos passa a usar uma cor vermelha, como o Evil Ryu. As cores novas sao calculadas aqui a partir
 das paletas da Sakura e gravadas no cabecalho.
@@ -49,8 +54,9 @@ SRC_FILES = {
     "ryu_ovl": "OVL/PL0C_1.OVL",
     "ryu_pac": "PL/P0C.PAC",
     "sak_pac": "PL/P19.PAC",
+    "kairi_pac": "PL/P00.PAC",
 }
-SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac"]
+SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac", "kairi_pac"]
 SAK_OVL = ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL")
 RYU_OVL2 = "OVL2/PL0C_2.OVL"
 
@@ -102,6 +108,32 @@ G_RECS = 0x650
 G_POSES = 0x850
 G_END = G_POSES + R_POSE_LEN
 
+# --- Animacoes de pose novas (indices 0x33..0x36 do banco 3; ids 0x333..0x336) ---------------
+# (id novo, fonte, indice na fonte, quadros esperados). Um registro que termina em "salta"
+# (0x08000002) tem o operando remapeado para o id novo do registro de destino.
+NEW_ANIMS = ((0x333, "ryu_pac", 0x24, 40), (0x334, "ryu_pac", 0x38, 29),
+             (0x335, "kairi_pac", 0x2D, 6), (0x336, "kairi_pac", 0x2E, 4))
+NEW_FIRST = S_ANIM_COUNT + 3            # indice 0x33
+NEW_TOTAL = NEW_FIRST + len(NEW_ANIMS)  # 0x37 = posicao do sentinela
+POSE_LEN = 79                           # bytes de uma pose
+TERM_STOP, TERM_REPEAT, TERM_JUMP = 0x08000000, 0x08000001, 0x08000002
+BOX_WORDS = (0x333, 0x334, 0x335, 0x336)
+
+# Remendos no codigo da Sakura (enderecos do lado 1): (endereco, palavra original, descricao).
+# A palavra nova e calculada em _build; `jal` do sorteio passa a chamar a rotina curta.
+PATCH_FLASH = 0x800472F4        # ori a1,zero,0x324  -> 0x333
+PATCH_FINAL = 0x800475F4        # ori a1,zero,0x325  -> 0x334
+PATCH_RAND = 0x800476C8         # jal rand           -> jal rotina curta
+PATCH_WIN_FIGHT = 0x800476E4    # ori a1,zero,0x315  -> 0x333
+PATCH_WIN_ROUND = 0x800476FC    # ori a1,zero,0x316  -> 0x335
+PATCH_WIN_TRIGGER = 0x800477D8  # ori v0,zero,0x32E  -> 0x336
+RAND_FUNC = 0x801938B0
+PATCHES_OLD = {PATCH_FLASH: 0x34050324, PATCH_FINAL: 0x34050325, PATCH_RAND: 0x0C064E2C,
+               PATCH_WIN_FIGHT: 0x34050315, PATCH_WIN_ROUND: 0x34050316,
+               PATCH_WIN_TRIGGER: 0x3402032E}
+MATCH_STATE = 0x801D39E4        # lhu: bit 0x400 = partida decidida
+MATCH_DECIDED_SHIFT = 10
+
 TELEPORT_IDS = (0xA, 0xB, 0xC, 0xD)
 
 # --- Cores --------------------------------------------------------------------------------------
@@ -123,6 +155,20 @@ SCALE_OTHER = 0.55
 # olhos preenchidos. Gravado por `import-face`; so posicoes e indices de paleta.
 FACE_EDITS_PATH = TOOLS_DIR / "evil_sakura_face_edits.json"
 FACE_BOX = (104, 72)        # largura e altura da regiao do rosto na pagina (igual nas tres roupas)
+# Efeito do hadouken: secao 4 do PAC (TIM 4 bpp). A paleta 0 e a do Hadouken normal e a paleta 1 (azul)
+# e a do Super (236236+P); as duas (16 cores cada) recebem as mesmas cores roxo escuro, derivadas
+# indice a indice da paleta 1 azul.
+FX_SECTION = 4
+FX_PALS = (0, 1)
+FX_BASE_PAL = 1             # paleta azul usada como base de luminancia
+FX_CRCS = {0: 0xD9738A8C, 1: 0xA7998CFC}   # CRC32 das 16 cores originais de cada paleta
+# Ancoras do degrade roxo: (luminancia 0..1, (R, G, B) em 5 bits). Ajuste aqui o tom.
+FX_STOPS = ((0.00, (2, 0, 4)), (0.30, (6, 0, 12)), (0.62, (11, 1, 20)), (0.85, (14, 3, 24)), (1.00, (18, 6, 28)))
+FX_LUM_WEIGHTS = (0.3, 0.59, 0.11)
+FX_LUM_MAX = 26.2           # luminancia da cor mais clara da paleta azul (normaliza para 0..1)
+# Calculado a partir da paleta 1 da Sakura com FX_STOPS (conferido no `check`).
+FX_EXPECTED = (0x0000, 0x9803, 0x9C03, 0xA004, 0xA004, 0xA805, 0xAC06, 0xB807, 0xB807, 0xBC08,
+               0xC008, 0xC429, 0xD42C, 0xDC4D, 0xE890, 0xF0D2)
 EVIL_RYU_PAC = "PL/P12.PAC"
 EVIL_RYU_SECTION = 9        # roupa em que o jogo mostra o Evil Ryu
 
@@ -163,6 +209,24 @@ def evil_color(pal, idx, v):
     return out | stp
 
 
+def fx_color(v):
+    """Hadouken roxo escuro: a luminancia da cor azul `v` e mapeada no degrade FX_STOPS;
+    transparente (0) e bit STP preservados."""
+    if v == 0:
+        return 0
+    stp = v & 0x8000
+    r, g, b = v & 31, v >> 5 & 31, v >> 10 & 31
+    wr, wg, wb = FX_LUM_WEIGHTS
+    lum = (wr * r + wg * g + wb * b) / FX_LUM_MAX
+    out = FX_STOPS[-1][1]
+    for (t0, c0), (t1, c1) in zip(FX_STOPS, FX_STOPS[1:]):
+        if lum <= t1:
+            f = (lum - t0) / (t1 - t0)
+            out = tuple(round(c0[i] + (c1[i] - c0[i]) * f) for i in range(3))
+            break
+    return stp | out[0] | out[1] << 5 | out[2] << 10
+
+
 def eye_spans(pac):
     """[(linha, x0, x1)] do interior dos olhos na pagina de textura (igual nas tres roupas)."""
     _clut, pix, stride = tim_layout(pac, PAL_SECTIONS[0])
@@ -201,6 +265,12 @@ def pac_ops(files):
             ops.append(("nib", pix + y * stride, x0, x1, EYE_INDEX))
         for y, x0, x1, idx in face_edits():
             ops.append(("nib", pix + y * stride, x0, x1, idx))
+    clut, _pix, _stride = tim_layout(pac, FX_SECTION)
+    base = struct.unpack_from("<16H", pac, clut + 32 * FX_BASE_PAL)
+    for pal in FX_PALS:
+        off = clut + 32 * pal
+        ops.append(("pal", off, 16, len(colors), zlib.crc32(pac[off:off + 32]) & 0xFFFFFFFF))
+        colors += [fx_color(v) for v in base]
     return ops, colors
 
 
@@ -336,6 +406,58 @@ def ori(rt, rs, imm):
 AT, V0, A0, A1, A2, SP, S0 = 1, 2, 4, 5, 6, 29, 16
 
 
+def bank_offsets(pac):
+    """Entradas do indice do banco 3 (relativas ao banco), ate o sentinela."""
+    out, i = [], 0
+    while True:
+        v = u32(pac, PAC_BANK + 4 * i)
+        if v >= SENTINEL:
+            return out
+        out.append(v)
+        i += 1
+
+
+def anim_geometry(pac, idx):
+    """Registro de animacao `idx` de um PAC: posicao no arquivo, quadros, terminador, bloco de poses."""
+    rec = PAC_BANK + bank_offsets(pac)[idx]
+    n = struct.unpack_from("<H", pac, rec)[0]
+    term = u32(pac, rec + 8 + 8 * (n + 1) + 4)
+    jump = term == TERM_JUMP
+    length = 8 + 8 * (n + 2) + (8 if jump else 0)
+    poses = [u32(pac, rec + 8 + 8 * k + 4) for k in range(n + 1)]
+    lo = min(poses)
+    plen = (max(poses) + POSE_LEN - lo + 3) & ~3
+    if PAC_BANK + lo + plen > len(pac) or rec + length > len(pac):
+        raise ValueError(f"animacao 0x{idx:X} passa do fim do arquivo")
+    return {"rec": rec, "n": n, "term": term, "jump": jump, "len": length, "lo": lo, "plen": plen,
+            "target": (u32(pac, rec + 8 + 8 * (n + 2) + 4) if jump else None)}
+
+
+def new_layout(files):
+    """Posicao (a partir do fim do overlay) de cada bloco novo: poses, registro e rotina curta."""
+    off, out = G_END, []
+    for aid, src, sidx, frames in NEW_ANIMS:
+        g = anim_geometry(files[src], sidx)
+        if g["n"] != frames:
+            raise ValueError(f"animacao 0x{aid:X}: {g['n']} quadros em vez de {frames}")
+        g = dict(g, id=aid, src=src, sidx=sidx, poses_at=off)
+        off += g["plen"]
+        g["rec_at"] = off
+        off += (g["len"] + 3) & ~3
+        out.append(g)
+    return out, off, off + 20           # (blocos, inicio da rotina curta, fim)
+
+
+def win_stub():
+    """v0 = 1 se a partida nao esta decidida (vitoria de round), 0 se esta (vitoria da luta)."""
+    hi, lo = hi_lo(MATCH_STATE)
+    return (lui(V0, hi),
+            0x94000000 | (V0 << 21) | (V0 << 16) | lo,              # lhu v0,lo(v0)
+            (V0 << 16) | (V0 << 11) | (MATCH_DECIDED_SHIFT << 6) | 2,  # srl v0,v0,10
+            0x03E00008,                                              # jr ra
+            0x38000000 | (V0 << 21) | (V0 << 16) | 1)               # xori v0,v0,1 (delay slot)
+
+
 class Recipe:
     """Operacoes de um lado. Cada op e uma tupla:
        ("copy", fonte, offset, tamanho, destino, crc32)
@@ -426,12 +548,33 @@ class Recipe:
         for off, frames in R_REC:
             self.ops.append(("rebase", self.g(G_RECS) + off + 8 + 4, frames + 1, delta))
 
+        # 5b. Quatro animacoes de pose (Ryu e Kairi): poses, registro com terminador (e operando
+        # de salto), ponteiros das poses rebaseados.
+        layout, stub_off, _end = new_layout(self.files)
+        new_idx = {(a["src"], a["sidx"]): NEW_FIRST + k for k, a in enumerate(layout)}
+        for a in layout:
+            dst_poses, dst_rec = self.g(a["poses_at"]), self.g(a["rec_at"])
+            self.copy(a["src"], PAC_BANK + a["lo"], a["plen"], dst_poses)
+            self.copy(a["src"], a["rec"], a["len"], dst_rec)
+            delta = (dst_poses - self.bank - a["lo"]) & 0xFFFFFFFF
+            self.ops.append(("rebase", dst_rec + 8 + 4, a["n"] + 1, delta))
+            if a["jump"]:
+                tgt = (a["src"], a["target"] & 0xFF)
+                self.w32(dst_rec + 8 + 8 * (a["n"] + 2) + 4, 0x300 | new_idx[tgt], None)
+        for k, word in enumerate(win_stub()):
+            self.w32(self.g(stub_off) + 4 * k, word)
+
         # 6. Remendos no que o jogo carregou (so depois de a area livre estar pronta).
         rel = lambda a: (a - self.bank) & 0xFFFFFFFF   # noqa: E731
         box = self.pac + u32(self.files["sak_pac"], PAC_W_BOX)
         for k in range(3):
             self.w32(box + (S_ANIMS[k] & 0x3FF) * 4, 0, S_BOX_OLD[k])
-        self.w32(self.bank + (S_ANIM_COUNT + 3) * 4, SENTINEL, None)
+        sak_pac = self.files["sak_pac"]
+        for bid in BOX_WORDS:               # ids novos sem caixas, como no Ryu (guarda: valor do disco)
+            self.w32(box + (bid & 0x3FF) * 4, 0, u32(sak_pac, u32(sak_pac, PAC_W_BOX) + (bid & 0x3FF) * 4))
+        for k, a in enumerate(layout):
+            self.w32(self.bank + (NEW_FIRST + k) * 4, rel(self.g(a["rec_at"])), None)
+        self.w32(self.bank + NEW_TOTAL * 4, SENTINEL, None)
         for k, (off, _frames) in enumerate(R_REC):
             self.w32(self.bank + (S_ANIM_COUNT + k) * 4, rel(self.g(G_RECS) + off), None)
         self.w32(self.bank, rel(self.g(G_REC0)), S_REC0_OFF)
@@ -442,6 +585,15 @@ class Recipe:
         o = S_HOOK - OVL_BASE[0]
         self.w32(S_HOOK + self.d + 4, 0, u32(sak, o + 4))                  # nop no delay slot
         self.w32(S_HOOK + self.d, j_word(dec), u32(sak, o))
+        # Cenas de pose: ids novos e o teste de partida decidida no lugar do sorteio.
+        for addr, anim_id in ((PATCH_FLASH, 0x333), (PATCH_FINAL, 0x334), (PATCH_WIN_FIGHT, 0x333),
+                              (PATCH_WIN_ROUND, 0x335)):
+            old = u32(sak, addr - OVL_BASE[0])
+            self.w32(addr + self.d, ori(A1, 0, anim_id), old)
+        old = u32(sak, PATCH_WIN_TRIGGER - OVL_BASE[0])
+        self.w32(PATCH_WIN_TRIGGER + self.d, ori(V0, 0, 0x336), old)
+        old = u32(sak, PATCH_RAND - OVL_BASE[0])
+        self.w32(PATCH_RAND + self.d, j_word(self.g(stub_off), link=True), old)
 
     # aplicacao sobre uma imagem de memoria (dict endereco -> bytearray) ---------------------
     def apply(self, mem):
@@ -550,7 +702,13 @@ def check(files):
             problems.append(msg)
 
     need(len(files["sak_ovl"][0]) == SAKURA_OVL_SIZE == len(files["sak_ovl"][1]), "tamanho do overlay da Sakura")
-    need(G_END <= OVL_WINDOW - SAKURA_OVL_SIZE, "area livre insuficiente")
+    layout, stub_off, new_end = new_layout(files)
+    need(new_end <= OVL_WINDOW - SAKURA_OVL_SIZE, f"area livre insuficiente: fim 0x{new_end:X} > 0x{OVL_WINDOW - SAKURA_OVL_SIZE:X}")
+    need(G_END <= layout[0]["poses_at"], "blocos novos invadem o teleporte")
+    need(NEW_TOTAL * 4 + 4 <= S_REC0_OFF + S_REC0_LEN, "indice do banco invade o primeiro registro")
+    for side in (0, 1):
+        for addr, word in PATCHES_OLD.items():
+            need(u32(files["sak_ovl"][side], addr - OVL_BASE[0]) == word, f"lado {side + 1}: palavra original em 0x{addr:08X}")
 
     # Toda palavra que muda entre os arquivos do lado 1 e do lado 2 do Ryu, dentro dos trechos
     # copiados, tem de ser uma palavra que a receita reescreve.
@@ -620,7 +778,47 @@ def check(files):
             rec_addr = (bank + mem.r32(bank + 4 * (S_ANIM_COUNT + k))) & 0xFFFFFFFF
             need(durs[-1] == 0 and mem.r32(rec_addr + 8 + 8 * (frames + 1) + 4) == SENTINEL,
                  f"lado {side + 1}: terminador do registro {k}")
-        need(mem.r32(bank + 4 * (S_ANIM_COUNT + 3)) == SENTINEL, f"lado {side + 1}: sentinela do indice")
+        need(mem.r32(bank + 4 * NEW_TOTAL) == SENTINEL, f"lado {side + 1}: sentinela do indice em 0x{NEW_TOTAL:X}")
+
+        # Quatro animacoes de pose novas: mesmos bytes de pose e duracoes da origem, terminador
+        # correto, operando de salto remapeado para um id novo existente.
+        ids_new = {(a["src"], a["sidx"]): 0x300 | (NEW_FIRST + k) for k, a in enumerate(layout)}
+        for k, a in enumerate(layout):
+            pac_src, n = files[a["src"]], a["n"]
+            i = NEW_FIRST + k
+            rec_addr = (bank + mem.r32(bank + 4 * i)) & 0xFFFFFFFF
+            need(rec_addr == rec.g(a["rec_at"]), f"lado {side + 1}: indice 0x{i:X} aponta fora do bloco novo")
+            hdr, durs, poses = anim(mem, i)
+            need(hdr == pac_src[a["rec"]:a["rec"] + 8], f"lado {side + 1}: cabecalho da animacao 0x{a['id']:X}")
+            need(durs == [u32(pac_src, a["rec"] + 8 + 8 * q) for q in range(n + 2)], f"lado {side + 1}: duracoes da animacao 0x{a['id']:X}")
+            want = [pac_src[PAC_BANK + u32(pac_src, a["rec"] + 8 + 8 * q + 4):][:POSE_LEN] for q in range(n + 1)]
+            need(poses == want, f"lado {side + 1}: poses da animacao 0x{a['id']:X}")
+            need(mem.r32(rec_addr + 8 + 8 * (n + 1) + 4) == a["term"], f"lado {side + 1}: terminador da animacao 0x{a['id']:X}")
+            if a["jump"]:
+                operand = mem.r32(rec_addr + 8 + 8 * (n + 2) + 4)
+                need(operand == ids_new.get((a["src"], a["target"] & 0xFF)) and 0x300 <= operand < 0x300 + NEW_TOTAL,
+                     f"lado {side + 1}: operando de salto da animacao 0x{a['id']:X}")
+            else:
+                need(a["term"] in (TERM_STOP, TERM_REPEAT), f"lado {side + 1}: terminador desconhecido 0x{a['id']:X}")
+            for q in range(n + 1):           # ponteiros das poses dentro do bloco novo
+                ptr = (bank + mem.r32(rec_addr + 8 + 8 * q + 4)) & 0xFFFFFFFF
+                need(rec.g(a["poses_at"]) <= ptr and ptr + POSE_LEN <= rec.g(a["poses_at"]) + a["plen"],
+                     f"lado {side + 1}: ponteiro de pose fora do bloco (0x{a['id']:X}, quadro {q})")
+        box_addr = rec.pac + u32(files["sak_pac"], PAC_W_BOX)
+        for bid in BOX_WORDS + tuple(S_ANIMS):
+            need(mem.r32(box_addr + (bid & 0x3FF) * 4) == 0, f"lado {side + 1}: caixas do id 0x{bid:X} nao zeradas")
+        # O codigo remendado (cenas de pose) e a rotina curta do lugar do sorteio.
+        for addr, anim_id in ((PATCH_FLASH, 0x333), (PATCH_FINAL, 0x334), (PATCH_WIN_FIGHT, 0x333),
+                              (PATCH_WIN_ROUND, 0x335)):
+            need(mem.r32(addr + rec.d) == ori(A1, 0, anim_id), f"lado {side + 1}: remendo 0x{addr:08X}")
+        need(mem.r32(PATCH_WIN_TRIGGER + rec.d) == ori(V0, 0, 0x336), f"lado {side + 1}: gatilho 0x{PATCH_WIN_TRIGGER:08X}")
+        need(mem.r32(PATCH_RAND + rec.d) == j_word(rec.g(stub_off), link=True), f"lado {side + 1}: jal da rotina curta")
+        need(rec.g(stub_off) >= rec.g(layout[-1]["rec_at"]) and rec.g(stub_off) + 20 <= rec.gap + OVL_WINDOW - SAKURA_OVL_SIZE,
+             f"lado {side + 1}: rotina curta fora da area nova")
+        stub = [mem.r32(rec.g(stub_off) + 4 * q) for q in range(5)]
+        need(tuple(stub) == win_stub() and stub[3] == 0x03E00008, f"lado {side + 1}: rotina curta")
+        for q, ins in enumerate(md.disasm(b"".join(struct.pack("<I", w) for w in stub), rec.g(stub_off))):
+            need(q > 4 or ins.mnemonic in ("lui", "lhu", "srl", "jr", "xori"), f"lado {side + 1}: rotina curta decodifica {ins.mnemonic}")
 
         # Tabela de handlers e despacho.
         tab = rec.g(G_HANDLERS)
@@ -637,16 +835,37 @@ def check(files):
     pac = files["sak_pac"]
     ops, colors = pac_ops(files)
     lum = lambda v: (v & 31) + (v >> 5 & 31) + (v >> 10 & 31)   # noqa: E731
+    sec_cluts = {tim_layout(pac, sec)[0] for sec in PAL_SECTIONS}
     for op in ops:
         if op[0] != "pal":
             continue
         _, off, n, first, _crc = op
         for i in range(n):
             old, new = u32(pac, off + 2 * i) & 0xFFFF, colors[first + i]
-            eye = i // 16 == 0 and i % 16 == EYE_INDEX
+            eye = off in sec_cluts and i // 16 == 0 and i % 16 == EYE_INDEX
             need((old == 0) == (new == 0), f"cor 0x{off + 2 * i:X}: transparencia mudou")
             need((old & 0x8000) == (new & 0x8000) or eye, f"cor 0x{off + 2 * i:X}: bit STP mudou")
-            need(eye or lum(new) <= lum(old), f"cor 0x{off + 2 * i:X}: ficou mais clara")
+            need(eye or off not in sec_cluts or lum(new) <= lum(old), f"cor 0x{off + 2 * i:X}: ficou mais clara")
+    # Hadouken roxo escuro: paletas 0 e 1 da secao 4, cores esperadas, CRC das originais, transparencia
+    # e STP preservados; nenhuma cor mais clara que a da mesma posicao na paleta 1 azul.
+    fx_clut = tim_layout(pac, FX_SECTION)[0]
+    fx_ops = [op for op in ops if op[0] == "pal" and op[1] not in sec_cluts]
+    need(len(fx_ops) == len(FX_PALS), "hadouken: operacoes de paleta")
+    blue = struct.unpack_from("<16H", pac, fx_clut + 32 * FX_BASE_PAL)
+    for pal, op in zip(FX_PALS, fx_ops):
+        need(op[1] == fx_clut + 32 * pal and op[2] == 16, "hadouken: posicao da paleta")
+        need(op[4] == FX_CRCS[pal], f"hadouken: CRC das cores originais 0x{op[4]:08X}")
+        new = tuple(colors[op[3]:op[3] + 16])
+        need(new == FX_EXPECTED, "hadouken: cores diferentes das esperadas")
+        orig = struct.unpack_from("<16H", pac, op[1])
+        for i, (o, n, b) in enumerate(zip(orig, new, blue)):
+            need((o == 0) == (n == 0) and (b == 0) == (n == 0), f"hadouken pal {pal}[{i}]: transparencia mudou")
+            need((o & 0x8000) == (n & 0x8000), f"hadouken pal {pal}[{i}]: bit STP mudou")
+            need(lum(n) <= lum(b), f"hadouken pal {pal}[{i}]: mais clara que a azul")
+    patched = apply_pac_ops(files, pac)
+    diff_fx = [i for i in range(0, 32 * 16, 2) if pac[fx_clut + i:fx_clut + i + 2] != patched[fx_clut + i:fx_clut + i + 2]]
+    need(all(i // 32 in FX_PALS for i in diff_fx), "hadouken: mudou fora das paletas escolhidas")
+    need(apply_pac_ops(files, patched) == patched, "hadouken: nao idempotente")
     spans = eye_spans(pac)
     need(len(spans) == 2 * len(EYE_ROWS), "olhos: linhas sem interior")
     for sec in PAL_SECTIONS:
