@@ -76,3 +76,6 @@ Thumbs.db
 
 # Toolchain portátil local (PlusAlphaProject/tools/setup_portable_toolchain.ps1)
 /tools/
+
+# Projetos de referência baixados (não versionar)
+/ex2plus-recomp/
