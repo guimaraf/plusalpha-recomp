@@ -34,6 +34,7 @@
   </div>
 
   <section class="timeline" aria-label="Animação">
+    <select id="action" aria-label="Ação"></select>
     <select id="anim" aria-label="Animação"></select>
     <button id="prev" title="Quadro anterior (←)" aria-label="Quadro anterior">◀</button>
     <button id="play" title="Tocar ou pausar (espaço)">Pausar</button>
@@ -44,7 +45,8 @@
       <option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">⅒×</option>
     </select>
     <label><input type="checkbox" id="loop" checked> Repetir</label>
-    <label title="Aplica o deslocamento do corpo gravado na animação"><input type="checkbox" id="travel"> Deslocar</label>
+    <label title="Move o corpo pelo cenário: pulos, corridas e golpes que avançam"><input type="checkbox" id="travel" checked> Deslocar</label>
+    <label title="A câmera acompanha o lutador quando ele se desloca"><input type="checkbox" id="follow" checked> Seguir</label>
   </section>
 </main>
 

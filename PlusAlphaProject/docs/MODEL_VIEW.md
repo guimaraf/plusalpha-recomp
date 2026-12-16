@@ -17,7 +17,13 @@ python -m unittest discover -s tools/tests -p test_model_view.py
 ## O que dá para fazer
 
 - **Ver** os 26 lutadores e a Evil Sakura, nas três roupas, com giro, aproximação, modo arame e luz ligada ou desligada.
-- **Animar:** todas as animações do lutador (`0x300` em diante) e as 75 comuns a todos (`0x000` a `0x20E`), com pausa, quadro a quadro e velocidade.
+- **Ver as ações com nome:** o seletor "Ação" traz o que o lutador faz no jogo, gravado do próprio jogo:
+  - grupos: Movimentos, Golpes normais, Golpes únicos, Especiais, Supers, Arremessos, Defesa e dano e Fim de round;
+  - os especiais e supers usam o nome oficial da Command List do jogo ("Hado-Ken (forte)", "Shinku-Tatsumaki");
+  - a ação toca como no jogo, animação por animação, com a posição do corpo gravada quadro a quadro: o pulo sobe, o Shoryu-Ken sai do chão, o arremesso leva o adversário;
+  - "Deslocar" liga ou desliga esse movimento, e "Seguir" faz a câmera acompanhar o lutador;
+  - as ações "Recebendo: ..." mostram o lado que apanha, defende ou é arremessado.
+- **Animar:** todas as animações do lutador (`0x300` em diante) e as 75 comuns a todos (`0x000` a `0x20E`), com pausa, quadro a quadro e velocidade. Cada animação mostra o nome da primeira ação gravada em que aparece; quando uma ação usa várias, as seguintes ganham "parte 2", "parte 3".
 - **Editar paletas:** clique no modelo para achar a cor daquele ponto, ou escolha na lista. Uma cor tem R, G e B de 0 a 31, como no PS1. Com várias cores marcadas, ajuste matiz, saturação e brilho.
   - "Mudar junto as cores iguais desta roupa" evita emendas: a mesma cor de pele, por exemplo, se repete em várias paletas.
   - "Piscar a seleção no modelo" mostra onde a cor aparece. Um ponto cinza na amostra indica cor que não aparece no modelo.
@@ -42,6 +48,29 @@ python tools/evil_sakura_recipe.py header     # regenera evil_sakura_recipe.h
 ```
 
 Depois, recompile. Sem o arquivo de cores, a receita gera o mesmo cabeçalho de antes. As cores da magia não passam por esse caminho: elas continuam em `FX_STOPS`, na receita. Para os outros lutadores ainda não há entrega no jogo; use a predefinição ou o PAC exportado.
+
+## Gravar as ações
+
+As ações vêm de uma gravação feita no jogo, uma vez, por um robô:
+
+```
+cd PlusAlphaProject
+python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars all
+python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars "0C,19E"
+```
+
+No PowerShell, passe a lista **entre aspas**: sem elas, `07` vira `7`, `0D` vira `0` (sufixo decimal) e `19E` vira `19` (notação científica).
+
+- Ele abre o jogo oculto no monitor 1, entra no Versus com o mesmo lutador dos dois lados e executa o plano de `tools/model_view/moves.py`.
+- Usa só entrada de controle e savestates da sessão. O memory card é uma cópia, e os saves ficam intactos.
+- Leva cerca de 4 minutos por lutador, e 2 horas para todos. `19E` é a Evil Sakura, que precisa do mod ligado no build.
+- O resultado fica em `PlusAlphaProject/local/model_view/clips/` (fora do Git), e o Model View o lê ao abrir o lutador.
+- Comandos que o código do lutador testa mas que só repetem um golpe normal (no Ryu, "24 + chute" e "456 + soco") são descartados. A lista do que foi descartado fica no próprio arquivo.
+- Especiais e supers partem de um estado com a barra cheia, salvo só quando os dois lutadores voltaram à postura. Se o estado fosse salvo no meio de um golpe (lutador caído ou em dano), nenhum especial sairia daquela sessão.
+- Um golpe com nome que não mostra animação nova é repetido até 3 vezes antes de ir para os descartados. Os que ainda ficam de fora dependem de situação: contra-ataque (Ryusui), arremesso perto (Dance Wind, Flying Buster Drop, Shuki, Jigoku-Fusya) e adversário caído (Ryusei-Raku).
+- Golpes cuja Command List pede o adversário perto, como o Vaulting Kick e o Spinning Pile Driver, são feitos depois de andar até encostar nele.
+- Os clips crus, sem descarte, ficam junto das evidências da gravação (`relatorios/model_view/gravacao/<data>/PLxx_bruto.json`). Em falha, o traceback completo vai para a saída.
+- A gravação lê o histórico de quadros da porta de debug com `read_frame_ram_range`, um comando do runtime que devolve vários quadros de uma vez.
 
 ## Formato dos dados
 
@@ -77,6 +106,20 @@ Levantado por leitura do executável (SLUS-00548) e conferido pela decodificaç�
 - Pose: posição (3 × `s16` big-endian no primeiro quadro; 3 × `s8` de diferença nos demais) e 19 ossos de 4 bytes. O primeiro byte guarda os bits altos: 3 de X, 3 de Y e 2 de Z. X e Y têm 11 bits (passo 2) e Z tem 10 (passo 4), com 4096 por volta.
 - Rotação de cada osso: `Rz · Ry · Rx` (`0x8019E440`).
 
+### Lista de golpes (executável)
+
+- `0x801B7CCC`: um ponteiro por lutador para a lista que a Command List mostra.
+- Cada entrada tem 16 bytes:
+  - o tipo: 0 especial, 1 super, 2 golpe único;
+  - o comando, em códigos de ícone: `07` = 236, `09` = 623, `06` = 214, `08` = 421, `14` = 63214, `15` = 41236, `16` = giro, `0B` = 23, `0C`/`0D`/`0E`/`0F` = 4/6/8/2, `27` = segure, `13` = no ar, `05` = "+", `00` soco, `01` chute, `03` médio, `00 00 00` três socos;
+  - o ponteiro do nome.
+
+### Lutador em jogo (RAM)
+
+- Lado 1 em `0x801D4EA0`; o lado 2 vem `0x1528` bytes depois.
+- Posição em `+0x12`, `+0x16` e `+0x1A` (Y negativo é para cima), na mesma unidade do modelo. Rotação em torno do eixo vertical em `+0x4A` (4096 por volta).
+- Animação atual em `+0x1D6` (o id, banco × 256 + índice) e ticks desde o início dela em `+0x1DA`. A troca de animação é feita por `0x80115574`.
+
 ### Panos desenhados por código
 
 A saia da Sakura (`0x80166170`) e a calça da Hokuto (`0x80165558`) não estão no PAC: o jogo as monta com física. O Model View as desenha com a medida, a paleta e a textura originais, mas paradas na posição de repouso.
@@ -87,4 +130,6 @@ A saia da Sakura (`0x80166170`) e a calça da Hokuto (`0x80165558`) não estão 
 - Os Cycloids não usam textura: a cor vem do código do jogo, então não há paleta para editar. As cores deles na tela são só ilustrativas.
 - A luz é aproximada. Desligue "Luz" para ver a cor exata da paleta.
 - O programa mostra as animações, mas não as edita.
+- Algumas animações nunca aparecem na gravação e ficam sem nome: as entradas antes da luta, poses que o jogo sorteia, golpes da CPU e situações que o robô não provoca (atordoado, contragolpes).
+- A magia (a bola do Hado-Ken) e os efeitos não aparecem, só o corpo.
 - O retoque de pixels da textura continua no fluxo do rosto, em [EVIL_SAKURA.md](EVIL_SAKURA.md).

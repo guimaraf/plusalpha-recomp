@@ -129,6 +129,17 @@ def clean_edits(raw):
     return out
 
 
+def load_clips(key):
+    """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura)."""
+    path = DATA / "clips" / f"PL{key.upper()}.json"
+    if not path.is_file():
+        path = DATA / "clips" / f"PL{int(key[:2], 16):02X}.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {"clips": data["clips"], "rest": data.get("postura", [])}
+
+
 def need_key(key):
     if key not in KEYS:
         raise ValueError("lutador desconhecido")
@@ -237,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/char/(\w+)", path)
             if m:
                 key = need_key(m[1])
-                return self.send(200, {**self.lib.payload(key), "presets": list_presets(key)})
+                return self.send(200, {**self.lib.payload(key), "presets": list_presets(key), "clips": load_clips(key)})
             return self.send(404, {"error": "não encontrado"})
         self.guard(run)
 

@@ -43,12 +43,12 @@ export function boneMatrix(rx, ry, rz, t) {
     sy * cx * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy, 0, t[0], t[1], t[2], 1]);
 }
 
-export function skin(bones, pose) {              // pose: {pos, root, rot}
+export function skin(bones, pose, place = null) {   // pose: {pos, root, rot}; place: posicao no mundo
   const out = [];
   bones.forEach((b, i) => {
     const r = i * 3, t = i ? b.offset : pose.pos.map((v, k) => v + pose.root[k]);
     const m = i < 19 ? boneMatrix(pose.rot[r], pose.rot[r + 1], pose.rot[r + 2], t) : boneMatrix(0, 0, 0, t);
-    out.push(i ? mul(out[b.parent], m) : m);
+    out.push(i ? mul(out[b.parent], m) : place ? mul(place, m) : m);
   });
   return out;
 }
@@ -117,7 +117,7 @@ export class Viewer {
     return t;
   }
 
-  resetCamera() { this.yaw = -0.5; this.pitch = 0.08; this.dist = 1500; this.pan = [0, 0]; }
+  resetCamera() { this.yaw = -0.5; this.pitch = 0.08; this.dist = 1500; this.pan = [0, 0]; this.follow = [0, 0, 0]; }
 
   layout(vao, buf, data) {
     const gl = this.gl;
@@ -175,7 +175,8 @@ export class Viewer {
     const rotY = [cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1], rotX = [1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1];
     const flip = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, -290, 0, 1];         // no PS1 o Y cresce para baixo
     const back = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, this.pan[0], this.pan[1], -this.dist, 1];
-    return mul(mul(proj, back), mul(rotX, mul(rotY, flip)));
+    const track = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -this.follow[0], -this.follow[1], -this.follow[2], 1];
+    return mul(mul(proj, back), mul(rotX, mul(rotY, mul(flip, track))));
   }
 
   partOf(i, hands) {
@@ -205,7 +206,7 @@ export class Viewer {
       gl.uniformMatrix4fv(this.u.uView, false, this.view(shift));
       gl.disable(gl.CULL_FACE); gl.uniform1i(this.u.uPass, 0); gl.uniform1f(this.u.uLit, 0);
       gl.uniformMatrix4fv(this.u.uBone, false, IDENTITY);
-      if (!compare) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
+      if (!compare || slot) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
       gl.uniform1f(this.u.uLit, lit ? 1 : 0); gl.uniform1f(this.u.uBlink, blink); gl.enable(gl.CULL_FACE);
       if (mode !== "wire") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); this.bodies(slot, false); gl.disable(gl.POLYGON_OFFSET_FILL); }
       if (mode !== "solid") { gl.uniform1i(this.u.uPass, 2); gl.uniform1f(this.u.uBlink, mode === "wire" ? 1 : 0); this.bodies(slot, true); }

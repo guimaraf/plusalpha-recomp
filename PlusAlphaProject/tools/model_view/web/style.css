@@ -29,6 +29,7 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-hei
 .timeline{border-top:1px solid var(--line);gap:8px}
 #scrub{flex:1;min-width:120px}
 #anim{width:230px}
+#action{width:260px}
 #play{width:70px}
 #frame{min-width:76px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
 .seg{display:inline-flex}

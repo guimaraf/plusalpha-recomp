@@ -1,4 +1,4 @@
-import { Viewer, skin, HANDS } from "/view3d.js";
+import { Viewer, skin, boneMatrix, HANDS } from "/view3d.js";
 
 const $ = id => document.getElementById(id);
 const FX = 4;                                     // secao das magias; as roupas sao 3, 9 e 10
@@ -7,7 +7,8 @@ const BONES = { 1: "cintura", 2: "tronco", 3: "cabeça", 5: "braço", 6: "antebr
 const ANIMS = { 0x100: "postura de luta", 0x101: "agachado" };
 const work = new Map();                           // edicoes por lutador, mantidas ate fechar a janela
 let viewer, cur, sec = 3, target = "costume", selection = new Set(), anchor = null;
-let timeline, tick = 0, playing = true, statusTimer, loading = 0;
+let timeline, clip = null, tick = 0, playing = true, statusTimer, loading = 0;
+const GROUPS = ["Movimentos", "Golpes normais", "Golpes únicos", "Especiais", "Supers", "Arremessos", "Defesa e dano", "Fim de round"];
 
 // ------------------------------------------------------------ cores
 const rgb5 = v => [v & 31, v >> 5 & 31, v >> 10 & 31];
@@ -195,9 +196,11 @@ function step(from, to) {
 const wrap = a => ((a + 2048) % 4096 + 4096) % 4096 - 2048;
 export function buildTimeline(a) {                // uma entrada por tick do jogo (0x801157A4 e 0x8011618C)
   const out = [], hands = [1, 1];
+  out.starts = [];
   let pos, root, rot;
   a.frames.forEach((f, n) => {
     f.h.forEach((h, i) => { if (h) hands[i] = h; });
+    out.starts.push(out.length);
     if (!n) {
       pos = f.pos; root = f.root; rot = f.rot;
       out.push({ pos, root, rot, hands: hands.slice(), frame: 0 });
@@ -215,30 +218,70 @@ export function buildTimeline(a) {                // uma entrada por tick do jog
 }
 const byId = id => cur.anims.find(a => a.id === id);
 const animOf = id => { const a = byId(id); return a.same === null ? a : byId(a.same); };
+function timelineOf(id) {
+  if (!cur.timelines.has(id)) cur.timelines.set(id, byId(id) ? buildTimeline(animOf(id)) : null);
+  return cur.timelines.get(id);
+}
+const length = () => clip ? clip.anim.length : timeline.length;
 function setAnim(id) {
-  tick = 0; timeline = buildTimeline(animOf(id));
-  $("anim").value = id; $("scrub").max = timeline.length - 1;
+  clip = null; tick = 0; timeline = timelineOf(id);
+  $("anim").value = id; $("action").value = ""; $("scrub").max = timeline.length - 1;
+}
+function setAction(i) {
+  clip = cur.clips[i]; tick = 0;
+  $("action").value = i; $("anim").value = ""; $("scrub").max = clip.anim.length - 1;
+}
+// Quadro gravado n: a animacao e os ticks desde que ela comecou (0x801D4EA0 + 0x1D6 e 0x1DA)
+function clipPose(c, n) {
+  for (let k = n; k >= 0; k--) {
+    const tl = timelineOf(c.anim[k]);
+    if (tl) return tl[Math.max(0, Math.min(tl.length - 1, c.fr[k]))];
+  }
+  return timelineOf(cur.clips[0].anim[0])[0];
+}
+// Posicao no mundo relativa ao primeiro quadro, no referencial do lutador (rotacao 0x4A, 4096 por volta)
+function clipPlace(c, n, travel) {
+  const back = boneMatrix(0, -c.ry[0], 0, [0, 0, 0]), d = [c.x[n] - c.x[0], c.y[n] - c.y[0], c.z[n] - c.z[0]];
+  const local = [0, 1, 2].map(r => back[r] * d[0] + back[4 + r] * d[1] + back[8 + r] * d[2]);
+  return boneMatrix(0, c.ry[n] - c.ry[0], 0, travel ? local : [0, 0, 0]);
 }
 function setPlaying(on) { playing = on; $("play").textContent = on ? "Pausar" : "Tocar"; }
-function jog(d) { setPlaying(false); tick = (Math.floor(tick) + d + timeline.length) % timeline.length; }
+function jog(d) { setPlaying(false); tick = (Math.floor(tick) + d + length()) % length(); }
 
 let lastTime = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - lastTime) / 1000);
   lastTime = now;
-  if (!cur || !timeline) return;
+  if (!cur || !(timeline || clip)) return;
+  const total = length();
   if (playing) {
     tick += dt * 60 * $("speed").value;
-    if (tick >= timeline.length) {
-      if ($("loop").checked) tick %= timeline.length; else { tick = timeline.length - 1; setPlaying(false); }
+    if (tick >= total) {
+      if ($("loop").checked) tick %= total; else { tick = total - 1; setPlaying(false); }
     }
   }
-  const n = Math.floor(tick), t = timeline[n];
-  $("scrub").value = n; $("frame").textContent = `${n + 1} / ${timeline.length}`;
-  const pose = { pos: t.pos, root: $("travel").checked ? t.root : [0, 0, 0], rot: t.rot };
+  const n = Math.floor(tick), travel = $("travel").checked, t = clip ? clipPose(clip, n) : timeline[n];
+  $("scrub").value = n; $("frame").textContent = `${n + 1} / ${total}`;
+  const pose = { pos: t.pos, root: travel || clip ? t.root : [0, 0, 0], rot: t.rot };
+  const place = clip ? clipPlace(clip, n, travel) : null;
+  const aim = place && $("follow").checked ? [place[12], place[13] * .6, place[14]] : [0, 0, 0];
+  viewer.follow = viewer.follow.map((v, i) => v + (aim[i] - v) * Math.min(1, dt * 8));
   const blink = $("blink").checked && target === "costume" ? .5 + .5 * Math.sin(now / 130) : 0;
-  viewer.draw({ matrices: skin(cur.bones, pose), hands: t.hands, mode: $("mode").value, lit: $("light").checked, blink, compare: $("compare").checked });
+  viewer.draw({ matrices: skin(cur.bones, pose, place), hands: t.hands, mode: $("mode").value, lit: $("light").checked, blink, compare: $("compare").checked });
+}
+
+// Nome de cada animacao: a primeira acao gravada em que ela aparece (as seguintes viram "parte 2"...)
+// Comandos sem nome oficial ("Golpe 236 + soco") so nomeiam o que nenhum golpe com nome mostrou.
+function animNames(clips, rest) {
+  const out = new Map();
+  for (const label of GROUPS) for (const named of [true, false]) for (const c of clips) {
+    if (c.grupo !== label || c.nome.startsWith("Golpe ") === named) continue;
+    const fresh = [];
+    for (const a of c.anim) if (!out.has(a) && !fresh.includes(a) && (!rest.has(a) || c.chave === "parado")) fresh.push(a);
+    fresh.forEach((a, k) => out.set(a, c.nome + (k ? ` · parte ${k + 1}` : "")));
+  }
+  return out;
 }
 
 // ------------------------------------------------------------ servidor
@@ -275,18 +318,33 @@ const load = attempt(async key => {
   if (fresh) setEdits(c.edits);
   $("title").textContent = c.name; document.title = `${c.name} - Model View`;
   for (const b of $("fighters").children) b.setAttribute("aria-current", b.dataset.key === key);
+  c.timelines = new Map();
+  const rec = c.clips;
+  c.clips = rec ? rec.clips : null;
+  const names = animNames(c.clips || [], new Set(rec ? rec.rest : []));
   const option = a => {
     const end = a.end === "loop" ? ", repete" : a.end === "jump" ? `, segue em ${id16(a.target)}` : "";
-    return new Option(id16(a.id) + (ANIMS[a.id] ? ` ${ANIMS[a.id]}` : "") + (a.same === null ? ` (${a.frames.length} poses${end})` : ` (igual a ${id16(a.same)})`), a.id);
+    return new Option(id16(a.id) + (names.has(a.id) ? ` ${names.get(a.id)}` : ANIMS[a.id] ? ` ${ANIMS[a.id]}` : "") + (a.same === null ? ` (${a.frames.length} poses${end})` : ` (igual a ${id16(a.same)})`), a.id);
   };
   $("anim").replaceChildren(...[["Do lutador", a => a.id >= 0x300], ["Comuns a todos", a => a.id < 0x300]].map(([label, pick]) => {
     const g = document.createElement("optgroup");
     g.label = label; g.append(...c.anims.filter(pick).map(option));
     return g;
   }));
+  const groups = GROUPS.map(label => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    (c.clips || []).forEach((k, i) => { if (k.grupo === label) g.append(new Option(k.nome, i)); });
+    return g;
+  }).filter(g => g.children.length);
+  $("action").replaceChildren(new Option(c.clips ? "Escolha uma ação" : "Ações ainda não gravadas para este lutador", ""), ...groups);
+  $("action").disabled = !c.clips;
   $("mode").value = c.id === 0x16 ? "wire" : "solid";
   $("apply-evil").hidden = key !== "19e";
-  viewer.setModel(c); setAnim(0x100); setPlaying(true); drawPresets(c.presets); setSection(sec);
+  viewer.setModel(c);
+  const still = (c.clips || []).findIndex(k => k.chave === "parado");
+  if (still >= 0) setAction(still); else setAnim(0x100);
+  setPlaying(true); drawPresets(c.presets); setSection(sec);
 });
 function setSection(s) {
   commit();
@@ -331,7 +389,8 @@ function wire() {
   for (const b of $("costumes").children) b.onclick = () => { commit(); target = "costume"; setSection(+b.dataset.sec); };
   for (const b of $("target").children) b.onclick = () => { commit(); target = b.dataset.target; setSection(sec); };
   $("anim").onchange = e => setAnim(+e.target.value);
-  $("play").onclick = () => { if (!playing && tick >= timeline.length - 1) tick = 0; setPlaying(!playing); };
+  $("action").onchange = e => { if (e.target.value !== "") setAction(+e.target.value); };
+  $("play").onclick = () => { if (!playing && tick >= length() - 1) tick = 0; setPlaying(!playing); };
   $("prev").onclick = () => jog(-1); $("next").onclick = () => jog(1);
   $("scrub").oninput = e => { setPlaying(false); tick = +e.target.value; };
   $("reset-view").onclick = () => viewer.resetCamera();
