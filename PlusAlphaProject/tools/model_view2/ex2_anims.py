@@ -57,6 +57,16 @@ SPLITS = {
 }
 
 
+# Ids novos que so repetem o registro de uma animacao ja servida e recebem a entrada de colisao de OUTRO id do EX2
+# (o Tiger Blow do Sagat tem uma entrada por forca e uma para a cambalhota, todas da mesma animacao 0x31D):
+# (EX2, slot) -> ids do EX2 em ordem. Cada um ganha um id extra novo, alocado DEPOIS de todos os extras e das
+# divisoes (0x359, 0x35A, 0x35B para 0x31E, 0x31F, 0x339), de modo que nada ja distribuido se desloca; o registro
+# de animacao e o do dono (como os apelidos) e a entrada da secao 7 e a do id do EX2 (ex2_hits.sagat_sources).
+EXTRA_ALIASES = {
+    (0x16, 0x0C): (0x31E, 0x31F, 0x339),
+}
+
+
 class AnimError(ValueError):
     pass
 
@@ -130,10 +140,12 @@ def _ex2_frames(d, bank, off):
         p += 8
 
 
-def build_bank(slot_pac, ex2_pac, mapping, splits=None):
+def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
     """(secao 0, poses, redirects, info). redirects: {id pedido: id servido} para ids fora do banco 3.
-    splits: {animacao canonica do EX2: quadro do recomeco} (ver SPLITS)."""
+    splits: {animacao canonica do EX2: quadro do recomeco} (ver SPLITS).
+    extras: ids do EX2 que ganham um id novo repetindo o registro de animacao do dono (ver EXTRA_ALIASES)."""
     splits = splits or {}
+    extras = tuple(extras or ())
     slot_bank = F.sections(slot_pac)[0]
     slot_anims = F.decode_anims(slot_pac)
     ex2_sec = X.split_sections(ex2_pac)[3]
@@ -174,6 +186,12 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None):
         if c not in served or c not in ex2_anims or ex2_anims[c]["same"] is not None:
             raise AnimError(f"divisao de 0x{c:X}: animacao canonica do EX2 nao servida")
         split_id[c] = extra
+        extra += 1
+    extra_id = {}                                  # id novo -> id do EX2 que da a entrada de colisao; depois das divisoes
+    for e in extras:
+        if e not in ex2_anims or canon(e) not in served:
+            raise AnimError(f"id extra 0x{e:X}: animacao do EX2 nao servida")
+        extra_id[extra] = e
         extra += 1
     if extra > 0x3FF:
         raise AnimError("ids extras demais")
@@ -240,6 +258,7 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None):
             body += records[i]
     forward = dict(alias_of)                        # id sem registro proprio -> id cujo registro ele repete
     forward.update({r: served[c] for c, r in reserved.items()})
+    forward.update({i: served[canon(e)] for i, e in extra_id.items()})
 
     def entry(i):
         if i in where:
@@ -256,7 +275,8 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None):
             "bytes_poses": sum(map(len, bank.poses)), "secao0": len(sec0), "stage": stage,
             "servido": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(served.items())},
             "apelidos": {f"0x{w:X}": f"0x{s:X}" for w, s in sorted(alias_of.items())},
-            "divididos": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(split_id.items())}}
+            "divididos": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(split_id.items())},
+            "extras": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items())}}
     return sec0, bank.poses, redirects, info
 
 

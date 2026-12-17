@@ -18,7 +18,16 @@
  * (tools/sagat_throw_recipe.py), are written into the free tail of Ryu's
  * overlay window and the two throw entries of the overlay's dispatch table
  * point to them (sagat_throw_recipe.h; counters sagat.throw_patched,
- * sagat.throw_guard, sagat.throw_mismatch).
+ * sagat.throw_guard, sagat.throw_mismatch). The same step writes his five
+ * special moves (tools/sagat_special_recipe.py): Tiger Shot 236+P, Ground
+ * Tiger Shot 236+K, Tiger Blow 623+P, Tiger Crush 623+K and Tiger Fake 421+P,
+ * translated from the EX2 overlay, behind a wrapper of Ryu's decision routine
+ * and five entries of the state dispatch table (sagat_special_recipe.h;
+ * counters sagat.specials_patched, sagat.specials_guard,
+ * sagat.specials_mismatch). Supers stay Ryu's. The Tiger Shot ball is born and
+ * drawn at Sagat's fist height; two single words of Ryu's fireball routine
+ * (the waiting-phase y and the launch-time draw offset) become nops, guarded
+ * like every other patch.
  *
  * Evil Sakura (Select on Sakura, id 0x19):
  *
@@ -37,8 +46,9 @@
  *     variant no longer plays (listed in es_pac_free).
  *
  * Everything the plugin writes is listed in evil_sakura_recipe.h and
- * sagat_throw_recipe.h, generated and checked by tools/evil_sakura_recipe.py
- * and tools/sagat_throw_recipe.py. The recipes hold positions,
+ * sagat_throw_recipe.h and sagat_special_recipe.h, generated and checked by
+ * tools/evil_sakura_recipe.py, tools/sagat_throw_recipe.py and
+ * tools/sagat_special_recipe.py. The recipes hold positions,
  * sizes, CRCs and new words only; no game bytes are stored in the port.
  * Inactive plans (and online matches, where the mod plan is cleared) leave
  * the stock behavior. */
@@ -46,6 +56,7 @@
 #include "cpu_state.h"
 #include "evil_sakura_recipe.h"
 #include "ex2_fighter.h"
+#include "sagat_special_recipe.h"
 #include "sagat_throw_recipe.h"
 
 #include <math.h>
@@ -730,13 +741,81 @@ static void sagat_apply_throws(uint32_t side) {
     psx_mod_counter_add("sagat.throw_patched", 1);
 }
 
+/* --- Sagat: the five special moves, same step, after the throws ------------- */
+
+/* The block (tables, scratch and the translated routines) goes right after the
+ * throw block; then the guarded words of Ryu's overlay are switched: the
+ * Tatsumaki command (623+K) and the neutral "state 8" table, the normal-move
+ * state 0x12 (Ryu's Sempuu-Kyaku, forward+MK: a copy of the standing MK so the
+ * Sagat gets the plain kick), the state dispatch entries 0, 1, 3, 4 and 9, and
+ * last the decision entry (a wrapper that calls Ryu's own routine first). Nothing is written unless the converted PAC cites
+ * the same animation ids and hit records the code was built with, the area is
+ * free of the overlay read and every guarded word is Ryu's stock one (or ours,
+ * when the side is set up again). */
+_Static_assert(SP_BLOCK_BASE_SIDE1 >= SG_BLOCK_BASE_SIDE1 + sizeof(sg_block_side1) &&
+                   SP_BLOCK_BASE_SIDE2 >= SG_BLOCK_BASE_SIDE2 + sizeof(sg_block_side2),
+               "the special block overlaps the throw block");
+
+static void sagat_apply_specials(uint32_t side) {
+    if (!s_sagat_side[side]) return;
+    const int live = sagat_pac_live(side);
+    if (!live) return;
+    const Ex2Pac* pac = &s_sagat[live - 1];
+    for (uint32_t k = 0; k < 8; ++k) {
+        if (pac->special_anim[k] != sp_expect_anim[k]) {
+            psx_mod_counter_add("sagat.specials_mismatch", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < 9; ++k) {
+        if (pac->special_rec[k] != sp_expect_rec[k]) {
+            psx_mod_counter_add("sagat.specials_mismatch", 1);
+            return;
+        }
+    }
+    const uint32_t base = side ? SP_BLOCK_BASE_SIDE2 : SP_BLOCK_BASE_SIDE1;
+    const uint32_t* block = side ? sp_block_side2 : sp_block_side1;
+    const uint32_t words = side ? (uint32_t)(sizeof(sp_block_side2) / sizeof(sp_block_side2[0]))
+                                : (uint32_t)(sizeof(sp_block_side1) / sizeof(sp_block_side1[0]));
+    const SpGuard* guard = side ? sp_guards_side2 : sp_guards_side1;
+    const uint32_t guards = side ? (uint32_t)(sizeof(sp_guards_side2) / sizeof(sp_guards_side2[0]))
+                                 : (uint32_t)(sizeof(sp_guards_side1) / sizeof(sp_guards_side1[0]));
+    const SpPatch* patch = side ? sp_patches_side2 : sp_patches_side1;
+    const uint32_t patches = side ? (uint32_t)(sizeof(sp_patches_side2) / sizeof(sp_patches_side2[0]))
+                                  : (uint32_t)(sizeof(sp_patches_side1) / sizeof(sp_patches_side1[0]));
+    if (base < es_ovl_base[side] + SG_OVL_READ || base + 4u * words > es_pac_base[side]) {
+        psx_mod_counter_add("sagat.specials_guard", 1);
+        return;
+    }
+    for (uint32_t k = 0; k < guards; ++k) {
+        if (psx_mod_read_word(guard[k].addr) != guard[k].value) {
+            psx_mod_counter_add("sagat.specials_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < patches; ++k) {
+        const uint32_t now = psx_mod_read_word(patch[k].addr);
+        if (now != patch[k].old && now != patch[k].value) {
+            psx_mod_counter_add("sagat.specials_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
+    for (uint32_t k = 0; k < patches; ++k)       /* in table order: the dispatch words, then the decision entry last */
+        es_store(side, patch[k].addr, patch[k].value);
+    psx_mod_counter_add("sagat.specials_patched", 1);
+}
+
 static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
     const uint32_t offset = cpu->gpr[16] - ES_PLAYER;
     const uint32_t side = offset / ES_PLAYER_STEP;
     (void)address;
     if (offset % ES_PLAYER_STEP || side >= 2 || cpu->gpr[17] != es_ovl_base[side]) return;
     if (es_variant_loading(side)) es_apply_teleport(side);
-    else if (xc_loading(side, XC_SAGAT)) sagat_apply_throws(side);
+    else if (xc_loading(side, XC_SAGAT)) {
+        sagat_apply_throws(side);
+        sagat_apply_specials(side);
+    }
 }
 
 PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {

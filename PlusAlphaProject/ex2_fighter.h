@@ -58,10 +58,19 @@ typedef struct Ex2Pac {
      * the EX2 hit records 0, 1, 2 and 0x11 were copied to. All zero when the pair has no throw data. */
     uint16_t throw_anim[4];
     uint8_t throw_rec[4];
+    /* What the Sagat special moves (tools/sagat_special_recipe.py) cite by number: the ids served for the EX2
+     * animations 0x317 (Tiger Shot), 0x31A (Ground), 0x31D (Blow), 0x320 (Crush) and 0x338 (Fake), then the three
+     * extra ids that repeat the Blow's animation record (EX2 0x31E, 0x31F and 0x339, which only differ in their hit
+     * entries); and the slots the EX2 hit records 0x30..0x35 and 0x52..0x54 (the Blow variants') were copied to.
+     * All zero when the pair has no special data. */
+    uint16_t special_anim[8];
+    uint8_t special_rec[9];
 } Ex2Pac;
 
-#define EX2_POSE_TOKEN  0x04000000u
-#define EX2_STAGE_BYTES 0x60u
+#define EX2_POSE_TOKEN   0x04000000u
+#define EX2_STAGE_BYTES  0x60u
+#define EX2_EXTRA_IDS    4u      /* most extra ids that repeat an owner's animation record (ex2_anims.EXTRA_ALIASES) */
+#define EX2_SPECIAL_RECS 9u
 
 /* Find a file ("PL/P16X.PAC") on the donor disc. Returns 1 and the span. */
 int ex2_find_file(const Ex2Disc* disc, const char* path, const uint8_t** data, uint32_t* size);

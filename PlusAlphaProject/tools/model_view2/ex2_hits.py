@@ -37,6 +37,9 @@ Regras da conversao:
    depois dos alocados na regra 3 (os indices anteriores nao mudam). Mesma traducao da regra 4, com antes a reacao
    0x56 (so o arremesso de soco do EX2 a usa) trocada pela 0x45 do alpha, cuja partida e vazia (THROW_REACTIONS).
    O resultado vai em info["registros_arremesso"] ({indice do EX2: slot}).
+8. Entradas dos ids extras de ex2_anims.EXTRA_ALIASES (o Tiger Blow por forca e a cambalhota: EX2 0x31E, 0x31F e
+   0x339): seus registros e esferas novos recebem os proximos slots livres, em ordem crescente, DEPOIS de tudo o
+   que as regras 3, 6 e as entradas de animacoes comuns ja receberam (nenhum indice distribuido muda).
 """
 import struct
 
@@ -159,8 +162,9 @@ def rewrite_header(entry, rec_map, atk_map, body_map):
     return bytes(h) + entry[13:]
 
 
-def sagat_sources(ex2_pac, mapping, served, redirects, first_extra):
-    """{id do slot ou extra: id da animacao do EX2 cuja entrada ele recebe}, so onde a animacao exibida e do EX2."""
+def sagat_sources(ex2_pac, mapping, served, redirects, first_extra, extras=None):
+    """{id do slot ou extra: id da animacao do EX2 cuja entrada ele recebe}, so onde a animacao exibida e do EX2.
+    extras: {id extra novo: id do EX2} (ex2_anims.EXTRA_ALIASES; o registro de animacao e o do dono)."""
     ex2_anims = {a["id"]: a for a in X.decode_anims(ex2_pac)}
 
     def canon(i):
@@ -185,6 +189,7 @@ def sagat_sources(ex2_pac, mapping, served, redirects, first_extra):
     for c, sid in served.items():
         if sid >= first_extra:
             out[sid] = c
+    out.update(extras or {})
     return out
 
 
@@ -201,12 +206,14 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
         raise HitError(f"secao de dados de golpe com 0x{len(s6):X} e 0x{len(e6):X} bytes (esperado 0x{SEC6_SIZE:X})")
     slot_entries, ex2_entries = entry_table(s7), entry_table(e7)
     served = {int(k, 16): int(v, 16) for k, v in anim_info["servido"].items()}
-    sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"])
+    extras = {int(k, 16): int(v, 16) for k, v in anim_info.get("extras", {}).items()}
+    sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"], extras)
     chosen = {i: ex2_entries[src] for i, src in sources.items() if src in ex2_entries}
     # entradas de animacoes comuns (id do slot < 0x300 -> animacao comum do EX2): seus registros e esferas novos
     # recebem indices livres DEPOIS de tudo o mais, para que nenhum indice ja distribuido (nem os registros de
     # arremesso que o codigo novo cita por numero) mude de lugar
     common = {i for i in chosen if sources[i] < 0x300}
+    late = {i for i in chosen if i in extras}         # entradas dos ids extras novos: os ultimos a receber slots
 
     used_r, used_a, used_b = set(), set(), set()
     for e in slot_entries.values():
@@ -216,12 +223,17 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
         used_b |= b
     need_r, need_a, need_b = set(), set(), set()
     more_r, more_a, more_b = set(), set(), set()
+    late_r, late_a, late_b = set(), set(), set()
     for i, e in chosen.items():
         r, a, b = used_indices(e)
         if i in common:
             more_r |= r
             more_a |= a
             more_b |= b
+        elif i in late:
+            late_r |= r
+            late_a |= a
+            late_b |= b
         else:
             need_r |= r
             need_a |= a
@@ -241,6 +253,11 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     for known, more, free, what in ((rec_map, more_r - set(throw_extra), free_r, "registros de golpe"),
                                     (atk_map, more_a, free_a, "esferas de ataque"),
                                     (body_map, more_b, free_b, "esferas de corpo extras")):
+        busy = set(known.values()) | (set(throw_extra.values()) if known is rec_map else set())
+        known.update(allocate(more - set(known), [i for i in free if i not in busy], what))
+    for known, more, free, what in ((rec_map, late_r - set(throw_extra), free_r, "registros de golpe"),
+                                    (atk_map, late_a, free_a, "esferas de ataque"),
+                                    (body_map, late_b, free_b, "esferas de corpo extras")):
         busy = set(known.values()) | (set(throw_extra.values()) if known is rec_map else set())
         known.update(allocate(more - set(known), [i for i in free if i not in busy], what))
 

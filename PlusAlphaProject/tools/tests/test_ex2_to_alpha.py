@@ -283,7 +283,7 @@ class RealSagat(unittest.TestCase):
         anims, _ = self._anims()
         self.assertEqual(anims[0x328]["frames"], anims[0x327]["frames"])
         self.assertEqual(anims[0x327]["end"], 0x08000002)                           # parte 1 da 0x307: salta para a parte 2
-        self.assertEqual(anims[0x327]["target"], 0x300 + info["animacoes"]["ids"] - 1)
+        self.assertEqual(anims[0x327]["target"], int(info["animacoes"]["divididos"]["0x307"], 16))
         hole = [i for i in range(info["animacoes"]["primeiro_extra"], 0x300 + info["animacoes"]["ids"])
                 if entry(i) == entry(0x327) and i not in (0x327, 0x328, 0x32A)]
         self.assertEqual(len(hole), 1)                                              # id extra mantido: nao desloca os outros
@@ -305,7 +305,8 @@ class RealSagat(unittest.TestCase):
         self.assertEqual((len(p1["frames"]), len(p2["frames"])), (k, 167 - k))
         self.assertEqual((p1["hdr"], p2["hdr"]), (k - 1, 167 - k - 1))             # cabecalho = ultimo indice de quadro
         self.assertGreater(new, max(int(v, 16) for v in info["animacoes"]["servido"].values()))
-        self.assertEqual(new, 0x300 + info["animacoes"]["ids"] - 1)                # depois de TODOS os extras
+        self.assertEqual(new, 0x300 + info["animacoes"]["ids"] - 1 - len(A.EXTRA_ALIASES[(0x16, 0x0C)]))   # depois de TODOS os extras
+        self.assertTrue(all(int(i, 16) > new for i in info["animacoes"]["extras"]))     # (so os ids dos apelidos novos vem depois)
         whole = A.decode_tokens(*A.build_bank(self.ryu, self.sag, A.MAPPINGS[(0x16, 0x0C)])[:2])
         whole = {a["id"]: a for a in whole}[0x327]
         self.assertEqual([f[:2] for f in p1["frames"] + p2["frames"]], [f[:2] for f in whole["frames"]])   # duracoes e maos
@@ -337,6 +338,24 @@ class RealSagat(unittest.TestCase):
         jumps = {a["id"]: a["target"] for a in anims.values() if a["target"] is not None}
         self.assertEqual(jumps[0x32C], 0x32D)                 # volta a postura -> postura (do Sagat)
         self.assertEqual(jumps[info["redirects"][0x104]], 0x105)   # inicio do andar -> id que o Ryu pede
+
+    def _late_indices(self, sag_pac, info):
+        """({registros}, {esferas de ataque}, {esferas de corpo}) que so as entradas dos ids extras novos pedem."""
+        sag = X.split_sections(sag_pac)
+        entries = H.entry_table(sag_pac[sag[1][0]:sag[1][1]])
+        extra_src = {int(v, 16) for v in info["animacoes"]["extras"].values()}
+        mine, rest = [set(), set(), set()], [set(), set(), set()]
+        sources = H.sagat_sources(sag_pac, A.MAPPINGS[(0x16, 0x0C)], {int(k, 16): int(v, 16) for k, v in
+                                  info["animacoes"]["servido"].items()}, info["redirects"],
+                                  info["animacoes"]["primeiro_extra"],
+                                  {int(k, 16): int(v, 16) for k, v in info["animacoes"]["extras"].items()})
+        for i, src in sources.items():
+            if src not in entries:
+                continue
+            used = H.used_indices(entries[src])
+            for k in range(3):
+                (mine if src in extra_src and i in {int(x, 16) for x in info["animacoes"]["extras"]} else rest)[k].update(used[k])
+        return tuple(mine[k] - rest[k] for k in range(3))
 
     def _hit_sections(self, pac):
         table = struct.unpack_from("<11I", pac)
@@ -377,7 +396,8 @@ class RealSagat(unittest.TestCase):
         n6, n7 = self._hit_sections(pac)
         new, old, sagat = H.entry_table(n7), H.entry_table(r7), H.entry_table(s7)
         sources = H.sagat_sources(self.sag, A.MAPPINGS[(0x16, 0x0C)], {int(k, 16): int(v, 16) for k, v in
-                                  info["animacoes"]["servido"].items()}, info["redirects"], info["animacoes"]["primeiro_extra"])
+                                  info["animacoes"]["servido"].items()}, info["redirects"], info["animacoes"]["primeiro_extra"],
+                                  {int(k, 16): int(v, 16) for k, v in info["animacoes"]["extras"].items()})
         self.assertIn(0x200, sources)                                         # soco fraco comum -> 0x30B
         self.assertEqual(sources[0x200], 0x30B)
         self.assertEqual(sources[0x207], 0x206)                               # 0x207 -> 0x206 comum: entrada do EX2
@@ -415,8 +435,10 @@ class RealSagat(unittest.TestCase):
         # os indices que so essa entrada pede vem depois de todos os outros: nada ja distribuido muda de lugar
         mine = H.used_indices(H.entry_table(s7)[0x206])
         atk_only = {i for i in mine[1] if i in (6, 7, 8)}
-        others = {v for k, v in g["mapa_esferas_ataque"].items() if k not in atk_only}
+        late = self._late_indices(self.sag, info)[1]
+        others = {v for k, v in g["mapa_esferas_ataque"].items() if k not in atk_only and k not in late}
         self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in atk_only), max(others))
+        self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in late), max(g["mapa_esferas_ataque"][i] for i in atk_only))
 
     def test_common_0x206_has_the_same_frames_in_both_games(self):
         ca = {a["id"]: a for a in F.decode_common(T.read_disc(A_DISC, "STG2/S00D.PAC"))}
@@ -462,8 +484,11 @@ class RealSagat(unittest.TestCase):
             self.assertEqual(slots, sorted(slots))                                 # ordem crescente
             late = H.used_indices(H.entry_table(self.sag[X.split_sections(self.sag)[1][0]:
                                                          X.split_sections(self.sag)[1][1]])[0x206])[0]    # da 0x207
-            others = {v for k, v in golpes["mapa_registros"].items() if k not in thr and k not in late}
+            late_x = self._late_indices(self.sag, info)[0]                         # registros so das entradas dos ids extras
+            others = {v for k, v in golpes["mapa_registros"].items() if k not in thr and k not in late and k not in late_x}
             self.assertGreater(min(golpes["mapa_registros"][i] for i in late), max(slots))   # depois dos de arremesso
+            self.assertGreater(min(golpes["mapa_registros"][i] for i in late_x),
+                               max(golpes["mapa_registros"][i] for i in late))             # os dos ids extras, por ultimo
             self.assertTrue(set(slots).isdisjoint(others))
             for t, slot in thr.items():
                 self.assertNotIn(slot, ur)                                         # nenhum registro do Ryu em uso
@@ -475,6 +500,47 @@ class RealSagat(unittest.TestCase):
                                  H.translate_record(rec, H.THROW_REACTIONS))
             self.assertEqual(n6[0xA0 + 32 * thr[0]], 0x45)                         # soco: 0x56 do EX2 -> 0x45 do alpha
             self.assertEqual([n6[0xA0 + 32 * thr[t]] for t in (1, 2, 0x11)], [0, 0, 0])
+
+    def test_tiger_blow_ids_come_after_everything_and_keep_the_other_ids(self):
+        """Etapa dos especiais: 0x359, 0x35A, 0x35B (EX2 0x31E, 0x31F, 0x339) repetem o registro de animacao do 0x347;
+        nenhum id nem registro que os arremessos citam se desloca."""
+        pac, info = self.built[0]
+        an = info["animacoes"]
+        self.assertEqual(an["extras"], {"0x359": "0x31E", "0x35A": "0x31F", "0x35B": "0x339"})
+        self.assertEqual(an["divididos"], {"0x307": "0x358"})
+        self.assertEqual(an["ids"], 0x35C - 0x300)
+        served = {int(k, 16): int(v, 16) for k, v in an["servido"].items()}
+        self.assertEqual([served[c] for c in (0x317, 0x31A, 0x31D, 0x320, 0x338)], [0x345, 0x346, 0x347, 0x348, 0x354])
+        self.assertEqual([served[c] for c in (0x326, 0x327, 0x329, 0x32A)], [0x349, 0x34A, 0x34B, 0x34C])
+        self.assertEqual(info["golpes"]["registros_arremesso"], {0: 87, 1: 88, 2: 89, 0x11: 90})
+        sec0 = pac[struct.unpack_from("<11I", pac)[0]:struct.unpack_from("<11I", pac)[1]]
+        entry = lambda i: F.u32(sec0, 4 * (i - 0x300))
+        for i in (0x359, 0x35A, 0x35B):
+            self.assertEqual(entry(i), entry(0x347), hex(i))                      # o mesmo registro de animacao
+        self.assertNotEqual(entry(0x358), entry(0x347))
+
+    def test_tiger_blow_entries_are_the_ex2_ones_with_new_records_after_all_others(self):
+        pac, info = self.built[0]
+        n6, n7 = self._hit_sections(pac)
+        sag = X.split_sections(self.sag)
+        s6, s7 = self.sag[sag[0][0]:sag[0][1]], self.sag[sag[1][0]:sag[1][1]]
+        new, ex2 = H.entry_table(n7), H.entry_table(s7)
+        g = info["golpes"]
+        for mine, src in ((0x359, 0x31E), (0x35A, 0x31F), (0x35B, 0x339)):
+            want = H.rewrite_header(ex2[src], g["mapa_registros"], g["mapa_esferas_ataque"], g["mapa_esferas_corpo"])
+            self.assertEqual(new[mine], want, hex(mine))
+        late_r, late_a, late_b = self._late_indices(self.sag, info)
+        self.assertEqual((len(late_r), len(late_a), len(late_b)), (9, 15, 0))        # os 9 registros e as 15 esferas novos
+        self.assertEqual(sorted(late_r), [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x52, 0x53, 0x54])
+        slots = [g["mapa_registros"][i] for i in sorted(late_r)]
+        self.assertEqual(slots, sorted(slots))
+        others = {v for k, v in g["mapa_registros"].items() if k not in late_r}
+        self.assertGreater(min(slots), max(others))
+        others_a = {v for k, v in g["mapa_esferas_ataque"].items() if k not in late_a}
+        self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in late_a), max(others_a))
+        for src in late_r:                                                     # os registros copiados sao os traduzidos
+            self.assertEqual(n6[0xA0 + 32 * g["mapa_registros"][src]:0xA0 + 32 * g["mapa_registros"][src] + 32],
+                             H.translate_record(s6[0xA0 + 32 * src:0xA0 + 32 * src + 32]))
 
     def test_translated_reactions_and_damage_exist_in_alpha(self):
         pac, info = self.built[0]
