@@ -42,7 +42,13 @@ O que NAO foi traduzido (decidido):
   - flag +0x70 & 0x10000, +0x17E6 e 0x801AB688 (campos so do EX2); reacao 0x11: a do alpha;
   - escala de tempo +0x15C2; som 0x2A do Cannon; sprites (continuam os do Ryu); vozes pelos indices do Ryu (GB 0x10, Cannon 0xB);
   - +0x151A/+0x151C do Cannon (14 no EX2): 7, a constante do Shinku-Hado do alpha (o GB nao as grava, nos dois jogos);
-  - o Cannon divide o slot de bola com o Tiger Shot (so um dos dois no ar por lado, como o Hadou-Ken do Ryu);
+  - slots fixos por tipo do EX2 (Shot no 1o, Cannon no 2o): no alpha o Cannon pega o objeto livre do lado direto (0x80123CA8, como o
+    Shinku-Hado do Ryu) e o Shot so e recusado quando a OUTRA bola viva e um Tiger Shot (`ball_slot` dos especiais e, na decisao do
+    Hadou-Ken do Ryu, a palavra 0x80045100 -> `j gate`). Distingue-se o Shot pela linha de parametros (+0x10B8, dentro de LINES_SHOT);
+    nada mais le essa distincao. Dois Cannons ao mesmo tempo (um por slot) continuam possiveis: o EX2 nao os permite, mas e raro;
+  - esfera de choque bola x bola do EX2 (+0xD0 = y + 0x20 nas altas, raio 0x30 Shot e 0x50 Cannon): o dono grava +0x10C2 (dy) e
+    +0x10C3 (raio) no objeto e o plugin (sagat_ball_shock.h, dois ganchos em 0x80122900/0x80122908) troca y e raio so durante a colisao
+    bola x bola;
   - Ground Tiger Cannon (variante baixa, EX2 estado 6, registro 0xA): retirado do Sagat.
 
 Uso:
@@ -65,7 +71,7 @@ import sagat_throw_recipe as TR  # noqa: E402
 
 asm = SP.asm
 OVL_BASE, PAC_BASE, SIDE_DELTA = TR.OVL_BASE, TR.PAC_BASE, TR.SIDE_DELTA
-AREA = 0x8004DCB0                          # logo depois do bloco dos especiais (termina em 0x8004DCA8), alinhado em 16
+AREA = 0x8004DCF0                          # logo depois do bloco dos especiais (termina em 0x8004DCE4), alinhado em 16
 AREA_END = PAC_BASE[0]                     # 0x8004E800: o PAC do lutador comeca ai
 DISPATCH = SP.DISPATCH                     # 0x800433C4: tabela por +0x1517 (16 palavras)
 RYU_DECIDE = SP.RYU_DECIDE
@@ -77,7 +83,11 @@ DECIDE_CALL_INDEX = 3                      # `jal RYU_DECIDE` e a 4a palavra de 
 
 # --- Chamadas ao executavel do alpha (alem das dos especiais) ----------------------------------------------------------
 F_FLASH, F_POOL2, F_PART = 0x80123BA8, 0x80123A94, 0x8015C000   # efeito do pool 1, efeito do pool 2, particulas no osso
-EXE_EXTRA = {F_FLASH, F_POOL2, F_PART}
+F_SLOT = SP.F_SLOT                          # 0x80123CA8: o objeto de bola livre do lado (o Cannon o chama direto)
+EXE_EXTRA = {F_FLASH, F_POOL2, F_PART, F_SLOT}
+# Decisao do Hadouken do Ryu (estado 0, 236+P): `beqz v0,0x80045158` em 0x80045100 (a regra da dupla), o ponto onde segue a
+# criacao (0x80045108) e o da recusa (0x80045158). A palavra vira `j gate` no lado do Sagat.
+GATE_SITE, GATE_OK, GATE_NO, GATE_OLD = 0x80045100, 0x80045108, 0x80045158, 0x10400015
 EX2_FLASH_ALLOC = 0x80144470               # alocador de efeito simples do EX2 (o de F_FLASH)
 # (alpha, EX2, palavras do alpha, palavras do EX2, semelhanca minima): os alocadores de efeito simples tem uma saida antecipada
 # (jr ra) no meio; compara-se o corpo inteiro (19 e 14 palavras)
@@ -121,7 +131,7 @@ VECTOR_RANGE = TR.VECTOR_RANGE
 ALLOWED_VECTOR = {"cannon": (0x13A0,)}     # o Cannon usa +0x13A0 como o Hadou-Ken do Ryu (a bola le o sinal de soltar do dono)
 
 # ordem das rotinas no bloco de codigo (o marco 2 acrescenta as de Tiger Raid e Tiger Cyclone no fim)
-ROUTINES = ("sdecide", "gb_pay", "trail", "gb", "thunk_hi", "cannon")
+ROUTINES = ("sdecide", "gb_pay", "trail", "gb", "thunk_hi", "cannon", "gate")
 LOCAL_JAL = {"gb_pay", "trail"}
 
 # --- Rotinas (texto MIPS; comentarios: o que o EX2 faz no mesmo ponto) ---------------------------------------------
@@ -465,8 +475,9 @@ cn_1c:
     move  a3, zero
     jal   F_VOICE
     sb    v0, 5(s1)
-    jal   BALL_SLOT                 # (alpha) objeto livre do lado, como o Hadouken do Ryu
-    move  a0, s1
+    lhu   a0, 0x70(s1)              # (alpha) objeto livre do lado, DIRETO como o Shinku-Hado do Ryu (0x80046520): sem a regra
+    jal   F_SLOT                    # de "uma bola por vez" do Tiger Shot, o Cannon sai com um Shot no ar (slot proprio no EX2)
+    andi  a0, a0, 1
     beqz  v0, cn_end
     move  s0, v0
     addiu v1, zero, CHEIGHT_HIGH    # altura: halfword 0x80044654 do overlay do lado (lido no lancamento da bola)
@@ -491,6 +502,10 @@ cn_1c:
     addu  v0, v0, a1
     addiu v0, v0, -0x130            # y do dono - 0x130 + u16: o mesmo valor que o lancamento regrava (colisao)
     sh    v0, 0x16(s0)
+    addiu v0, zero, SHOCK_DY_HIGH   # esfera de choque bola x bola do EX2 (+0xD0 = y + 0x20, +0xD4 = 0x50): ver sagat_ball_shock.h
+    sb    v0, 0x10c2(s0)
+    addiu v0, zero, SHOCK_R_CANNON
+    sb    v0, 0x10c3(s0)
     addiu v0, zero, 1
     sw    v0, 0x13a0(s1)            # a bola do EX2 voa desde a criacao: solta ja (a do alpha espera este sinal)
     j     cn_end
@@ -522,7 +537,23 @@ cn_end:
     addiu sp, sp, 0x20
 """
 
-ASM_CODE = ASM_SDECIDE + ASM_GB_PAY + ASM_TRAIL + ASM_GB + ASM_THUNKS + ASM_CANNON
+# Troca da palavra 0x80045100 do bloco do Hadouken do Ryu (`beqz v0,0x80045158`, depois de "o outro da dupla esta ativo e o bit 7
+# de +3 esta desligado" -> recusa): vira `j gate`. A palavra seguinte (atraso, `addiu a1,s0,0x135c`) roda como antes; a0 = s0.
+# Aqui vale a regra de `ball_slot` (so um Tiger Shot recusa o novo Shot), e nao a do Ryu: com o Tiger Cannon vivo o Shot sai.
+ASM_GATE = """
+gate:
+    jal   BALL_SLOT                 # v0 = objeto livre ou 0 (recusa); preserva s0
+    move  a0, s0
+    beqz  v0, ga_no
+    move  a0, s0
+    j     GATE_OK                   # 0x80045108: segue a criacao do estado 0 (setmode 0x13)
+    nop
+ga_no:
+    j     GATE_NO                   # 0x80045158: recusa, como a palavra original
+    addiu a1, s0, 0x135c
+"""
+
+ASM_CODE = ASM_SDECIDE + ASM_GB_PAY + ASM_TRAIL + ASM_GB + ASM_THUNKS + ASM_CANNON + ASM_GATE
 
 
 class SuperError(ValueError):
@@ -576,6 +607,7 @@ class Recipe:
         s.update(SCRATCH_FIELDS)
         s.update({k: self.base + v for k, v in OFF.items()})
         s["BALL_SLOT"] = self.sp.labels["ball_slot"]
+        s.update({"GATE_OK": GATE_OK + self.d, "GATE_NO": GATE_NO + self.d})
         return s
 
     def _build(self):
@@ -595,6 +627,8 @@ class Recipe:
         self.patches = [(DISPATCH + d + 4 * st, L[name], DISPATCH_OLD[st] + d) for st, name in sorted(DISPATCH_NEW.items())]
         self.decide_call = self.sp.labels["decide"] + 4 * DECIDE_CALL_INDEX
         self.patches.append((self.decide_call, ES.j_word(L["sdecide"], link=True), ES.j_word(RYU_DECIDE + d, link=True)))
+        # a regra da dupla do Hadouken do Ryu: com o Tiger Cannon vivo o Tiger Shot sai (palavra relativa, igual nos dois lados)
+        self.patches.append((GATE_SITE + d, ES.j_word(L["gate"]), GATE_OLD))
         self.guards = []                              # (endereco, palavra esperada); so leitura
 
     def routine_words(self, name):
@@ -616,7 +650,46 @@ class Recipe:
 
 
 # --- Conferencias estaticas ---------------------------------------------------------------------------------------------
+def gate_problems(rec):
+    """`gate` nao e uma sub-rotina (entra por `j` no meio da decisao do Ryu e sai por `j` para dois pontos dela): confere que
+    so chama `ball_slot`, que os dois unicos `j` vao a GATE_OK/GATE_NO do lado, e os atrasos de desvio e de carga."""
+    out = []
+    start, end = rec.ranges["gate"]
+    words = rec.routine_words("gate")
+    exits = {GATE_OK + rec.d, GATE_NO + rec.d}
+    seen = set()
+    for k, w in enumerate(words):
+        pc = start + 4 * k
+        op = w >> 26
+        t = SP.branch_target(w, pc)
+        if op == 3 and t != rec.sp.labels["ball_slot"]:
+            out.append(f"gate: jal para 0x{t:08X} em 0x{pc:08X}")
+        elif op == 2:
+            seen.add(t)
+            if t not in exits:
+                out.append(f"gate: j para 0x{t:08X} em 0x{pc:08X}")
+        elif t is not None and op not in (2, 3) and not start <= t < end:
+            out.append(f"gate: desvio para fora em 0x{pc:08X}")
+        if SP.is_branch(w) and (k + 1 >= len(words) or SP.is_branch(words[k + 1])):
+            out.append(f"gate: desvio sem atraso valido em 0x{pc:08X}")
+        if k + 1 < len(words):
+            _r, load = TR.regs_read(w)
+            nxt, _ = TR.regs_read(words[k + 1])
+            if load is not None and load in nxt:
+                out.append(f"gate: atraso de carga em 0x{pc:08X}")
+        used = {(w >> 21) & 31, (w >> 16) & 31} if op not in (2, 3, 15) else set()
+        if op not in (2, 3) and any(16 <= r <= 23 and r != 16 for r in used):
+            out.append(f"gate: usa registrador salvo alem de s0 em 0x{pc:08X}")
+        if op in (0x28, 0x29, 0x2B) and (w >> 21) & 31 == 29:
+            out.append(f"gate: grava na pilha em 0x{pc:08X}")
+    if seen != exits:
+        out.append(f"gate: saidas {sorted(hex(x) for x in seen)} != {sorted(hex(x) for x in exits)}")
+    return out
+
+
 def routine_problems(rec, name):
+    if name == "gate":
+        return gate_problems(rec)
     return SP.routine_problems(rec, name, local={rec.labels[x] for x in LOCAL_JAL} | {rec.sp.labels["ball_slot"]},
                                targets=EXE_EXTRA, vector=ALLOWED_VECTOR, thunk_to=rec.labels["cannon"])
 
@@ -703,6 +776,21 @@ def check(files):
          f"linhas do objeto 0x21 do EX2 mudaram: {rows}")
     init = [u32(sag_ovl, k) for k in range(EX2_BALL_INIT[0] - EX2_OVL_BASE, EX2_BALL_INIT[1] - EX2_OVL_BASE, 4)]
     need(CANNON_SPEED in TR.constants(init), "o init do objeto 0x21 do EX2 nao grava 0x7A0")
+    # esfera de choque bola x bola do EX2 (+0xD4 = raio; +0xD0 = y + 0x20 nas variantes altas): os valores que a receita grava
+    sh_d4 = [k for k in range(EX2_BALL_INIT[0] - EX2_OVL_BASE - 0x80, EX2_BALL_INIT[1] - EX2_OVL_BASE + 0x20, 4)
+             if u32(sag_ovl, k) >> 26 == 0x29 and u32(sag_ovl, k) & 0xFFFF == 0xD4 and (u32(sag_ovl, k) >> 21) & 31 == 17]
+    radii = []
+    for k in sh_d4:
+        reg = (u32(sag_ovl, k) >> 16) & 31
+        for j in (1, 2, 3):
+            w = u32(sag_ovl, k - 4 * j)
+            if w >> 26 == 9 and (w >> 21) & 31 == 0 and (w >> 16) & 31 == reg:
+                radii.append(w & 0xFFFF)
+                break
+    need(radii == [SP.SHOCK["SHOCK_R_SHOT"], SP.SHOCK["SHOCK_R_CANNON"], SP.SHOCK["SHOCK_R_CANNON"]],
+         f"raios de choque (+0xD4) do EX2: {radii}")
+    need(u32(sag_ovl, 0x800329C0 - EX2_OVL_BASE) == 0x24420000 | SP.SHOCK["SHOCK_DY_HIGH"],
+         "o y do choque do EX2 nao e o do corpo + 0x20 nas variantes altas (0x800329C0)")
     tab = struct.unpack_from("<4h", sag_ovl, EX2_HEIGHT_TAB - EX2_OVL_BASE)
     need(tab == (-40, 112, -40, 112), f"tabela de altura do objeto 0x21: {tab}")
     ys = {"CHEIGHT_HIGH": -0x160 + tab[2] - 0x20}     # y do objeto = dono - 0x160 + tab - raio
@@ -784,8 +872,16 @@ def check(files):
         changed = {OVL_BASE[side] + i for i in range(len(before)) if before[i] != once[i]}
         allowed = set(range(rec.base, rec.end)) | {a + k for a, _n, _o in rec.patches for k in range(4)}
         need(changed <= allowed, f"{tag}: bytes alterados fora da area e das trocas")
-        need(all(once[RYU_DECIDE - OVL_BASE[0] + 4 * k] == before[RYU_DECIDE - OVL_BASE[0] + 4 * k] for k in range(0x400)),
-             f"{tag}: a decisao do Ryu mudou")
+        gate_off = GATE_SITE - OVL_BASE[0]            # a unica palavra da decisao do Ryu que muda (e a do `j gate`)
+        diff_dec = [4 * k for k in range(0x400)
+                    if once[RYU_DECIDE - OVL_BASE[0] + 4 * k:RYU_DECIDE - OVL_BASE[0] + 4 * k + 4]
+                    != before[RYU_DECIDE - OVL_BASE[0] + 4 * k:RYU_DECIDE - OVL_BASE[0] + 4 * k + 4]]
+        need(diff_dec == [gate_off - (RYU_DECIDE - OVL_BASE[0])], f"{tag}: a decisao do Ryu mudou alem do gate: {diff_dec}")
+        need(u32(once, gate_off) == ES.j_word(rec.labels["gate"]) and u32(before, gate_off) == GATE_OLD,
+             f"{tag}: a palavra do gate")
+        need(u32(ryu, gate_off + 4) == 0x2605135C and u32(ryu, gate_off + 8) == 0x0C05784B and u32(ryu, gate_off - 4) == 0x30420080
+             and u32(ryu, GATE_NO - OVL_BASE[0]) == 0x3C068004,
+             f"{tag}: o contexto do gate no Ryu mudou (atraso addiu a1, jal 0x8015E12C, andi 0x80, lui a2)")
         # sem os especiais ja gravados, a troca da decisao nao e feita (guarda)
         bare = TR.stock_mem(side, files)
         refused = False

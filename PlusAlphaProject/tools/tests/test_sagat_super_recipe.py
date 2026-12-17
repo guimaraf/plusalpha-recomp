@@ -81,16 +81,18 @@ class Pure(unittest.TestCase):
         for i in diff:
             self.assertGreaterEqual(i, data)
             self.assertIn(a.words[i] >> 26, (15, 9, 2, 3), hex(a.words[i]))      # lui, addiu (enderecos), j e jal (alvos)
-        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:-1]:       # despacho: ponteiros de overlay
+        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:-2]:       # despacho: ponteiros de overlay
             self.assertEqual((xb, nb, ob), (xa + U.SIDE_DELTA, na + U.SIDE_DELTA, oa + U.SIDE_DELTA))
-        (xa, na, oa), (xb, nb, ob) = a.patches[-1], b.patches[-1]                      # `jal`: so o campo do alvo muda
+        (xa, na, oa), (xb, nb, ob) = a.patches[-2], b.patches[-2]                      # `jal`: so o campo do alvo muda
         self.assertEqual((xb, nb - na, ob - oa), (xa + U.SIDE_DELTA, U.SIDE_DELTA >> 2, U.SIDE_DELTA >> 2))
+        (xa, na, oa), (xb, nb, ob) = a.patches[-1], b.patches[-1]                      # gate: `j` (alvo) e `beqz` relativo (igual)
+        self.assertEqual((xb, nb - na, ob), (xa + U.SIDE_DELTA, U.SIDE_DELTA >> 2, oa))
 
     def test_patch_list_order_and_content(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
         addrs = [a for a, _n, _o in rec.patches]
         self.assertEqual(addrs[:2], [U.DISPATCH + 4 * 2, U.DISPATCH + 4 * 5])   # despacho primeiro
-        self.assertEqual(addrs[-1], rec.decide_call)                                # a chamada da decisao por ultimo
+        self.assertEqual(addrs[-2:], [rec.decide_call, U.GATE_SITE])                # a chamada da decisao e o gate por ultimo
         by = {a: (n, o) for a, n, o in rec.patches}
         self.assertEqual(by[U.DISPATCH + 8], (rec.labels["gb"], 0x80045A14))
         self.assertEqual(by[U.DISPATCH + 20], (rec.labels["thunk_hi"], 0x80046394))
@@ -102,8 +104,10 @@ class Pure(unittest.TestCase):
         self.assertEqual(new, 0x0C000000 | (rec.labels["sdecide"] >> 2 & 0x03FFFFFF))
         self.assertEqual(rec.sp.words[(rec.decide_call - rec.sp.base) // 4], old)    # e e mesmo o que o bloco dos especiais tem
         # nenhuma troca nas palavras do Ryu fora do despacho (a decisao do Ryu e a bola ficam intactas)
-        for a, _n, _o in rec.patches[:-1]:
+        for a, _n, _o in rec.patches[:-2]:
             self.assertTrue(U.DISPATCH <= a < U.DISPATCH + 0x40, hex(a))
+        # a unica palavra do bloco do Hadouken do Ryu que muda: `beqz v0,0x80045158` (regra da dupla) -> `j gate`
+        self.assertEqual(by[U.GATE_SITE], (0x08000000 | (rec.labels["gate"] >> 2 & 0x03FFFFFF), 0x10400015))
 
     def test_apply_is_idempotent_and_touches_only_the_area_and_the_listed_words(self):
         for side in (0, 1):
@@ -326,9 +330,11 @@ class Behavior(unittest.TestCase):
         sim2.stubs[U.F_POOL2] = lambda s: 0
         sim2.call(self.rec.labels["trail"], [FIGHTER])                               # sem objeto livre: nada acontece
 
-    def cannon_run(self, low, ticks=60, slot=0x80300000):
+    def cannon_run(self, low, ticks=60, slot=0x80300000, mem=()):
         rec = self.rec
         sim = sim_for(rec, {0x1517: (1, 7 if low else 5), 0x1519: (1, 0)})
+        for a, n, v in mem:
+            sim.poke(a, n, v)
         log = []
         state = {"frame": 0}
         names = {S.F_ANIM: "ANIM", S.F_ADV: "ADV", S.F_TURN: "TURN", S.F_ZERO: "ZERO", S.F_POS: "POS", S.F_VOICE: "VOICE",
@@ -349,7 +355,8 @@ class Behavior(unittest.TestCase):
             return f
         for a, n in names.items():
             sim.stubs[a] = stub(n)
-        sim.stubs[S.F_SLOT] = lambda s: slot
+        sim.stubs[S.F_SLOT] = (lambda s: log.append(("SLOT", s.r[4])) or slot(s)) if callable(slot) \
+            else (lambda s: log.append(("SLOT", s.r[4])) or slot)
         entry = rec.labels["thunk_hi"]
         self.ticks_at_frame = 0
         for _ in range(ticks):
@@ -397,6 +404,64 @@ class Behavior(unittest.TestCase):
         frames = [e[5] for e in log if e[0] == "ADV"]                                   # quadro em que cada avanco foi pedido
         self.assertEqual(frames.count(6), 1)                                            # so avanca no 4o tique do quadro 6
         self.assertEqual(self.ticks_at_frame, 4)
+
+    def test_the_cannon_allocates_the_ball_directly_even_with_a_tiger_shot_alive(self):
+        # 0x80123CA8 de verdade: o primeiro objeto do lado com +0 == 0 (lado 0: A em 0x801DF158, B em +0x10C4). Com o Tiger
+        # Shot vivo em A (linha propria, bit 7 desligado) a regra da dupla do Ryu recusaria; o Cannon nao a consulta
+        a, b = 0x801DF158, 0x801DF158 + 0x10C4
+
+        def real_slot(s):
+            return next((o for o in (a, b) if s.rb(o) == 0), 0)
+        shot_row = self.rec.sp.base + S.OFF["LINES_SHOT"]
+        sim, log = self.cannon_run(0, slot=real_slot, mem=[(a, 1, 2), (a + 0x10B8, 4, shot_row), (a + 0x10BE, 1, 0),
+                                                           (b + 0x10BE, 1, 1)])
+        created = [e for e in log if e[0] == "NEWOBJ"]
+        self.assertEqual([e[1] for e in created], [b])                                  # o segundo slot
+        self.assertEqual([e for e in log if e[0] == "SLOT"], [("SLOT", 0)])             # o lado (bit 0 de +0x70) e nada mais
+        self.assertEqual(sim.rd(b + 0x10B8, 4), self.rec.base + U.OFF["LINES_CANNON"])
+        self.assertEqual(sim.rd(a + 0x10B8, 4), shot_row)                               # o Shot nao foi tocado
+        self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 1)
+        # com os dois slots ocupados o Cannon nao cria (a decisao do Ryu ja o teria recusado: 0x80123CA8 = 0)
+        sim, log = self.cannon_run(0, slot=real_slot, mem=[(a, 1, 2), (b, 1, 2)])
+        self.assertEqual([e for e in log if e[0] == "NEWOBJ"], [])
+
+    def test_the_cannon_marks_its_ball_with_the_ex2_shock_sphere(self):
+        sim, _ = self.cannon_run(0)
+        obj = 0x80300000
+        self.assertEqual((sim.rb(obj + 0x10C2), sim.rb(obj + 0x10C3)), (0x20, 0x50))        # dy do EX2 (alto) e raio 0x50
+
+    def run_gate(self, other_active, other_row, other_b3=0, sub_slot=0x80300000):
+        """Roda `gate` como o `j` da decisao do Ryu a faz: s0 = lutador; os dois pontos de saida (0x80045108, 0x80045158) sao
+        pedacinhos que gravam t9 (1 = segue, 2 = recusa) e voltam ao fim da simulacao."""
+        rec = self.rec
+        sim = sim_for(rec)
+        other = 0x801DF158 + 0x10C4
+        sim.poke(other, 1, 2 if other_active else 0)
+        sim.poke(other + 3, 1, other_b3)
+        sim.poke(other + 0x10B8, 4, other_row)
+        sim.poke(sub_slot + 0x10BE, 1, 0)
+        sim.stubs[S.F_SLOT] = lambda s: sub_slot
+        for mark, addr in ((1, U.GATE_OK), (2, U.GATE_NO)):
+            words = [0x34190000 | mark, 0x3C1FFFFF, 0x37FFFFF0, 0x03E00008, 0]      # ori t9,zero,mark; ra = fim; jr ra; nop
+            sim.load(addr, struct.pack("<5I", *words))
+        sim.r[16] = FIGHTER                                                         # s0 (a0 e s0 como na decisao do Ryu)
+        sim.r[5] = 0x1234                                                           # a1: o atraso do `j` ja rodou
+        sim.call(rec.labels["gate"], [FIGHTER])
+        return sim
+
+    def test_gate_lets_a_tiger_shot_out_with_the_cannon_alive_and_refuses_with_a_shot_alive(self):
+        shot = self.rec.sp.base + S.OFF["LINES_SHOT"]
+        cannon = self.rec.base + U.OFF["LINES_CANNON"]
+        for row in (shot, shot + 8, shot + 16):                                    # outro = Tiger Shot (as tres forcas): recusa
+            sim = self.run_gate(True, row)
+            self.assertEqual(sim.r[25], 2, hex(row))
+            self.assertEqual((sim.r[4], sim.r[5]), (FIGHTER, FIGHTER + 0x135C))        # a0 = s0, a1 = contador +0x135C
+        sim = self.run_gate(True, cannon)                                          # outro = Tiger Cannon: segue
+        self.assertEqual((sim.r[25], sim.r[4]), (1, FIGHTER))
+        self.assertEqual(self.run_gate(True, shot + 24).r[25], 1)                  # fora das tres linhas: nao e Shot
+        self.assertEqual(self.run_gate(True, shot, other_b3=0x80).r[25], 1)        # bit 7 ligado: como o Ryu
+        self.assertEqual(self.run_gate(False, shot).r[25], 1)                      # o outro parado
+        self.assertEqual(self.run_gate(True, cannon, sub_slot=0).r[25], 2)         # sem objeto livre: recusa
 
     def test_the_cannon_without_a_free_ball_does_not_create_one(self):
         sim, log = self.cannon_run(0, slot=0)
@@ -687,8 +752,9 @@ class RealDiscs(unittest.TestCase):
                 self.assertEqual(my_set - {U.F_PART}, ex2_set - {U.F_FLASH})
                 self.assertIn(U.F_PART, my_set)
             else:
-                self.assertEqual(my_set - {"ball_slot"}, ex2_set - {("?", 0x801B6B04)})        # (sem o som 0x2A do EX2)
-                self.assertIn("ball_slot", my_set)
+                self.assertEqual(my_set - {U.F_SLOT}, ex2_set - {("?", 0x801B6B04)})           # (sem o som 0x2A do EX2)
+                self.assertIn(U.F_SLOT, my_set)             # o Cannon aloca direto (0x80123CA8), sem a regra "uma bola por vez"
+                self.assertNotIn("ball_slot", my_set)
 
     def diff_run(self, kind, name, flag, flags70, ticks=140):
         files = self.files

@@ -179,6 +179,11 @@ BALL_HEIGHT = {"HEIGHT_HIGH": -104, "HEIGHT_LOW": 59}                           
 # criar a bola (e a cada tique dos subestados 3 e 4) para por o desenho no punho: -367 - (-408) = 41 e -230 - (-245) = 15
 # (ver `fist_heights`); a bola nao regrava +0xAE nem o y da espera (trocas HOLD_Y_STORE e LAUNCH_AE_STORE)
 DRAW_OFFSET = {"DRAW_HIGH": 41, "DRAW_LOW": 15}
+# Esfera de choque bola x bola do EX2 (objeto 0x20/0x21: centro +0xCE/+0xD0/+0xD2, raio +0xD4; +0xD0 = y do corpo + 0x20 nas
+# variantes altas, = y nas baixas; +0xD4 = 0x30 no Shot e 0x50 no Cannon). No alpha as duas colisoes leem o mesmo y (+0x16), entao
+# o dono grava dois bytes por objeto na folga de alinhamento do stride (+0x10C2 = dy, s8; +0x10C3 = raio; 0 = sem esfera propria)
+# e o plugin troca y e raio so durante a colisao bola x bola (sagat_ball_shock.h)
+SHOCK = {"SHOCK_DY_HIGH": 0x20, "SHOCK_R_SHOT": 0x30, "SHOCK_R_CANNON": 0x50}
 COLLISION_Y = {"DRAW_HIGH": -304 + BALL_HEIGHT["HEIGHT_HIGH"], "DRAW_LOW": -304 + BALL_HEIGHT["HEIGHT_LOW"]}
 FIST_BONES = (7, 11)                       # ossos das maos (HANDS de ex2_formats); no Ryu a bola fica na altura do osso 7
 RELEASE_FRAME = {"ryu": 0xB, "sagat": 0xC}   # quadro em que o dono liga +0x13A0 (soltura): o desenho vem dessa pose
@@ -398,7 +403,8 @@ d_end:
 """
 
 # a0 = lutador; v0 = objeto de bola que pode ser criado (0 = nao): o primeiro livre do lado (0x80123CA8), desde que o outro
-# da dupla esteja parado ou com o bit 7 de +3 ligado (mesma conta do Hadouken do Ryu: 0x80045068..0x80045154)
+# da dupla esteja parado, com o bit 7 de +3 ligado (a conta do Hadouken do Ryu: 0x80045068..0x80045154) ou NAO seja um Tiger
+# Shot (linha de parametros +0x10B8 fora de LINES_SHOT: so o Tiger Cannon). No EX2 os dois convivem; dois Shots, nao.
 ASM_BALL_SLOT = """
 ball_slot:
     addiu sp, sp, -0x18
@@ -445,7 +451,14 @@ ball_slot:
     lbu   v0, 0(at)
     nop
     andi  v0, v0, 0x80
-    beqz  v0, bs_none
+    bnez  v0, bs_ok                 # bit 7 ligado: o outro deixa (como no Ryu)
+    nop
+    lw    v0, 0x10b5(at)            # linha de parametros do outro (+0x10B8): so um Tiger Shot recusa o novo Shot;
+    lui   a0, %hi(LINES_SHOT)       # o Tiger Cannon (linha propria, bloco dos supers) convive com ele, como no EX2
+    addiu a0, a0, %lo(LINES_SHOT)
+    subu  v0, v0, a0
+    sltiu v0, v0, 24                # dentro das 3 linhas do Shot (8 bytes cada)
+    bnez  v0, bs_none
     nop
 bs_ok:
     j     bs_end
@@ -630,6 +643,15 @@ sh_born:
     addiu v0, v0, -0x130            # y do dono - 0x130 + u16: o mesmo valor que o lancamento grava (colisao)
     sh    v0, 0x16(s0)
     sw    s0, SC_BALL(s2)
+    lbu   v0, SC_FLAG(s2)           # (novo) esfera de choque bola x bola do EX2 (+0xD0, +0xD4): dy e raio, lidos pelo gancho
+    addiu v1, zero, SHOCK_DY_HIGH   # do plugin em torno da colisao entre bolas (0x80122900); a bola alta fica 0x20 mais baixa
+    beqz  v0, sh_k
+    nop
+    move  v1, zero                  # baixa: o choque no mesmo y do corpo
+sh_k:
+    sb    v1, 0x10c2(s0)
+    addiu v0, zero, SHOCK_R_SHOT
+    sb    v0, 0x10c3(s0)
     j     sh_end
     nop
 sh_s2:                              # subestado 2: voz no quadro 0xA, sinal de soltura a partir do 0xC
@@ -1279,6 +1301,7 @@ class Recipe:
         s.update(VOICES)
         s.update(BALL_HEIGHT)
         s.update(DRAW_OFFSET)
+        s.update(SHOCK)
         s.update(SCRATCH_FIELDS)
         s.update({k: self.base + v for k, v in OFF.items()})
         s["BLOW_ID"] = self.base + OFF["BLOW_ID"]

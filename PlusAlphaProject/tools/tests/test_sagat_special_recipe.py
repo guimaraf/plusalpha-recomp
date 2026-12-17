@@ -343,14 +343,20 @@ class Behavior(unittest.TestCase):
         rec = self.rec
         # o objeto livre tem +0x10BE = 0; o outro da dupla fica em 0x801DF158 + 1 * 0x10C4 (lado 0)
         other = 0x801DF158 + 0x10C4
-        for byte0, byte3, ok in ((0, 0, True), (2, 0, False), (2, 0x80, True)):
+        shot = rec.base + S.OFF["LINES_SHOT"]
+        # (+0, +3, linha de parametros +0x10B8 do outro, deixa criar?): so um Tiger Shot vivo (linha de LINES_SHOT) recusa; o
+        # Tiger Cannon (linha propria, fora) convive com o Shot, como no EX2; o bit 7 ainda libera, como no Ryu
+        for byte0, byte3, row, ok in ((0, 0, 0, True), (2, 0, shot, False), (2, 0, shot + 8, False), (2, 0, shot + 16, False),
+                                      (2, 0x80, shot, True), (2, 0, shot + 24, True), (2, 0, shot - 8, True),
+                                      (2, 0, 0x8004DD00, True)):
             sim = sim_for(rec)
             sim.stubs[S.F_SLOT] = lambda s: 0x80300000
             sim.poke(0x80300000 + 0x10BE, 1, 0)
             sim.poke(other, 1, byte0)
             sim.poke(other + 3, 1, byte3)
+            sim.poke(other + 0x10B8, 4, row)
             sim.call(rec.labels["ball_slot"], [FIGHTER])
-            self.assertEqual(sim.r[2], 0x80300000 if ok else 0, (byte0, byte3))
+            self.assertEqual(sim.r[2], 0x80300000 if ok else 0, (byte0, byte3, hex(row)))
         sim = sim_for(rec)
         sim.stubs[S.F_SLOT] = lambda s: 0                                          # nenhum objeto livre
         sim.call(rec.labels["ball_slot"], [FIGHTER])
@@ -360,6 +366,7 @@ class Behavior(unittest.TestCase):
         sim.stubs[S.F_SLOT] = lambda s: 0x80300000
         sim.poke(0x80300000 + 0x10BE, 1, 1)                                       # o livre e o de indice 1: o outro e o 0
         sim.poke(0x801DF158 + 0x2188, 1, 3)
+        sim.poke(0x801DF158 + 0x2188 + 0x10B8, 4, shot + 8)                       # (o outro e um Tiger Shot)
         sim.call(rec.labels["ball_slot"], [FIGHTER])
         self.assertEqual(sim.r[2], 0)
 
@@ -426,6 +433,8 @@ class Behavior(unittest.TestCase):
                 self.assertEqual(sim.rd(obj + 0x10B8, 4), line)                   # linha propria, nao a do Ryu
                 self.assertEqual(sim.rd(S.HEIGHT_HW, 2), (59 if low else -104) & 0xFFFF)
                 self.assertEqual(sim.rd(obj + 3, 1), 0)
+                # esfera de choque bola x bola do EX2 (lida pelo gancho do plugin): dy = +0x20 so no alto, raio 0x30 nos dois
+                self.assertEqual((sim.rb(obj + 0x10C2), sim.rb(obj + 0x10C3)), (0 if low else 0x20, 0x30))
                 self.assertEqual(sim.rd(obj + 0xAE, 2), 15 if low else 41)         # o desenho vai ao punho: colisao + 0xAE
                 u16 = mips_sim.s16(sim.rd(S.HEIGHT_HW, 2))
                 self.assertEqual(-0x130 + u16 + mips_sim.s16(sim.rd(obj + 0xAE, 2)), -230 if low else -367)   # desenho no punho

@@ -33,6 +33,12 @@
  * word of the specials' decision wrapper, which then also tests the 236236+K
  * command (reserved for the Tiger Cyclone: switched off, mask 0, until it exists) (sagat_super_recipe.h; counters sagat.supers_patched,
  * sagat.supers_guard, sagat.supers_mismatch). The other supers stay Ryu's.
+ * Two more single-word patches in Ryu's overlay let the Tiger Shot leave while
+ * a Tiger Cannon is alive (the "one ball at a time" rule only refuses a second
+ * Tiger Shot). The ball x ball pass (0x80122404, called at 0x80122900) gets
+ * the EX2 "shock sphere" of his balls through two instruction hooks that
+ * switch the ball's y and radius for the duration of that call and restore them
+ * right after (sagat_ball_shock.h; counter sagat.ball_shock).
  *
  * Evil Sakura (Select on Sakura, id 0x19):
  *
@@ -64,6 +70,7 @@
 #include "ex2_fighter.h"
 #include "sagat_special_recipe.h"
 #include "sagat_super_recipe.h"
+#include "sagat_ball_shock.h"
 #include "sagat_throw_recipe.h"
 
 #include <math.h>
@@ -877,6 +884,21 @@ static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
     }
 }
 
+/* --- Sagat: ball x ball shock sphere, around the collision pass 0x80122404 ---------------------------- */
+
+static void sagat_shock_enter(struct CPUState* cpu, uint32_t address) {
+    (void)cpu;
+    (void)address;
+    const uint32_t n = sagat_ball_shock_enter(s_sagat_side);
+    if (n) psx_mod_counter_add("sagat.ball_shock", n);
+}
+
+static void sagat_shock_leave(struct CPUState* cpu, uint32_t address) {
+    (void)cpu;
+    (void)address;
+    (void)sagat_ball_shock_leave();
+}
+
 PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     static const char id[] = "explusalpha.extra-characters";
     (void)psx_mod_register_activation_plugin(id, evil_sakura_activate);
@@ -897,4 +919,6 @@ PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_2, XC_WORD_POSE_A3, sagat_pose);
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_3, XC_WORD_POSE_S1, sagat_pose);
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_4, XC_WORD_POSE_S1, sagat_pose);
+    (void)psx_mod_register_instruction_plugin(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter);
+    (void)psx_mod_register_instruction_plugin(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave);
 }
