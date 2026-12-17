@@ -23,7 +23,7 @@ class BallShock(unittest.TestCase):
             self.assertEqual((out.returncode, out.stdout.strip()), (0, "OK"), out.stdout)
 
     def test_sites_words_and_registration(self):
-        h = (PROJECT / "sagat_ball_shock.h").read_text(encoding="utf-8")
+        h = (PROJECT / "extra_mods" / "extra_characters" / "sagat" / "sagat_ball_shock.h").read_text(encoding="utf-8")
         site_enter = int(re.search(r"SBS_SITE_ENTER (0x[0-9A-Fa-f]+)u", h).group(1), 16)
         word_enter = int(re.search(r"SBS_WORD_ENTER (0x[0-9A-Fa-f]+)u", h).group(1), 16)
         site_leave = int(re.search(r"SBS_SITE_LEAVE (0x[0-9A-Fa-f]+)u", h).group(1), 16)
@@ -35,7 +35,7 @@ class BallShock(unittest.TestCase):
         sites = re.search(r"mod_instruction_sites = \[(.*?)\]", toml).group(1)
         for s in ("0x80122900", "0x80122908"):
             self.assertEqual(sites.count(f'"{s}"'), 1, s)
-        c = (PROJECT / "extra_characters.c").read_text(encoding="utf-8")
+        c = (PROJECT / "extra_mods" / "extra_characters" / "sagat" / "sagat_moves.c").read_text(encoding="utf-8")
         self.assertIn("psx_mod_register_instruction_plugin(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter)", c)
         self.assertIn("psx_mod_register_instruction_plugin(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave)", c)
 

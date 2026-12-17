@@ -44,7 +44,7 @@ As cores da Evil Sakura entram no jogo assim:
 ```
 cd PlusAlphaProject
 python tools/evil_sakura_recipe.py check
-python tools/evil_sakura_recipe.py header     # regenera evil_sakura_recipe.h
+python tools/evil_sakura_recipe.py header     # regenera extra_mods/extra_characters/evil_sakura/evil_sakura_recipe.h
 ```
 
 Depois, recompile. Sem o arquivo de cores, a receita gera o mesmo cabeçalho de antes. As cores da magia não passam por esse caminho: elas continuam em `FX_STOPS`, na receita. Para os outros lutadores ainda não há entrega no jogo; use a predefinição ou o PAC exportado.

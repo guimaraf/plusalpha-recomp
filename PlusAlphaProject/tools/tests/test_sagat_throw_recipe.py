@@ -191,7 +191,7 @@ class RealDiscs(unittest.TestCase):
         self.assertTrue(all(x >= 0x330 for x in extras))
 
     def test_committed_header_is_current(self):
-        header = (TOOLS.parent / "sagat_throw_recipe.h").read_text(encoding="utf-8")
+        header = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_throw_recipe.h").read_text(encoding="utf-8")
         self.assertEqual(header, R.emit_header(self.files))
 
     def test_header_keeps_no_game_bytes_but_the_computed_words(self):

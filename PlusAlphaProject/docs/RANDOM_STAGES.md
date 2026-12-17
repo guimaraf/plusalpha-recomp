@@ -11,7 +11,7 @@ Opção **Music**:
 
 | Arquivo | Papel |
 |---|---|
-| `PlusAlphaProject/random_stages.c` | Plugin `explusalpha.random-stages` (callbacks de instrução) |
+| `PlusAlphaProject/extra_mods/random_stages/random_stages.c` | Plugin `explusalpha.random-stages` (callbacks de instrução) |
 | `PlusAlphaProject/mods/preloaded/packages/explusalpha.versus.random-stages/1.0.0/manifest.toml` | Feature, opção e plugin |
 | `PlusAlphaProject/game.toml` | `[recompiler] mod_instruction_sites = ["0x80172F94", "0x80173354"]` |
 | `PlusAlphaProject/CMakeLists.txt` | `PRELOADED_MODS_DIR` e fonte do plugin |

@@ -12,7 +12,7 @@ O que o Sagat importado do EX2 Plus (docs/IMPORTAR_LUTADOR_EX2.md) faz nos arrem
   - A traducao e feita por esta ferramenta (texto em MIPS abaixo, `ASM_PUNCH` e `ASM_KICK`): nenhum byte do jogo e
     copiado. O repositorio guarda so as palavras calculadas (como a Evil Sakura) e um punhado de numeros dos roteiros
     de velocidade do EX2 (28 numeros de 16 bits: o `check` os compara com o disco do EX2).
-  - Ela e aplicada pelo plugin (`extra_characters.c`) logo depois da leitura do overlay, so no lado em que o Sagat foi
+  - Ela e aplicada pelo plugin (`extra_mods/extra_characters/sagat/sagat_moves.c`) logo depois da leitura do overlay, so no lado em que o Sagat foi
     escolhido, com guarda por palavra original: se o overlay nao for o do Ryu de sempre, nada e gravado.
 
 Mapa das chamadas (EX2 -> alpha; `check` compara a forma de cada par nos dois executaveis):
@@ -973,7 +973,7 @@ def main(argv=None):
     sub.add_parser("check")
     sub.add_parser("list")
     h = sub.add_parser("header")
-    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "sagat_throw_recipe.h"))
+    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_throw_recipe.h"))
     args = ap.parse_args(argv)
     files = load_files()
     if args.cmd == "check":

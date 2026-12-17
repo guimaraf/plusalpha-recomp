@@ -1722,7 +1722,7 @@ def main(argv=None):
     imf = sub.add_parser("import-face", help="le o PNG retocado e grava evil_sakura_face_edits.json")
     imf.add_argument("png")
     h = sub.add_parser("header")
-    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "evil_sakura_recipe.h"))
+    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "evil_sakura" / "evil_sakura_recipe.h"))
     lv = sub.add_parser("live")
     lv.add_argument("--port", type=int, required=True)
     lv.add_argument("--side", type=int, choices=(1, 2), required=True)

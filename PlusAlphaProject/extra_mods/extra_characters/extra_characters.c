@@ -1,0 +1,198 @@
+/* Extra Characters (offline Versus only): core of the plugin.
+ *
+ * Extra fighters picked like the game's own hidden variants: hold Select on a
+ * fighter's cell (the cursor turns yellow) and confirm with any button. A
+ * variant keeps the cell's fighter id, so stage, music, voice, portrait and
+ * name stay the cell fighter's; the plugin remembers the choice per side and
+ * changes what the game loaded for that side only.
+ *
+ * This file keeps what is common: the select-screen hooks, the variant per side,
+ * the dispatch of the two load steps (the fighter PAC read and the fighter
+ * overlay read) to each character, the activation reset, and the one
+ * PSX_MOD_CONSTRUCTOR of the plugin "explusalpha.extra-characters". Each
+ * character lives in its own folder (shared interface: extra_characters.h):
+ *
+ *   - ex2/ex2_fighter.c/.h        converter of an EX2 fighter into an alpha PAC (used by Sagat);
+ *   - sagat/sagat_model.c         Sagat's PAC, skeleton, skin, draw, animations and poses;
+ *   - sagat/sagat_moves.c         Sagat's throws, specials, supers and ball shock sphere;
+ *   - sagat/sagat_voice.c         Sagat's sound bank, voice and pain lines;
+ *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport and air Hadouken;
+ *   - fighter_names/fighter_names.c  fight HUD name sprites.
+ *
+ * Everything the plugin writes is listed in the *_recipe.h headers of those
+ * folders, generated and checked by tools/evil_sakura_recipe.py,
+ * tools/sagat_throw_recipe.py, tools/sagat_special_recipe.py,
+ * tools/sagat_super_recipe.py, tools/sagat_voice_recipe.py and
+ * tools/fighter_names_recipe.py. The recipes hold positions, sizes, CRCs and new
+ * words only; no game bytes are stored in the port. Inactive plans (and online
+ * matches, where the mod plan is cleared) leave the stock behavior. */
+#include "mod_plugins.h"
+#include "cpu_state.h"
+#include "extra_characters.h"
+
+#include <stdint.h>
+#include <string.h>
+
+#define ES_MODE_ADDR     0x801DC9D0u /* game mode byte: 1 = Versus */
+#define ES_MODE_VERSUS   1u
+#define ES_SAKURA        0x19u
+#define XC_EX2_RESOURCE  "ex2-disc"
+#define ES_CELL          0x801DC9D1u /* + side: select-screen cell under the cursor */
+#define ES_CELL_RANDOM   0x17u
+#define ES_HOVER_ID      0x801D39C8u /* + side: fighter id under the cursor */
+#define ES_PAD_HELD      0x801E9970u /* + 2 * pad: buttons held */
+#define ES_PAD_SELECT    0x0100u
+
+#define ES_SITE_HOVER    0x80178E38u /* sb v0,(at): hover id; s0 = side, s4 = pad */
+#define ES_WORD_HOVER    0xA0220000u
+#define ES_SITE_CONFIRM  0x80178EACu /* sb v1,(at): confirmed id; s0 = side, s4 = pad */
+#define ES_WORD_CONFIRM  0xA0230000u
+#define ES_SITE_CURSOR   0x8017AC60u /* lui v1: s1 = cursor color index, s6 = side */
+#define ES_WORD_CURSOR   0x3C03801Du
+#define ES_CURSOR_YELLOW 2u
+#define ES_SITE_PAC1     0x8018E4F0u /* first instruction after the side 1 PAC read */
+#define ES_SITE_PAC2     0x8018E5D0u /* same, side 2 */
+#define ES_WORD_PAC      0x3C03801Du
+#define ES_SITE_OVL      0x8018ED60u /* first instruction after the overlay read; s0 = fighter */
+#define ES_WORD_OVL      0x0C064C9Bu
+
+
+const uint32_t es_ovl_base[2] = {0x80043000u, 0x8008CA00u};
+const uint32_t es_pac_base[2] = {0x8004E800u, 0x80098200u};
+
+static uint8_t s_hover[2];  /* variant under the cursor while Select is held (cursor color) */
+static uint8_t s_final[2];  /* variant the side confirmed */
+
+static int es_versus(void) {
+    return psx_mod_read_byte(ES_MODE_ADDR) == ES_MODE_VERSUS;
+}
+
+int xc_ex2_disc(Ex2Disc* disc) {
+    const uint8_t* bytes = NULL;
+    uint64_t size = 0;
+    if (!psx_mod_current_resource_bytes(XC_EX2_RESOURCE, &bytes, &size) || !bytes) return 0;
+    if (disc) { disc->bytes = bytes; disc->size = size; }
+    return 1;
+}
+
+/* The variant a cell's fighter id offers (Sagat only with the EX2 disc). */
+static uint8_t xc_variant_of(uint32_t id) {
+    if (id == ES_SAKURA) return XC_EVIL_SAKURA;
+    if (id == XC_RYU && !sagat_failed && xc_ex2_disc(NULL)) return XC_SAGAT;
+    return XC_NONE;
+}
+
+static uint32_t xc_id_of(uint8_t variant) {
+    return variant == XC_EVIL_SAKURA ? ES_SAKURA : variant == XC_SAGAT ? XC_RYU : 0xFFu;
+}
+
+/* Select held by `pad` with the cursor of `side` resting on a cell with a variant. */
+static uint8_t es_picking(uint32_t side, uint32_t pad, uint32_t id) {
+    if (side >= 2 || pad >= 2 || !es_versus() ||
+        psx_mod_read_byte(ES_CELL + side) == ES_CELL_RANDOM ||
+        (psx_mod_read_half(ES_PAD_HELD + 2 * pad) & ES_PAD_SELECT) == 0)
+        return XC_NONE;
+    return xc_variant_of(id);
+}
+
+int xc_loading(uint32_t side, uint8_t variant) {
+    return side < 2 && s_final[side] == variant && es_versus() &&
+           psx_mod_read_byte(ES_PLAYER + side * ES_PLAYER_STEP + 2) == xc_id_of(variant);
+}
+
+static int es_variant_loading(uint32_t side) {
+    return xc_loading(side, XC_EVIL_SAKURA);
+}
+
+static void evil_sakura_activate(void) {
+    memset(s_hover, 0, sizeof(s_hover));
+    memset(s_final, 0, sizeof(s_final));
+    sagat_reset();
+    fighter_names_reset();
+}
+
+/* --- select screen ------------------------------------------------------ */
+
+static void evil_sakura_hover(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[16];
+    (void)address;
+    if (side < 2) s_hover[side] = es_picking(side, cpu->gpr[20], cpu->gpr[2] & 0xFFu);
+}
+
+static void evil_sakura_confirm(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[16];
+    (void)address;
+    if (side >= 2) return;
+    s_final[side] = es_picking(side, cpu->gpr[20], cpu->gpr[3] & 0xFFu);
+    s_hover[side] = s_final[side];
+    if (s_final[side] == XC_EVIL_SAKURA) psx_mod_counter_add("evil_sakura.selected", 1);
+    if (s_final[side] == XC_SAGAT) psx_mod_counter_add("sagat.selected", 1);
+}
+
+static void evil_sakura_cursor(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[22];
+    (void)address;
+    if (side < 2 && s_hover[side] && es_versus() &&
+        psx_mod_read_byte(ES_HOVER_ID + side) == xc_id_of(s_hover[side]) &&
+        psx_mod_read_byte(ES_CELL + side) != ES_CELL_RANDOM)
+        cpu->gpr[17] = ES_CURSOR_YELLOW;
+}
+
+static int es_in_overlay(uint32_t side, uint32_t address) {
+    return address - es_ovl_base[side] < ES_OVL_WINDOW;
+}
+
+/* Words inside the overlay window go through the executable-RAM path. */
+void es_store(uint32_t side, uint32_t address, uint32_t value) {
+    if (es_in_overlay(side, address)) psx_mod_write_code_word(address, value);
+    else psx_mod_write_word(address, value);
+}
+
+/* --- load steps: fighter PAC (colors / Sagat's PAC) ------------------------ */
+
+static void xc_pac(uint32_t side) {
+    sagat_side_live[side] = 0;
+    if (es_variant_loading(side)) es_apply_colors(side);
+    else if (xc_loading(side, XC_SAGAT)) sagat_apply_pac(side);
+}
+
+static void evil_sakura_pac1(struct CPUState* cpu, uint32_t address) {
+    (void)cpu; (void)address;
+    xc_pac(0);
+}
+
+static void evil_sakura_pac2(struct CPUState* cpu, uint32_t address) {
+    (void)cpu; (void)address;
+    xc_pac(1);
+}
+
+/* --- load steps: fighter overlay ------------------------------------------ */
+
+static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
+    const uint32_t offset = cpu->gpr[16] - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (offset % ES_PLAYER_STEP || side >= 2 || cpu->gpr[17] != es_ovl_base[side]) return;
+    if (es_variant_loading(side)) es_apply_teleport(side);
+    else if (xc_loading(side, XC_SAGAT)) {
+        sagat_apply_throws(side);
+        sagat_apply_specials(side);
+        sagat_apply_supers(side);
+        sagat_apply_voice(side);
+    }
+}
+
+PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
+    static const char id[] = "explusalpha.extra-characters";
+    (void)psx_mod_register_activation_plugin(id, evil_sakura_activate);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_HOVER, ES_WORD_HOVER, evil_sakura_hover);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CONFIRM, ES_WORD_CONFIRM,
+                                              evil_sakura_confirm);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CURSOR, ES_WORD_CURSOR,
+                                              evil_sakura_cursor);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC1, ES_WORD_PAC, evil_sakura_pac1);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC2, ES_WORD_PAC, evil_sakura_pac2);
+    (void)psx_mod_register_instruction_plugin(id, ES_SITE_OVL, ES_WORD_OVL, evil_sakura_overlay);
+    sagat_register(id);                  /* skeleton, draw, object, anim A/B, pose 1..4, voice, pain, shock enter/leave */
+    fighter_names_register(id);          /* HUD name sprite u1, v1, u2, v2 */
+}

@@ -178,9 +178,14 @@ psxrecomp_add_game_runtime(psx-runtime
 )
 set_target_properties(psx-runtime PROPERTIES ENABLE_EXPORTS TRUE WIN32_EXECUTABLE TRUE)
 target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/player_nameplates.cpp"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/random_stages.c"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_characters.c"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/ex2_fighter.c")
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/random_stages/random_stages.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/extra_characters.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/ex2/ex2_fighter.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/fighter_names/fighter_names.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_model.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_moves.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_voice.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/evil_sakura/evil_sakura.c")
 # The retained set is linked with --export-all-symbols. The AOT set has far more
 # symbols than a PE export table holds (ld: "export ordinal too large"), and the
 # build runs with overlay_cache = false, so nothing loads a DLL that imports them;

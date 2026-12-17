@@ -10,7 +10,7 @@ static void psx_mod_write_byte(uint32_t a, uint8_t v) { g_mem[a - BASE] = v; }
 static uint16_t psx_mod_read_half(uint32_t a) { return (uint16_t)(g_mem[a - BASE] | (g_mem[a - BASE + 1] << 8)); }
 static void psx_mod_write_half(uint32_t a, uint16_t v) { g_mem[a - BASE] = (uint8_t)v; g_mem[a - BASE + 1] = (uint8_t)(v >> 8); }
 
-#include "../../sagat_ball_shock.h"
+#include "../../extra_mods/extra_characters/sagat/sagat_ball_shock.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FALHA linha %d: %s\n", __LINE__, #c); ++fails; } } while (0)

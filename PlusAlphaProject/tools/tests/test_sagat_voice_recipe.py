@@ -212,7 +212,7 @@ class RealDiscs(unittest.TestCase):
         self.assertTrue(V.check(self.files))
 
     def test_committed_header_is_current(self):
-        header = (TOOLS.parent / "sagat_voice_recipe.h").read_text(encoding="utf-8")
+        header = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_voice_recipe.h").read_text(encoding="utf-8")
         self.assertEqual(header, V.emit_header(self.files))
 
     def test_header_has_numbers_and_recipe_words_only(self):
@@ -232,7 +232,7 @@ class RealDiscs(unittest.TestCase):
     def test_block_does_not_overlap_the_other_recipes(self):
         seen = 0
         for name, tag in (("sagat_throw_recipe.h", "SG"), ("sagat_special_recipe.h", "SP"), ("sagat_super_recipe.h", "SU")):
-            text = (TOOLS.parent / name).read_text(encoding="utf-8")
+            text = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / name).read_text(encoding="utf-8")
             for side in (1, 2):
                 d = V.SIDE_DELTA * (side - 1)
                 for m in re.finditer(rf"{tag}_BLOCK2?_BASE_SIDE{side} 0x([0-9A-F]+)u\s*\nstatic const uint32_t \w+\[(\d+)\]",

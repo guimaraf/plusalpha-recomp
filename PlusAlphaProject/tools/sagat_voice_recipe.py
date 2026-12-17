@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Receita das vozes do Sagat no slot do Ryu do EX Plus Alpha (docs/IMPORTAR_LUTADOR_EX2.md, etapa 6).
 
-O que o plugin (`extra_characters.c`) faz, e o que esta receita gera e confere:
+O que o plugin (`extra_mods/extra_characters/sagat/sagat_voice.c`) faz, e o que esta receita gera e confere:
 
   - O banco de som do lado do Sagat e o do EX2 (`PLSND/P16S.PAC`), no lugar de `SND/P0CS.PAC`: o gancho em 0x801683D8 (logo
     depois da leitura do arquivo em 0x8008CA00, na funcao 0x80168348 que carrega o banco de cada lutador) troca o
@@ -326,7 +326,7 @@ def check(files):
             need(stock.r32(addr) == old, f"lado {side + 1}: palavra original diferente em 0x{addr:08X}")
     # o bloco nao pisa nas outras receitas: ler os cabecalhos gerados
     for tag, name in (("SG", "sagat_throw_recipe.h"), ("SP", "sagat_special_recipe.h"), ("SU", "sagat_super_recipe.h")):
-        path = TOOLS_DIR.parent / name
+        path = TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "sagat" / name
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
@@ -487,7 +487,7 @@ def main(argv=None):
     sub.add_parser("check")
     sub.add_parser("list")
     h = sub.add_parser("header")
-    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "sagat_voice_recipe.h"))
+    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_voice_recipe.h"))
     args = ap.parse_args(argv)
     files = load_files()
     if args.cmd == "check":

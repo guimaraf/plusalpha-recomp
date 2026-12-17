@@ -54,7 +54,7 @@ class Pure(unittest.TestCase):
         self.assertTrue(F.check(disc=False))
 
     def test_committed_header_is_current(self):
-        self.assertEqual((TOOLS.parent / "fighter_names_recipe.h").read_text(encoding="utf-8"), F.emit_header())
+        self.assertEqual((TOOLS.parent / "extra_mods" / "extra_characters" / "fighter_names" / "fighter_names_recipe.h").read_text(encoding="utf-8"), F.emit_header())
 
     def test_header_size(self):
         text = F.emit_header()

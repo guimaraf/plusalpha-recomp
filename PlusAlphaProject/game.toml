@@ -19,20 +19,20 @@ out_dir = "generated-online"
 strict = true
 discovery = "reachable"
 # Guarded instruction hooks of the port's own mods.
-# Random Stages (random_stages.c): stage id store and music fighter-id store of
+# Random Stages (extra_mods/random_stages/random_stages.c): stage id store and music fighter-id store of
 # the pre-fight handler (0x80172F94, 0x80173354).
-# Extra Characters (extra_characters.c): select-screen hover id, confirmed id and
+# Extra Characters (extra_mods/extra_characters/extra_characters.c, sagat/, evil_sakura/): select-screen hover id, confirmed id and
 # cursor color (0x80178E38, 0x80178EAC, 0x8017AC60); first instruction after each
 # fighter PAC read (0x8018E4F0, 0x8018E5D0) and after the overlay read (0x8018ED60);
 # fighter setup right after the bone offsets pointer is loaded (0x80163DDC); entry of
 # the fighter body draw (0x8010C1E0), where Sagat's joint skin is recomputed; fighter
 # object loop (0x80167E58), where Sagat's side drops Ryu's headband object; around the
 # ball x ball collision pass (0x80122900 before the jal, 0x80122908 right after it), where
-# Sagat's balls swap y and radius for the EX2 shock sphere (sagat_ball_shock.h).
-# Sagat's voices (extra_characters.c, sagat_voice_recipe.h): right after the sound bank file is read
+# Sagat's balls swap y and radius for the EX2 shock sphere (extra_mods/extra_characters/sagat/sagat_ball_shock.h).
+# Sagat's voices (extra_mods/extra_characters/sagat/sagat_voice.c, sagat_voice_recipe.h): right after the sound bank file is read
 # (0x801683D8, where his EX2 bank replaces Ryu's), the voice function's lines pointer load (0x801687A8) and
 # the pain function's table base (0x80168A4C), which move to Sagat's lines only on his side.
-# Fight HUD names (fighter_names_recipe.h): the four byte stores of the name sprite's u/v in the HUD init
+# Fight HUD names (extra_mods/extra_characters/fighter_names/fighter_names_recipe.h): the four byte stores of the name sprite's u/v in the HUD init
 # (0x80112374, 0x80112398 side 1; 0x80112C44, 0x80112C68 side 2).
 mod_instruction_sites = ["0x80172F94", "0x80173354", "0x8010C1E0", "0x80163DDC", "0x80167E58", "0x8011562C", "0x80115870", "0x80115A5C", "0x80115BD8", "0x80116334", "0x801168F4", "0x80178E38", "0x80178EAC", "0x8017AC60", "0x8018E4F0", "0x8018E5D0", "0x8018ED60", "0x80122900", "0x80122908", "0x801683D8", "0x801687A8", "0x80168A4C", "0x80112374", "0x80112398", "0x80112C44", "0x80112C68"]
 

@@ -777,8 +777,8 @@ class RealDiscs(unittest.TestCase):
     def test_earlier_checks_still_pass_and_their_headers_are_unchanged(self):
         self.assertTrue(TR.check(self.files))
         self.assertTrue(S.check(self.files))
-        self.assertEqual((TOOLS.parent / "sagat_throw_recipe.h").read_text(encoding="utf-8"), TR.emit_header(self.files))
-        self.assertEqual((TOOLS.parent / "sagat_special_recipe.h").read_text(encoding="utf-8"), S.emit_header(self.files))
+        self.assertEqual((TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_throw_recipe.h").read_text(encoding="utf-8"), TR.emit_header(self.files))
+        self.assertEqual((TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_special_recipe.h").read_text(encoding="utf-8"), S.emit_header(self.files))
 
     def test_ids_and_records_are_the_expected_ones_and_nothing_already_given_moved(self):
         self.assertEqual(self.sp_ids, IDS)
@@ -790,7 +790,7 @@ class RealDiscs(unittest.TestCase):
         self.assertGreater(min(self.recs), max(self.sp_recs))
 
     def test_committed_header_is_current(self):
-        header = (TOOLS.parent / "sagat_super_recipe.h").read_text(encoding="utf-8")
+        header = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_super_recipe.h").read_text(encoding="utf-8")
         self.assertEqual(header, U.emit_header(self.files))
 
     def test_header_keeps_no_game_bytes_but_the_computed_words(self):
@@ -806,7 +806,7 @@ class RealDiscs(unittest.TestCase):
     def test_header_area_hashes_and_the_plugin_agree_with_the_stock_overlay_words(self):
         """Os hashes do cabecalho sao os das palavras originais da area morta de cada lado (o plugin calcula o mesmo FNV-1a) e o
         plugin usa os nomes que o cabecalho gera."""
-        text = (TOOLS.parent / "sagat_super_recipe.h").read_text(encoding="utf-8")
+        text = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_super_recipe.h").read_text(encoding="utf-8")
         for side in (0, 1):
             rec = U.Recipe(side, self.sp_ids, self.super_ids, self.recs, U.area2_stock(self.files, side))
             m = re.search(rf"su_area2_side{side + 1} = \{{0x([0-9A-F]+)u, (\d+)u, 0x([0-9A-F]+)u, 0x([0-9A-F]+)u, 0x([0-9A-F]+)u\}}", text)
@@ -817,7 +817,7 @@ class RealDiscs(unittest.TestCase):
             stock = U.area2_stock(self.files, side)
             self.assertEqual((head, tail), (U.fnv32(stock[:nwords]), U.fnv32(stock[nwords:])))
             self.assertEqual((end - base) // 4, len(stock))
-        plugin = (TOOLS.parent / "extra_characters.c").read_text(encoding="utf-8")
+        plugin = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_moves.c").read_text(encoding="utf-8")
         for needle in ("su_area2_side1", "su_area2_side2", "su_block2_side1", "su_block2_side2", "su_guards_side1",
                        "su_guards_side2", "SU_EXPECT_ANIMS", "su_fnv(", "sagat.supers_guard"):
             self.assertIn(needle, plugin)

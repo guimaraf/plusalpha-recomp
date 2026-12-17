@@ -186,12 +186,16 @@ Primeiro lutador importado de outro jogo. Nesta etapa ele tem o **corpo, a textu
 | Arquivo | Papel |
 |---|---|
 | `tools/model_view2/ex2_to_alpha.py` | Conversor de referência (Python): documenta cada decisão, gera o PAC para conferência (`--check`, `--out`) |
-| `PlusAlphaProject/ex2_fighter.c` / `.h` | O mesmo conversor em C, usado pelo plugin no jogo; leitor de ISO 9660 sobre o disco doador |
-| `PlusAlphaProject/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c`): seleção comum, Evil Sakura e Sagat |
+| `PlusAlphaProject/extra_mods/extra_characters/ex2/ex2_fighter.c` / `.h` | O mesmo conversor em C, usado pelo plugin no jogo; leitor de ISO 9660 sobre o disco doador |
+| `PlusAlphaProject/extra_mods/extra_characters/extra_characters.c` / `.h` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c`): núcleo com a seleção comum e o despacho dos passos de carga; o `.h` é a interface interna |
+| `PlusAlphaProject/extra_mods/extra_characters/sagat/` | `sagat_model.c` (PAC, esqueleto, pele, animações), `sagat_moves.c` (arremessos, especiais, supers, esfera de choque), `sagat_voice.c` (voz), `sagat.h` e as receitas `sagat_*_recipe.h` |
+| `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/`, `fighter_names/` | Evil Sakura (`evil_sakura.c`) e nomes da HUD (`fighter_names.c`), cada um com a sua receita |
 | `mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` | Feature `extra-characters` e o recurso opcional `ex2-disc` |
 | `tools/tests/test_ex2_to_alpha.py` | Testes do conversor (os de disco real são pulados sem `disc-a` e `disc-ex2`) |
 
 O conversor recebe o id do lutador do EX2 e o slot do α como parâmetros; nada nele é próprio do Sagat. O C e o Python geram os mesmos bytes (conferido nas três roupas, 251.264 bytes cada).
+
+Os arquivos de um lutador novo ficam numa pasta própria em `PlusAlphaProject/extra_mods/extra_characters/<lutador>/` (código, receitas `.h` e um `.h` interno), ligada ao núcleo e ao `CMakeLists.txt`; o passo a passo está em `PlusAlphaProject/extra_mods/README.md`.
 
 ### Disco do EX2 como mídia doadora
 
@@ -234,7 +238,7 @@ Dois defeitos encontrados no caminho, ambos no código do jogo, não no runtime:
 
 ### Animações (2026-12-16)
 
-Arquivos: `tools/model_view2/ex2_anims.py` (referência, documenta o formato), a parte "animation bank" de `ex2_fighter.c` (o mesmo em C, conferido byte a byte com o Python nas três roupas) e os ganchos em `extra_characters.c`.
+Arquivos: `tools/model_view2/ex2_anims.py` (referência, documenta o formato), a parte "animation bank" de `extra_mods/extra_characters/ex2/ex2_fighter.c` (o mesmo em C, conferido byte a byte com o Python nas três roupas) e os ganchos em `extra_characters.c`.
 
 - **Por que as poses ficam fora da RAM:** no formato do α cada pose tem de 79 a 88 bytes; o banco do Sagat ocuparia `0x253E1` bytes mesmo sem as animações não usadas, contra `0x1CE10` do Ryu, e a janela do lutador só tinha ~1 KB livre. A conversão em si não perde nada: os dois jogos guardam os ângulos com a mesma precisão (X e Y em passos de 2, Z em passos de 4); o EX2 só comprime.
 - **Seção 0 do PAC:** só o índice, os registros e os quadros (`0x6650` bytes desde a divisão da vitória; `0x6634` só com os apelidos; antes `0x692C`). O u32 de cada quadro é `0x04000000 | índice` numa tabela de 2.991 poses (`0x39FAE` bytes; 2.990 e `0x39F5C` só com os apelidos; antes 3.080 e `0x3BB28`) que fica no plugin. O jogo só testa o bit 27 desse u32 (terminadores), e nenhum deslocamento real chega ao bit 26. A parte residente do PAC caiu de `0x2D7B8` para `0x172D4` (`0x16FE8` só com os apelidos de vitória; `0x17004` com a divisão da `0x307`).
@@ -302,7 +306,7 @@ Reação dos tiros: a do Hadou-Ken (`0x08`), padrão aplicado na fase 1; pode se
 
 #### Fase 1 (colisores e dano), implementada (2026-12-16)
 
-Só dados no PAC convertido: `tools/model_view2/ex2_hits.py` (referência, documenta as regras), o bloco "hit data" de `ex2_fighter.c` (o mesmo em C; mesmos bytes nas três roupas, `161.380` bytes cada desde a divisão da vitória; `162.112` antes) e a chamada em `ex2_to_alpha.build()` (`info["golpes"]`). Nenhum código do jogo mudou. Os especiais continuam os do Ryu.
+Só dados no PAC convertido: `tools/model_view2/ex2_hits.py` (referência, documenta as regras), o bloco "hit data" de `extra_mods/extra_characters/ex2/ex2_fighter.c` (o mesmo em C; mesmos bytes nas três roupas, `161.380` bytes cada desde a divisão da vitória; `162.112` antes) e a chamada em `ex2_to_alpha.build()` (`info["golpes"]`). Nenhum código do jogo mudou. Os especiais continuam os do Ryu.
 
 - **Seção 6 mesclada:** a do Ryu inteira, menos os `0xA0` bytes iniciais (20 esferas do corpo), que são do Sagat. Nenhum índice do Ryu muda (a bola do Hadou-Ken usa os registros `0x1A..0x1C` por índice fixo no EXE).
 - **Slots livres do Ryu:** registro livre = igual ao registro de preenchimento (o que mais se repete, 198 cópias) e não referenciado por entrada do Ryu; esfera livre = 8 bytes zero e não referenciada (198 registros, 176 esferas de ataque e 246 de corpo livres). Cada índice do Sagat citado pelas entradas novas recebe o primeiro slot livre, em ordem crescente, por tipo, sem deduplicar. Usados: **30 registros** (`0x33..0x3F`, `0x47..0x56` e `0x5B`), **73 esferas de ataque** e **11 de corpo extras**; sobram 168, 103 e 235. Os índices que só a entrada de uma animação comum pede (a `0x206` do Sagat, que a `0x207` do Ryu passou a exibir: registro `0x16`, esferas de ataque `6`, `7` e `8`) são alocados **depois de tudo**, inclusive dos registros de arremesso (`ex2_hits.build_hits`; `hit_allocate_more` em C), para que nenhum índice já distribuído mude de lugar: o registro `0x16` ficou em `0x5B` e as esferas em `150`..`152` (`0x96`..`0x98`), sem deslocar o resto (`sagat_throw_recipe.h` continua igual).
@@ -347,7 +351,7 @@ Campos do lutador: `+0x1D9`→`+0x1D5` (flags da animação), `+0x1E0`→`+0x1DA
 - **Chute:** `0x322`/`0x323` na pega, com o primeiro golpe (registro 1) no quadro `0x2F`; laço de joelhadas `0x349` (quem arremessa) e `0x34B` (adversário) com registro 2 no quadro `0x25`, contagem de botões (limites `30, 60, 80, 6000`) e uma volta por animação completa; no fim `0x34A`/`0x34C` com o registro `0x11`, poeira e tremor no quadro `0x26`, e o adversário é solto no estado `0x1A` com `+0x1517 = 1`, `+0x1518 = 0x15` e giro de `0x400`. Os ids `0x349`..`0x34C` são os servidos para as animações `0x326`, `0x327`, `0x329` e `0x32A` do EX2 (calculados pelo mesmo código do conversor).
 - **Roteiros e limites:** os 28 números de 16 bits foram escolhidos como dados documentados na receita, e não copiados do disco do EX2 em tempo de execução: são poucos, evitam uma dependência a mais na hora da aplicação e o `check` os compara com o overlay do EX2.
 
-**Registros de golpe** (`ex2_hits.THROW_RECORDS`, `ex2_fighter.c`): os registros `0`, `1`, `2` e `0x11` da seção 0 do Sagat (o código os cita por índice; nenhuma animação os referencia) recebem os próximos slots livres, em ordem crescente, **depois** dos 29 já alocados para as entradas da seção 7: `0x57`, `0x58`, `0x59` e `0x5A` (os índices anteriores não mudam; o `0x5B`, da `0x207`, vem depois deles). Tradução: a reação `0x56` do registro 0 (só os arremessos do EX2 a usam) vira a `0x45` do α, a do arremesso do Ryu, cuja partida é vazia (`0x801B3408`); o `b1` do registro 0 é `8` (dano do α, sem tradução). O C confere que deu os mesmos slots e ids que a receita (`throw_rec` e `throw_anim`).
+**Registros de golpe** (`ex2_hits.THROW_RECORDS`, `extra_mods/extra_characters/ex2/ex2_fighter.c`): os registros `0`, `1`, `2` e `0x11` da seção 0 do Sagat (o código os cita por índice; nenhuma animação os referencia) recebem os próximos slots livres, em ordem crescente, **depois** dos 29 já alocados para as entradas da seção 7: `0x57`, `0x58`, `0x59` e `0x5A` (os índices anteriores não mudam; o `0x5B`, da `0x207`, vem depois deles). Tradução: a reação `0x56` do registro 0 (só os arremessos do EX2 a usam) vira a `0x45` do α, a do arremesso do Ryu, cuja partida é vazia (`0x801B3408`); o `b1` do registro 0 é `8` (dano do α, sem tradução). O C confere que deu os mesmos slots e ids que a receita (`throw_rec` e `throw_anim`).
 
 **Diferenças em relação ao EX2** (todas deliberadas, nenhuma inventa lógica):
 
@@ -400,8 +404,8 @@ Implementada e conferida estaticamente (receitas, testes, compilação sintátic
 |---|---|
 | `tools/sagat_voice_recipe.py` / `sagat_voice_recipe.h` | Receita nova: bloco de código dos normais, troca de uma palavra, tabela das chamadas do α que o Sagat ainda recebe, sorteios de vitória e a auditoria (o `check` exige que cada `jal` de voz do disco esteja numa tabela) |
 | `tools/sagat_{throw,special,super}_recipe.py` e `.h` | Só os índices de voz (`VOICES`); o `check` da receita das vozes compara cada um com o `addiu a2` do overlay do EX2 |
-| `ex2_fighter.c` / `.h` | `ex2_voice`: lê do disco do EX2 o banco, as linhas de voz e as de dor (nenhum byte do EX2 fica no repositório) |
-| `extra_characters.c` | Três ganchos de instrução e a gravação do bloco (`sagat_bank_hook`, `sagat_voice_line`, `sagat_pain_line`, `sagat_apply_voice`) |
+| `extra_mods/extra_characters/ex2/ex2_fighter.c` / `.h` | `ex2_voice`: lê do disco do EX2 o banco, as linhas de voz e as de dor (nenhum byte do EX2 fica no repositório) |
+| `extra_mods/extra_characters/sagat/sagat_voice.c` | Três ganchos de instrução e a gravação do bloco (`sagat_bank_hook`, `sagat_voice_line`, `sagat_pain_line`, `sagat_apply_voice`) |
 | `game.toml` | `mod_instruction_sites` ganhou `0x801683D8`, `0x801687A8`, `0x80168A4C` (o código gerado precisa ser regenerado) |
 | `tools/tests/test_sagat_voice_recipe.py`, `test_ex2_fighter_parity.{c,py}` | Testes (simulação do bloco, tabela, cabeçalho em dia, paridade do `ex2_voice` com o disco) |
 
@@ -500,7 +504,7 @@ Sites para rastrear na porta de debug: `0x80168788` (a0 = `id * 4` depois do `sl
 
 Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado do Sagat ("Sagat"), o lado da Evil Sakura ("E.Saku") e o Evil Ryu, id `0x12` ("E.Ryu", sempre que o plugin está ativo) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. Seleção, tela de VS e vitória mantêm o nome original.
 
-- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `fighter_names_recipe.h` e `check` confere formato e paleta.
+- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `extra_mods/extra_characters/fighter_names/fighter_names_recipe.h` e `check` confere formato e paleta.
 - Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
 
 ## Fatos úteis sobre o EX2

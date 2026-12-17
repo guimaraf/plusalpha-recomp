@@ -22,8 +22,9 @@ O restante é a Sakura: vozes, golpes, nome, retrato, cenário e música continu
 
 | Arquivo | Papel |
 |---|---|
-| `PlusAlphaProject/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c` e `explusalpha.evil-sakura`): seleção comum dos extras e callbacks de instrução |
-| `PlusAlphaProject/evil_sakura_recipe.h` | Receita gerada: posições, tamanhos, CRCs, palavras novas e cores |
+| `PlusAlphaProject/extra_mods/extra_characters/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c` e `explusalpha.evil-sakura`): núcleo com a seleção comum dos extras e o despacho dos passos de carga (interface em `extra_characters.h`) |
+| `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/evil_sakura.c` | Cores, teletransporte e Hadouken aéreo da Evil Sakura |
+| `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/evil_sakura_recipe.h` | Receita gerada: posições, tamanhos, CRCs, palavras novas e cores |
 | `PlusAlphaProject/tools/evil_sakura_recipe.py` | Gera e confere a receita (`check`, `header`, `preview`, `live`) |
 | `PlusAlphaProject/mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` | Feature `extra-characters` e plugin (antes pacote `explusalpha.versus.evil-sakura`, feature `evil-sakura`; quem tinha o mod ligado precisa ligar de novo) |
 | `PlusAlphaProject/game.toml` | Endereços em `[recompiler] mod_instruction_sites` (seis da Evil Sakura; o Sagat acrescenta `0x80163DDC`, `0x8010C1E0` e `0x80167E58`) |
@@ -155,7 +156,7 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 
 Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado da Evil Sakura ("E.Saku"; o mesmo mecanismo mostra "Sagat" no lado do Sagat e "E.Ryu" no Evil Ryu, ver `IMPORTAR_LUTADOR_EX2.md`) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. Seleção, tela de VS e vitória mantêm o nome original.
 
-- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `fighter_names_recipe.h` e `check` confere formato e paleta.
+- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `extra_mods/extra_characters/fighter_names/fighter_names_recipe.h` (usado por `fighter_names.c`) e `check` confere formato e paleta.
 - Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
 
 ## Trabalho futuro
@@ -177,7 +178,7 @@ Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos
 ```
 cd PlusAlphaProject
 python tools/evil_sakura_recipe.py check                    # confere a receita contra o disco
-python tools/evil_sakura_recipe.py header                   # regenera evil_sakura_recipe.h
+python tools/evil_sakura_recipe.py header                   # regenera extra_mods/extra_characters/evil_sakura/evil_sakura_recipe.h
 python tools/evil_sakura_recipe.py preview saida.PAC        # PAC da Sakura com as cores novas
 python tools/evil_sakura_recipe.py live --port P --side N   # aplica o teleporte num jogo aberto
 ```

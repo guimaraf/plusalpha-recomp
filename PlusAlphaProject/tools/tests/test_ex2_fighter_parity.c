@@ -1,7 +1,7 @@
-/* Paridade C x Python do conversor do Sagat (ex2_fighter.c x tools/model_view2/ex2_to_alpha.py).
+/* Paridade C x Python do conversor do Sagat (extra_mods/extra_characters/ex2/ex2_fighter.c x tools/model_view2/ex2_to_alpha.py).
  *   t.exe <disco do EX2 (.bin, setores de 2352)> <PL/P0C.PAC do alpha> <SLUS_005.48> <pasta com P0C_EX2_16_<roupa>.PAC do Python>
  * Imprime, por roupa, o tamanho, o numero de bytes diferentes do PAC do Python e os ids e slots que as receitas citam.
- * Saida 0 so se as tres roupas sairem identicas. Compilar com: gcc -I<PlusAlphaProject> ex2_fighter.c este.c -lm */
+ * Saida 0 so se as tres roupas sairem identicas. Compilar com: gcc -I<PlusAlphaProject>/extra_mods/extra_characters/ex2 ex2_fighter.c este.c -lm */
 #include "ex2_fighter.h"
 #include <stdio.h>
 #include <stdlib.h>

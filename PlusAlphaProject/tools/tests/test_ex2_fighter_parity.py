@@ -12,6 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
+EX2 = PROJECT / "extra_mods" / "extra_characters" / "ex2"
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / "model_view2")]
 
 try:
@@ -47,7 +48,7 @@ class Parity(unittest.TestCase):
                 (d / f"P0C_EX2_16_{c}.PAC").write_bytes(pac)
                 built.append(info)
             exe = d / "parity.exe"
-            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", f"-I{PROJECT}", str(PROJECT / "ex2_fighter.c"),
+            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", f"-I{EX2}", str(EX2 / "ex2_fighter.c"),
                             str(HERE / "test_ex2_fighter_parity.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(T.DISC_E), str(d / "P0C.PAC"), str(d / "SLUS_005.48"), str(d)],
                                  capture_output=True, text=True)

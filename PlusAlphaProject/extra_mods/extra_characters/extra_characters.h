@@ -1,0 +1,46 @@
+/* Internal interface shared by the files of the Extra Characters plugin
+ * (extra_characters.c is the core; ex2/, sagat/, evil_sakura/ and fighter_names/
+ * hold one character or feature each). Nothing here is public to the rest of the
+ * port. */
+#pragma once
+
+#include <stdint.h>
+
+#include "ex2/ex2_fighter.h"
+
+#define XC_RYU           0x0Cu       /* the cell Sagat's variant hangs on */
+#define ES_PLAYER        0x801D4EA0u /* fighter struct, side 1; +2 = fighter id */
+#define ES_PLAYER_STEP   0x1528u
+#define ES_OVL_WINDOW    0xB800u     /* overlay base .. fighter PAC base */
+
+enum { XC_NONE, XC_EVIL_SAKURA, XC_SAGAT };
+
+extern const uint32_t es_ovl_base[2];   /* overlay base per side */
+extern const uint32_t es_pac_base[2];   /* fighter PAC base per side */
+
+/* shared state of Sagat (owned by sagat/sagat_model.c) */
+extern uint8_t sagat_side_live[2];      /* the side's PAC in RAM is Sagat's */
+extern uint8_t sagat_failed;            /* building Sagat's PAC failed: the variant is withdrawn */
+
+/* core (extra_characters.c) */
+int xc_ex2_disc(Ex2Disc* disc);                       /* the optional "ex2-disc" resource, when present */
+int xc_loading(uint32_t side, uint8_t variant);       /* the side confirmed `variant` and is loading its cell's fighter */
+void es_store(uint32_t side, uint32_t address, uint32_t value);   /* word write; overlay window goes through the code path */
+
+/* Evil Sakura (evil_sakura/evil_sakura.c) */
+void es_apply_colors(uint32_t side);                  /* fighter PAC, right after the read */
+void es_apply_teleport(uint32_t side);                /* fighter overlay, right after the read */
+int es_ryu_pac(const uint8_t** data, uint32_t* size); /* Ryu's stock PAC from the player's disc (Sagat's template) */
+
+/* Sagat (sagat/) */
+void sagat_register(const char* id);                  /* instruction hooks of the whole of Sagat, in registration order */
+void sagat_reset(void);                               /* plugin activation */
+void sagat_apply_pac(uint32_t side);                  /* fighter PAC, right after the read */
+void sagat_apply_throws(uint32_t side);               /* fighter overlay, right after the read, in this order: */
+void sagat_apply_specials(uint32_t side);
+void sagat_apply_supers(uint32_t side);
+void sagat_apply_voice(uint32_t side);
+
+/* fight HUD names (fighter_names/fighter_names.c) */
+void fighter_names_register(const char* id);
+void fighter_names_reset(void);

@@ -682,7 +682,7 @@ class RealDiscs(unittest.TestCase):
 
     def test_throw_check_still_passes_and_its_header_is_unchanged(self):
         self.assertTrue(TR.check(self.files))
-        header = (TOOLS.parent / "sagat_throw_recipe.h").read_text(encoding="utf-8")
+        header = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_throw_recipe.h").read_text(encoding="utf-8")
         self.assertEqual(header, TR.emit_header(self.files))
 
     def test_ids_and_records_are_the_expected_ones(self):
@@ -691,7 +691,7 @@ class RealDiscs(unittest.TestCase):
         self.assertGreater(min(self.recs), max(TR.throw_inputs(self.files["ryu_pac"], self.files["sag_pac"])[1].values()))
 
     def test_committed_header_is_current(self):
-        header = (TOOLS.parent / "sagat_special_recipe.h").read_text(encoding="utf-8")
+        header = (TOOLS.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_special_recipe.h").read_text(encoding="utf-8")
         self.assertEqual(header, S.emit_header(self.files))
 
     def test_header_keeps_no_game_bytes_but_the_computed_words(self):

@@ -1951,7 +1951,7 @@ def main(argv=None):
     sub.add_parser("check")
     sub.add_parser("list")
     h = sub.add_parser("header")
-    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "sagat_super_recipe.h"))
+    h.add_argument("out", nargs="?", default=str(TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "sagat" / "sagat_super_recipe.h"))
     args = ap.parse_args(argv)
     files = TR.load_files()
     if args.cmd == "check":
