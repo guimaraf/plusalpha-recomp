@@ -81,7 +81,7 @@ class Pure(unittest.TestCase):
             self.assertGreaterEqual(i, data)
             self.assertIn(a.words[i] >> 26, (15, 9, 2, 3), hex(a.words[i]))      # lui, addiu (enderecos), j e jal (alvos)
         for (xa, na, oa), (xb, nb, ob) in zip(a.patches, b.patches):
-            if xa in (S.ENTRY1, S.SEMPU_HANDLER) or S.DISPATCH <= xa < S.DISPATCH + 0x40:    # ponteiros de overlay
+            if xa in (S.ENTRY1, S.SEMPU_HANDLER, S.CRHK_ENTRY) or S.DISPATCH <= xa < S.DISPATCH + 0x40:    # ponteiros de overlay
                 self.assertEqual((xb, nb, ob), (xa + S.SIDE_DELTA, na + S.SIDE_DELTA, oa + S.SIDE_DELTA))
             else:                                                                 # palavras de dados: so o endereco muda
                 self.assertEqual((xb, nb, ob), (xa + S.SIDE_DELTA, na, oa))
@@ -107,6 +107,37 @@ class Pure(unittest.TestCase):
         # o estado 2 (contra-ataque) e os supers nao sao tocados
         self.assertNotIn(S.DISPATCH + 8, addrs)
         self.assertNotIn(S.DISPATCH + 4 * 5, addrs)
+
+    def test_crouching_hard_kick_entry_points_to_the_no_cancel_stub(self):
+        for side in (0, 1):
+            rec = S.Recipe(side, IDS)
+            d = rec.d
+            by_addr = {a: (n, o) for a, n, o in rec.patches}
+            self.assertEqual(S.CRHK_ENTRY, 0x80043290)
+            self.assertEqual(by_addr[S.CRHK_ENTRY + d], (rec.labels["crhk"], 0x800447F8 + d))   # a generica (lado 2 relocada)
+            self.assertLess(rec.patches.index((S.CRHK_ENTRY + d,) + by_addr[S.CRHK_ENTRY + d]),
+                            rec.patches.index((S.DISPATCH + d,) + by_addr[S.DISPATCH + d]))     # antes do despacho dos especiais
+            self.assertEqual(S.static_problems(rec), [])
+
+    def test_crouching_hard_kick_stub_saturates_the_cancel_counter_only_for_anim_0x31E(self):
+        rec = S.Recipe(0, IDS)
+        generic = 0x800447F8
+        for anim, counter, want in ((0x31E, 6, 0x7F), (0x31E, 0x85, 0xFF), (0x31B, 6, 6), (0x200, 0, 0)):
+            sim = mips_sim.Sim()
+            sim.load(rec.base, struct.pack(f"<{len(rec.words)}I", *rec.words))
+            sim.poke(FIGHTER + 0x1D6, 2, anim)
+            sim.poke(FIGHTER + 0x1521, 1, counter)
+            sim.r[4] = FIGHTER
+            sim.r[31] = mips_sim.END
+            pc = rec.labels["crhk"]
+            for _ in range(20):
+                pc = sim.step(pc)
+                if pc == generic:
+                    break
+            self.assertEqual(pc, generic)                                      # sempre segue para a rotina generica
+            self.assertEqual(sim.r[4], FIGHTER)                                # a0 e ra intactos
+            self.assertEqual(sim.r[31], mips_sim.END)
+            self.assertEqual(sim.rd(FIGHTER + 0x1521, 1), want)
 
     def test_only_two_ryu_code_words_are_swapped_and_both_become_nop(self):
         for side in (0, 1):

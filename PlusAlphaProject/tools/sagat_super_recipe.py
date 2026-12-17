@@ -8,7 +8,7 @@ overlay do EX2 (`OVL/PL16_1.OVL`: Guard Break 0x8002ECF8, Tiger Cannon 0x8002F68
 0x8002FC4C) sao traduzidas, instrucao por instrucao, para o MIPS do alpha; a ferramenta monta, confere e gera
 `sagat_super_recipe.h` (so palavras), e o plugin grava tudo so no lado em que o Sagat foi escolhido, com guarda das palavras
 originais. O lado 2 soma 0x49A00 a todo endereco do overlay (as chamadas ao executavel nao mudam). Dois blocos por lado:
-  - bloco 1 (AREA, 0x8004DCF0): Guard Break, Tiger Cannon e a decisao; depois do bloco dos especiais e antes do PAC (so ~0x530 B);
+  - bloco 1 (AREA, 0x8004DD10): Guard Break, Tiger Cannon e a decisao; depois do bloco dos especiais e antes do PAC (so ~0x530 B);
   - bloco 2 (AREA2, 0x80046C20..0x8004796F): Tiger Raid e Tiger Cyclone com os dados copiados do EX2 e o rascunho deles, na
     AREA MORTA do Evil Ryu (0xD54 B). Ela e morta no lado do Sagat (id 0xC): as unicas referencias do overlay do Ryu e do
     executavel sao as entradas [8..15] do despacho 0x800433C4 (estados 8..15: 9 e a do Tiger Fake, reapontada pelos especiais,
@@ -104,7 +104,7 @@ import sagat_throw_recipe as TR  # noqa: E402
 
 asm = SP.asm
 OVL_BASE, PAC_BASE, SIDE_DELTA = TR.OVL_BASE, TR.PAC_BASE, TR.SIDE_DELTA
-AREA = 0x8004DCF0                          # logo depois do bloco dos especiais (termina em 0x8004DCE4), alinhado em 16
+AREA = 0x8004DD10                          # logo depois do bloco dos especiais (termina em 0x8004DD08), alinhado em 16
 AREA_END = PAC_BASE[0]                     # 0x8004E800: o PAC do lutador comeca ai
 DISPATCH = SP.DISPATCH                     # 0x800433C4: tabela por +0x1517 (16 palavras)
 RYU_DECIDE = SP.RYU_DECIDE

@@ -14,9 +14,9 @@ static const uint8_t sp_expect_rec[9] = {92u, 93u, 94u, 95u, 96u, 97u, 98u, 99u,
 typedef struct { uint32_t addr, value, old; } SpPatch;
 typedef struct { uint32_t addr, value; } SpGuard;
 
-/* Lado 1: bloco novo em 0x8004CED0 (901 palavras, ate 0x8004DCE4; decide 0x8004D010). */
+/* Lado 1: bloco novo em 0x8004CED0 (910 palavras, ate 0x8004DD08; decide 0x8004D010). */
 #define SP_BLOCK_BASE_SIDE1 0x8004CED0u
-static const uint32_t sp_block_side1[901] = {
+static const uint32_t sp_block_side1[910] = {
     0x000000E0u, 0x201A0060u, 0x00000140u, 0x201B0060u, 0x00000180u, 0x201C0060u,
     0x00000140u, 0x0000001Cu, 0x001D0000u, 0x00020000u, 0x00000150u, 0x0000001Cu,
     0x00250000u, 0x00020000u, 0x00000160u, 0x0000001Cu, 0x002D0000u, 0x00020000u,
@@ -167,7 +167,8 @@ static const uint32_t sp_block_side1[901] = {
     0x96050070u, 0x92020005u, 0x30A50001u, 0x24420001u, 0x0C05A1E2u, 0xA2020005u,
     0x0C045863u, 0x02002021u, 0x920201D5u, 0x00000000u, 0x30420001u, 0x10400003u,
     0x00000000u, 0x0C056791u, 0x02002021u, 0x8FBF0014u, 0x8FB00010u, 0x03E00008u,
-    0x27BD0018u,
+    0x27BD0018u, 0x948201D6u, 0x3401031Eu, 0x90831521u, 0x14410003u, 0x00000000u,
+    0x3463007Fu, 0xA0831521u, 0x080111FEu, 0x00000000u,
 };
 /* So leitura: o overlay tem de ser o do Ryu de sempre. */
 static const SpGuard sp_guards_side1[15] = {
@@ -188,7 +189,7 @@ static const SpGuard sp_guards_side1[15] = {
     {0x800431A4u, 0x09806000u},
 };
 /* Trocas, na ordem de gravacao: tabelas, despacho e, por ultimo, a entrada 1. */
-static const SpPatch sp_patches_side1[14] = {
+static const SpPatch sp_patches_side1[15] = {
     {0x800431B8u, 0x40002000u, 0xC0004000u},
     {0x800431BCu, 0x06406000u, 0x06408000u},
     {0x800431F8u, 0x0000F000u, 0x0980F000u},
@@ -197,6 +198,7 @@ static const SpPatch sp_patches_side1[14] = {
     {0x80043320u, 0x0A040000u, 0x0A0C2400u},
     {0x8004B798u, 0x00000000u, 0xA6220016u},
     {0x8004B5F0u, 0x00000000u, 0xA62300AEu},
+    {0x80043290u, 0x8004DCE4u, 0x800447F8u},
     {0x800433C4u, 0x8004D2A8u, 0x80045480u},
     {0x800433C8u, 0x8004D634u, 0x8004572Cu},
     {0x800433D0u, 0x8004D94Cu, 0x80045B64u},
@@ -205,9 +207,9 @@ static const SpPatch sp_patches_side1[14] = {
     {0x80043004u, 0x8004D010u, 0x80044A60u},
 };
 
-/* Lado 2: bloco novo em 0x800968D0 (901 palavras, ate 0x800976E4; decide 0x80096A10). */
+/* Lado 2: bloco novo em 0x800968D0 (910 palavras, ate 0x80097708; decide 0x80096A10). */
 #define SP_BLOCK_BASE_SIDE2 0x800968D0u
-static const uint32_t sp_block_side2[901] = {
+static const uint32_t sp_block_side2[910] = {
     0x000000E0u, 0x201A0060u, 0x00000140u, 0x201B0060u, 0x00000180u, 0x201C0060u,
     0x00000140u, 0x0000001Cu, 0x001D0000u, 0x00020000u, 0x00000150u, 0x0000001Cu,
     0x00250000u, 0x00020000u, 0x00000160u, 0x0000001Cu, 0x002D0000u, 0x00020000u,
@@ -358,7 +360,8 @@ static const uint32_t sp_block_side2[901] = {
     0x96050070u, 0x92020005u, 0x30A50001u, 0x24420001u, 0x0C05A1E2u, 0xA2020005u,
     0x0C045863u, 0x02002021u, 0x920201D5u, 0x00000000u, 0x30420001u, 0x10400003u,
     0x00000000u, 0x0C056791u, 0x02002021u, 0x8FBF0014u, 0x8FB00010u, 0x03E00008u,
-    0x27BD0018u,
+    0x27BD0018u, 0x948201D6u, 0x3401031Eu, 0x90831521u, 0x14410003u, 0x00000000u,
+    0x3463007Fu, 0xA0831521u, 0x0802387Eu, 0x00000000u,
 };
 /* So leitura: o overlay tem de ser o do Ryu de sempre. */
 static const SpGuard sp_guards_side2[15] = {
@@ -379,7 +382,7 @@ static const SpGuard sp_guards_side2[15] = {
     {0x8008CBA4u, 0x09806000u},
 };
 /* Trocas, na ordem de gravacao: tabelas, despacho e, por ultimo, a entrada 1. */
-static const SpPatch sp_patches_side2[14] = {
+static const SpPatch sp_patches_side2[15] = {
     {0x8008CBB8u, 0x40002000u, 0xC0004000u},
     {0x8008CBBCu, 0x06406000u, 0x06408000u},
     {0x8008CBF8u, 0x0000F000u, 0x0980F000u},
@@ -388,6 +391,7 @@ static const SpPatch sp_patches_side2[14] = {
     {0x8008CD20u, 0x0A040000u, 0x0A0C2400u},
     {0x80095198u, 0x00000000u, 0xA6220016u},
     {0x80094FF0u, 0x00000000u, 0xA62300AEu},
+    {0x8008CC90u, 0x800976E4u, 0x8008E1F8u},
     {0x8008CDC4u, 0x80096CA8u, 0x8008EE80u},
     {0x8008CDC8u, 0x80097034u, 0x8008F12Cu},
     {0x8008CDD0u, 0x8009734Cu, 0x8008F564u},

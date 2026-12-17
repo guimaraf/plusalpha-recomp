@@ -234,8 +234,19 @@ class RealSagat(unittest.TestCase):
         offs = F.sections(self.ryu)
         pac, _ = self.built[0]
         table = struct.unpack_from("<11I", pac)
-        for s in (2, 4, 5, 8):
+        for s in (2, 5, 8):
             self.assertEqual(pac[table[s]:table[s] + offs[s + 1] - offs[s]], self.ryu[offs[s]:offs[s + 1]], s)
+        # section 4: only the ball sprite (first 32 rows, palette 0) differs from the slot's
+        a, b = pac[table[4]:table[4] + offs[5] - offs[4]], self.ryu[offs[4]:offs[5]]
+        self.assertEqual(len(a), len(b))
+        self.assertEqual(a[:20], b[:20])
+        self.assertEqual(a[20:52], self.kao[0xA600:0xA620])
+        self.assertEqual(a[52:544], b[52:544])
+        img = 8 + 12 + 512 + 12
+        for r in range(32):
+            for f in range(8):
+                self.assertEqual(a[img + 128 * r + 16 * f:img + 128 * r + 16 * f + 16], self.kao[(128 + r) * 128:(128 + r) * 128 + 16])
+        self.assertEqual(a[img + 128 * 32:], b[img + 128 * 32:])
         self.assertEqual(table[0], offs[0])                       # animacoes no mesmo lugar do slot
         self.assertEqual(table[9], table[3])
         self.assertEqual(table[10], table[3])

@@ -857,6 +857,28 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     return ok;
 }
 
+/* Fireball sprite: the slot's section 4 holds the Hadou-Ken frames in its first
+ * 32 rows (8 frames of 32x32, palette 0). Sagat's ball is the EX2 cell at
+ * (0,128) of the KAO page with the palette at KAO+0xA600; it replaces the 8 frames
+ * and the first palette. Returns the new section bytes (caller frees) or NULL. */
+#define EX2_KAO_BALL_V    128u
+#define EX2_KAO_BALL_PAL  0xA600u
+static uint8_t* ball_sprite_section(const uint8_t* sec, uint32_t n, const uint8_t* kao) {
+    if (n < 20 + 512 + 12 || rd32(sec + 8) != 12 + 512) return NULL;
+    const uint32_t img = 8 + 12 + 512;
+    const uint32_t stride = (uint32_t)rd16(sec + img + 8) * 2;   /* bytes per row, 4 bpp */
+    if (stride != 128 || rd16(sec + img + 10) < 32 || n < img + 12 + 32 * stride) return NULL;
+    uint8_t* out = (uint8_t*)malloc(n);
+    if (!out) return NULL;
+    memcpy(out, sec, n);
+    memcpy(out + 20, kao + EX2_KAO_BALL_PAL, 32);
+    for (uint32_t row = 0; row < 32; ++row)
+        for (uint32_t frame = 0; frame < 8; ++frame)
+            memcpy(out + img + 12 + row * stride + 16 * frame,
+                   kao + (EX2_KAO_BALL_V + row) * 128, 16);
+    return out;
+}
+
 /* ------------------------------------------------------------------ hit data (sections 6 and 7) */
 
 /* Same rules as tools/model_view2/ex2_hits.py, which documents them. */
@@ -1677,6 +1699,12 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (s == 9 || s == 10) { table[s] = table[3]; continue; }
         table[s] = head + body.n;
         if (s == 3) buf_put(&body, tim, img + 12 + 0x8000);
+        else if (s == 4) {
+            uint8_t* ball = ball_sprite_section(slot->pac + so[4], so[5] - so[4], kao);
+            if (!ball) { free(tim); FAIL("ball sprite"); }
+            buf_put(&body, ball, so[5] - so[4]);
+            free(ball);
+        }
         else buf_put(&body, slot->pac + so[s], so[s + 1] - so[s]);
         buf_pad4(&body);
     }

@@ -113,6 +113,15 @@ SEMPU_OLD = (0x800449B8, 0x00000318, 0x0A0C2400)       # rotina do Sempuu-Kyaku,
 SEMPU_NEW = (0x800447F8, 0x0000031B, 0x0A040000)       # as do estado 4: rotina comum, anim 0x31B, linha {0,0,4,0xA}
 # palavras do codigo do modo 0x12 que fazem a troca (conferidas, nunca gravadas): ori v0,zero,4 / ori v0,zero,0x12 / sb
 SEMPU_CODE = ((0x800446A4, 0x34020004), (0x800446AC, 0x34020012), (0x800446B0, 0xA2021517))
+# Rasteira forte (agachado+HK, animacao 0x31E): o estado 11 do modo 0x12 (rotina generica 0x800447F8; so o estado 11 serve a
+# 0x31E na tabela de animacoes) e cancelavel em especial/super no Ryu porque a permissao (0x8015D718) libera enquanto
+# `(+0x1521 & 0x7F) <= limite` (6 nos especiais, 0xF nos supers), e o contador (zerado ao iniciar o normal em 0x8015D6F0,
+# +1 por tique em 0x80153430 so fora do hitstop e parado em 0x7F) fica em 6 quando o chute acerta. O Sagat nao cancela: a
+# entrada 11 da tabela de rotinas aponta para `crhk`, que satura o contador (|= 0x7F) enquanto a animacao e a 0x31E e segue
+# para a rotina generica (a0 intacto). Fora da 0x31E ela e so um salto.
+CRHK_STATE, CRHK_ANIM = 11, 0x31E
+CRHK_ENTRY = HANDLER_TABLE + 4 * CRHK_STATE            # 0x80043290: 0x800447F8 (a generica)
+GENERIC_HANDLER = SEMPU_NEW[0]                         # 0x800447F8
 LAUNCH = 0x8004B5D8                        # lancamento da bola: lui a1 ; lhu a1,lo(a1) ; ... ; sh v1,0xae(s1)
 # O handler do tipo 0 (0x8004B154 -> 0x8004B528, chamado todo quadro do estado 0/1) recalcula o y da bola na ESPERA
 # (antes de +0x13A0 do dono) como a media dos dois ossos das maos (GTE; "peito") e, no lancamento, grava +0xAE = -u16 e
@@ -204,7 +213,7 @@ VECTOR_RANGE = TR.VECTOR_RANGE
 ALLOWED_VECTOR = {"shot": (0x139C, 0x13A0)}   # o Tiger Shot usa +0x139C/+0x13A0 como o Hadouken do Ryu
 
 # ordem das rotinas no bloco de codigo
-ROUTINES = ("decide", "ball_slot", "vscript", "thunk_hi", "thunk_lo", "shot", "blow", "crush", "fake")
+ROUTINES = ("decide", "ball_slot", "vscript", "thunk_hi", "thunk_lo", "shot", "blow", "crush", "fake", "crhk")
 LOCAL_JAL = {"ball_slot", "vscript"}
 
 
@@ -1217,7 +1226,23 @@ fk_end:
     addiu sp, sp, 0x18
 """
 
-ASM_CODE = ASM_DECIDE + ASM_BALL_SLOT + ASM_VSCRIPT + ASM_THUNKS + ASM_SHOT + ASM_BLOW + ASM_CRUSH + ASM_FAKE
+# rasteira forte sem cancelamento (entrada 11 do despacho do modo 0x12; a0 = lutador, a mesma chamada da rotina generica)
+ASM_CRHK = """
+crhk:
+    lhu   v0, 0x1d6(a0)             # id da animacao em curso
+    ori   at, zero, CRHK_ANIM
+    lbu   v1, 0x1521(a0)            # contador da janela de cancelamento (so e lido apos o atraso de carga abaixo)
+    bne   v0, at, ch_end
+    nop
+    ori   v1, v1, 0x7f              # (+0x1521 & 0x7F) = 0x7F: a permissao (limiar 6 ou 0xF) nega especiais e supers
+    sb    v1, 0x1521(a0)
+ch_end:
+    j     GENERIC_HANDLER
+    nop
+"""
+
+ASM_CODE = (ASM_DECIDE + ASM_BALL_SLOT + ASM_VSCRIPT + ASM_THUNKS + ASM_SHOT + ASM_BLOW + ASM_CRUSH + ASM_FAKE
+            + ASM_CRHK)
 
 
 class SpecialError(ValueError):
@@ -1309,6 +1334,8 @@ class Recipe:
         s["BLOW_ID"] = self.base + OFF["BLOW_ID"]
         s["HEIGHT_HW"] = HEIGHT_HW + self.d
         s["RYU_DECIDE"] = RYU_DECIDE + self.d
+        s["GENERIC_HANDLER"] = GENERIC_HANDLER + self.d
+        s["CRHK_ANIM"] = CRHK_ANIM
         return s
 
     def _build(self):
@@ -1348,6 +1375,8 @@ class Recipe:
         # a bola do Tiger Shot nao muda de altura entre a criacao, a espera e o lancamento (so nop; valem so para a bola)
         self.patches.append((HOLD_Y_STORE + d, 0, HOLD_Y_OLD))
         self.patches.append((LAUNCH_AE_STORE + d, 0, LAUNCH_AE_OLD))
+        # rasteira forte: entrada 11 do modo 0x12 -> `crhk` (antes do despacho dos especiais)
+        self.patches.append((CRHK_ENTRY + d, L["crhk"], GENERIC_HANDLER + d))
         for name, state in NEW_STATES.items():
             self.patches.append((DISPATCH + d + 4 * state, L[name], DISPATCH_OLD[state] + d))
         self.patches.append((ENTRY1 + d, L["decide"], RYU_DECIDE + d))
@@ -1418,7 +1447,8 @@ def routine_problems(rec, name, local=None, targets=(), vector=None, thunk_to=No
             if t not in exe_targets and t not in local and t != ryu:
                 out.append(f"{name}: jal para 0x{t:08X} desconhecido em 0x{pc:08X}")
         elif op == 2:
-            ok = start <= t < end or (name.startswith("thunk") and t == thunk_to)
+            ok = (start <= t < end or (name.startswith("thunk") and t == thunk_to)
+                  or (name == "crhk" and t == GENERIC_HANDLER + rec.d))
             if not ok:
                 out.append(f"{name}: j para 0x{t:08X} fora da rotina em 0x{pc:08X}")
         elif t is not None and not start <= t < end:
@@ -1438,7 +1468,7 @@ def routine_problems(rec, name, local=None, targets=(), vector=None, thunk_to=No
             off = w & 0xFFFF
             if VECTOR_RANGE[0] <= off < VECTOR_RANGE[1] and off not in allowed_vector.get(name, ()):
                 out.append(f"{name}: acesso a +0x{off:X} (vetor do motor) em 0x{pc:08X}")
-    if name == "thunk_hi" or name == "thunk_lo":
+    if name in ("thunk_hi", "thunk_lo", "crhk"):
         if words[-2] >> 26 != 2:
             out.append(f"{name}: nao termina em j")
         return out
@@ -1613,6 +1643,14 @@ def check(files):
              f"lado {side + 1}: linha de quadros do estado 4 nao e a esperada")
         need(struct.unpack_from("<H", o, ANIM_TABLE + 2 * NORMAL_MK_STATE + d - OVL_BASE[side])[0] == SEMPU_NEW[1],
              f"lado {side + 1}: id de animacao do estado 4 nao e 0x31B")
+    # rasteira forte: a entrada 11 e a generica nos dois lados, e so o estado 11 serve a animacao 0x31E no modo 0x12
+    for side in (0, 1):
+        d = SIDE_DELTA * side
+        o = ryu2 if side else ryu
+        need(u32(o, CRHK_ENTRY + d - OVL_BASE[side]) == GENERIC_HANDLER + d,
+             f"lado {side + 1}: entrada {CRHK_STATE} do modo 0x12 nao e a rotina generica")
+        anims = [k for k in range(0x13) if struct.unpack_from("<H", o, ANIM_TABLE + 2 * k + d - OVL_BASE[side])[0] == CRHK_ANIM]
+        need(anims == [CRHK_STATE], f"lado {side + 1}: estados do modo 0x12 com a animacao 0x{CRHK_ANIM:X}: {anims}")
     # os aliases de animacao do Blow e o id da cambalhota sao os do codigo do EX2 (0x31F -> 0x339)
     blow_ws = [u32(sag_ovl, o) for o in range(EX2_BLOW - EX2_OVL_BASE, EX2_ENDS[EX2_BLOW] - EX2_OVL_BASE, 4)]
     need({0x31F, 0x339, 0x31D} <= TR.constants(blow_ws), "ids da cambalhota do Blow diferentes do EX2")

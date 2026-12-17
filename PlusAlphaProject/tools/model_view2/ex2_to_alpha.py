@@ -47,6 +47,7 @@ DISC_A = PROJECT / "disc-a" / "Street Fighter EX Plus Alpha (USA).bin"
 DISC_E = PROJECT / "disc-ex2" / "Street Fighter EX2 Plus (USA).bin"
 EXE_A, EXE_E = "SLUS_005.48", "SLUS_011.05"
 RESIDENT_MAX = 0x8008CA00 - 0x8004E800        # do PAC do lado 1 ate o overlay do lado 2
+BALL_KAO_V, BALL_KAO_PAL = 128, 0xA600          # celula (0, 128) da bola do Tiger Shot/Cannon no KAO e sua paleta
 PAC_MAX = 0x4D0A4                               # maior PAC de lutador do alpha (Garuda): o fim do lado 2 cabe
 TPAGE = 0x28
 CLUT_BASE = 0x7800
@@ -286,6 +287,28 @@ def encode_parts(parts):
 
 # ------------------------------------------------------------------ textura
 
+def ball_sprite_section(sec, kao):
+    """Secao 4 do slot com a bola do EX2 no lugar dos 8 quadros do Hadou-Ken (32 primeiras linhas) e da paleta 0.
+
+    A bola do Sagat e a celula 32x32 em (0, 128) da pagina do KAO (4 bpp, 128 bytes por linha), com a paleta em
+    KAO+0xA600; repetida nos 8 quadros. O resto da secao (outras linhas e paletas) fica como esta."""
+    if len(sec) < 20 + 512 + 12 or struct.unpack_from("<I", sec, 8)[0] != 12 + 512:
+        raise ConvertError("secao 4 do slot com formato inesperado")
+    img = 8 + 12 + 512
+    w, h = struct.unpack_from("<HH", sec, img + 8)
+    stride = w * 2
+    if stride != 128 or h < 32 or len(sec) < img + 12 + 32 * stride:
+        raise ConvertError("secao 4 do slot com formato inesperado")
+    out = bytearray(sec)
+    out[20:52] = kao[BALL_KAO_PAL:BALL_KAO_PAL + 32]
+    for row in range(32):
+        cell = kao[(BALL_KAO_V + row) * 128:(BALL_KAO_V + row) * 128 + 16]
+        for frame in range(8):
+            o = img + 12 + row * stride + 16 * frame
+            out[o:o + 16] = cell
+    return bytes(out)
+
+
 def costume_tim(template_tim, kao, costume):
     """TIM do slot com a pagina do KAO e as paletas do conjunto `costume` (0, 1 ou 2)."""
     clut_len = struct.unpack_from("<I", template_tim, 8)[0]
@@ -333,6 +356,7 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
                                                            A.EXTRA_ALIASES.get((ex2_id, slot_id)))
         sec[6], sec[7], hit_info = H.build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects)
     tim = costume_tim(sec[F.COSTUMES[0]], kao, costume)
+    sec[4] = ball_sprite_section(sec[4], kao)
     skel = skeleton_raw(exe_e, ex2_id, len(bones))
     table, body, pos = [0] * F.SECTIONS, bytearray(), 4 * F.SECTIONS
     for i in RESIDENT:
