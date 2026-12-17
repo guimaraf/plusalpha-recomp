@@ -177,7 +177,7 @@ psxrecomp_add_game_runtime(psx-runtime
     EXCLUDE_BUILTIN_MODS psx.enhancement.hd-textures
 )
 set_target_properties(psx-runtime PROPERTIES ENABLE_EXPORTS TRUE WIN32_EXECUTABLE TRUE)
-target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/player_nameplates.cpp"
+target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/player_nameplates/player_nameplates.cpp"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/random_stages/random_stages.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/extra_characters.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/ex2/ex2_fighter.c"

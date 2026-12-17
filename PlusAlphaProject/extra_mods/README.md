@@ -18,7 +18,15 @@ extra_mods/
                                        e as receitas sagat_*_recipe.h + sagat_ball_shock.h
     evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
+  player_nameplates/                   placas de nome e placar do Versus (online e nomes offline, ex.: torneio)
+    player_nameplates.cpp              provedor dos nomes e do placar para o runtime (psx_host_nameplates_register), lendo a RAM do jogo
+    player_nameplates_text.h           texto das placas (UTF-8, limite de caracteres)
+    versus_score_state.h               estado do placar do versus
 ```
+
+As placas não são um plugin de ganchos: o desenho em SDL3 fica no runtime do psxrecomp (`host_nameplates.h`,
+`host_overlay.c`), que é genérico; aqui fica só a parte própria deste jogo. Documentação em `docs/VERSUS_NAMEPLATES.md`
+e `docs/VERSUS_SCORE.md`.
 
 Os `*_recipe.h` são gerados e conferidos por `tools/*_recipe.py` (o destino padrão de `header` já aponta para estas pastas).
 

@@ -1,4 +1,4 @@
-#include "../../player_nameplates_text.h"
+#include "../../extra_mods/player_nameplates/player_nameplates_text.h"
 #include <cassert>
 int main() {
     using plusalpha::display_player_name;
