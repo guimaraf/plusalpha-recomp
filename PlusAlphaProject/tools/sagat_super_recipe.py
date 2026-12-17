@@ -82,8 +82,9 @@ por lado do overlay (um Sagat por lado). +0x17B2/+0x17B4 (Raid: 1, a cada quadro
     sprite e os 8 registros do Ryu), criado no quadro 0x39 da 0x352 e solto na hora; 6 acertos fixos (`+0xA = 6`, regravado
     no quadro 0x3A, pois o init do objeto grava 8). SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
     tempo" e 0 (EX2: +0x16F8 = 0 -> 6 acertos, +0x1708 = 0x5C); o ponto unico onde ela entraria depois e `STORM_HITS` /
-    `sm_fix`. O segundo acerto (registro 0x4C, reacao 0x58 do EX2) usa a reacao 0x0E (ex2_hits.STORM_REACTIONS), a do Cyclone,
-    em vez da 0x08 (derruba) da regra geral. O EX2 nao usa roteiros de velocidade no Storm (nada de `vscript` a compartilhar).
+    `sm_fix`. Os tres chutes (registros 0x4B/0x4C/0x4D e 0x4E..0x50 da
+    variante 0x333) usam os do EX2 traduzidos pelas regras gerais; so o 2o (0x4C/0x4F, reacao 0x58 que o alpha nao tem) usa
+    reacao 0x0E, b5 = 8 e b3 = 0x4n com o bit 0x800 (regra 12 de ex2_hits.py: indice 4 da tabela de ar = 31 px/quadro). O EX2 nao usa roteiros de velocidade no Storm (nada de `vscript` a compartilhar).
 
 O que NAO foi traduzido (decidido):
   - efeito simples 0x19 do GB (raios amarelos, vida 0x40): a tabela de efeitos simples do alpha so tem os tipos 0..0x18;
@@ -229,13 +230,11 @@ VOICES = {"VOICE_GB": 0xC, "VOICE_CANNON": 5, "VOICE_RAID": 6, "VOICE_CYCLONE": 
 STORM_VOICES = {"VOICE_ST_START": 3, "VOICE_ST_Q12": 0xA, "VOICE_ST_Q40": 9, "VOICE_ST_Q79": 0xB, "VOICE_ST_END": 8}
 STORM_LEVEL = 7                            # +0x151A/+0x151C: o EX2 grava 0x13; aqui a constante do Shinku-Hado do alpha (como o Cannon)
 STORM_HITS = 6                             # acertos do final (EX2: 5 + 0 acertos "no tempo" * ... = 6; ver `sm_fix`)
-# Tempo (teste manual de 2026-12-17: o adversario tem de estar ao alcance da bola, tudo rapido): o EX2 espera a 0x332 ate o quadro
-# 124 (0x7C: o tempo do mini-jogo) e solta o final no quadro 0x39 da 0x336. O 3o chute acerta nos quadros 79..85 (a lista de colisao
-# da 0x332: {15,6},{46,5},{79,7}); aqui o subestado 4 termina no quadro STORM_S4_END (a pose de concentrar e cortada) e a bola
-# sai no quadro STORM_FIRE da 0x352 (a pose de lancar tem o braco a frente no 0x39: sai um pouco antes). Do 3o acerto a bola:
-# EX2 (124 - 79) + 0x39 = 102 quadros; agora (STORM_S4_END - 79) + STORM_FIRE.
-STORM_S4_END = 90
-STORM_FIRE = 0x30
+# Tempo: os do EX2 (teste manual de 2026-12-17: com 90/0x30 a bola saia antes de o adversario voltar do ultimo chute). O EX2 espera a
+# 0x332 ate o quadro 124 (0x7C: o tempo do mini-jogo) e solta o final no quadro 0x39 da 0x336. O 3o chute acerta nos quadros 79..85
+# (lista de colisao da 0x332: {15,6},{46,5},{79,7}); do 3o acerto a bola: (STORM_S4_END - 79) + STORM_FIRE = 102 quadros, como o EX2.
+STORM_S4_END = 124
+STORM_FIRE = 0x39
 STORM_FLASH_BONE = 2                       # +0x3A do efeito tipo 8 (osso 2 = +0x410 do EX2, como o Cyclone)
 RAID_FLASH_BONE, CYCLONE_FLASH_BONE = 0xE, 2        # +0x3A do efeito tipo 8 (EX2 0x8002FA68 e 0x8002FD6C)
 SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFFSET": FOOT_OFFSET, "TRAIL_ID": TRAIL_ID,
@@ -2332,13 +2331,16 @@ def check(files):
     sag_s7 = files["sag_pac"][e_secs[1][0]:e_secs[1][1]]
     ent = H.entry_table(sag_s7)[0x332]
     need(list(ent[13:13 + 9]) == [15, 6, 3, 46, 5, 76, 79, 7, 176], f"janelas de colisao da 0x332 mudaram: {list(ent[13:13 + 9])}")
-    # os registros dos tres chutes (e os da variante 0x333) so servem ao Storm; no alpha viram a reacao e a forca do Shinku-Hado
-    for r in H.STORM_RECORDS:
-        tr = H.translate_record(files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)], None, True)
-        need(tr[0] == H.STORM_REACTION and tr[3] == H.STORM_B3, f"registro 0x{r:X} do Storm: {tr[:4].hex()}")
-    for r in (0, 1, 2):                      # a referencia do Ryu: o Shinku-Hado (registros 29..) tem a mesma reacao e b3 = 0
-        rr = files["ryu_pac"][F.sections(files["ryu_pac"])[6] + H.REC_OFF + H.REC_SIZE * (29 + r):][:4]
-        need(rr[0] == H.STORM_REACTION and rr[3] == H.STORM_B3, f"o registro {29 + r} do Ryu nao e o do Shinku-Hado: {rr.hex()}")
+    # os registros dos tres chutes (e os da variante 0x333): so servem ao Storm. O 1o e o 3o saem como o EX2 (regras gerais); o 2o
+    # (reacao 0x58 do EX2, que o alpha nao tem) recebe a regra 12: reacao 0x0E, b5 = 8, b3 = 0x4n e o bit 0x800 (vy = 31 px/quadro)
+    air = u32(exe_a, 0x800 + 0x801B5298 - 0x80101000 + 4 * H.STORM_K2_HI)                    # tabela de ar do alpha (0x801B5298)
+    need(air == 0x1F0000, f"indice {H.STORM_K2_HI} da tabela de ar do alpha vale 0x{air:X}, nao 0x1F0000 (31 px/quadro)")
+    for r, kick, want in ((0x4B, 1, (0x0A, 0x96, 6)), (0x4E, 1, (0x0A, 0x96, 6)), (0x4D, 3, (0x0E, 0xF6, 8)), (0x50, 3, (0x0E, 0xF6, 8)),
+                          (0x4C, 2, (0x0E, 0x46, 8)), (0x4F, 2, (0x0E, 0x46, 8))):
+        raw = files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)]
+        tr = H.translate_record(raw, None, r in H.STORM_K2_RECORDS)
+        need((tr[0], tr[3], tr[5]) == want, f"registro 0x{r:X} do Storm (chute {kick}): {tr[:6].hex()}")
+        need(bool(tr[0xD] & 0x08) == (kick == 2) and not raw[0xD] & 0x08, f"registro 0x{r:X} do Storm: bit 0x800 dos flags {tr[0xC:0xE].hex()}")
     # a contagem de acertos 6 do EX2 sem mini-jogo (0 no tempo): 5 + ((0x5C - 0x20) * 10 * 0.749) / 256
     need(int(5 + ((0x20 + 3 * 20 - 0x20) * 10 * 0.7490) / 256) == STORM_HITS, "o EX2 sem apertos no tempo nao da 6 acertos")
     # as chamadas das duas rotinas do EX2 e as da traducao (menos as nao traduzidas e as trocas locais)

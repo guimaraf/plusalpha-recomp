@@ -58,6 +58,13 @@ Regras da conversao:
    pouco, cai deitado e a rodada seguinte erra). Com o bit 0x800 ligado o alpha nao soma o deslocamento por defensor
    (0x801B5150), e o indice 10 vale 48, o mais proximo do 42 que a tabela oferece. No Sagat so os registros 0x46 e 0x47
    (0x6015 e 0x6005) casam; a regra roda em toda traducao de registro (regras 4, 7, 8, 9, 10).
+12. Tiger Storm, 2o chute (STORM_K2_RECORDS: EX2 0x4C e, na variante 0x333, 0x4F; reacao 0x58 do EX2, que o alpha nao tem):
+   depois das regras 4 e 11, reacao 0x0E, b3 = 0x40 | (b3 & 0xF), b5 = 8 (vertical pura) e o bit 0x800 de rec+0xC ligado (sem
+   subtrair a classe do defensor). O nibble alto 4 e o indice da tabela de ar do alpha (0x801B5298) cujo valor, 0x1F0000 = 31,0
+   px/quadro, e o vy que a reacao 0x58 do EX2 grava (0x1F0000). Nao reproduz o teleporte para y = -544 nem o giro (anim. 0x337)
+   da reacao 0x58. Os chutes 1 (0x4B/0x4E, reacao 0x0A, b3 0x96, b5 6) e 3 (0x4D/0x50, reacao 0x0E, b3 0xF6, b5 8) saem so
+   com as regras 4 e 11 (as tabelas de chao sao identicas e a de ar tem o mesmo valor por indice; 0x96 e 0xF6 nao casam com a
+   regra 11). Espelhada em ex2_fighter.c.
 """
 import struct
 
@@ -85,15 +92,18 @@ CANNON_RECORDS = (9,)
 # Reacao do EX2 que so o arremesso de soco usa (0x56: cai e desliza, a partida dela ajusta a velocidade) -> reacao
 # do alpha cuja partida e vazia (0x45, a do arremesso do Ryu); a velocidade passa a ser ajustada pelo codigo do soco.
 THROW_REACTIONS = {0x56: 0x45}
-# Tiger Storm (EX2 estado 9, animacoes 0x332 e 0x333): os tres chutes (registros 0x4B/0x4C/0x4D e os da variante 0x333, 0x4E/0x4F/
-# 0x50; reacoes 0x0A, 0x58 e 0x0E, b3 = 0x96/0xF6/0xF6) lancariam o adversario para o alto e para longe no alpha: o nibble alto de
-# b3 e o indice da tabela de velocidade do ar (0x801B5298: 0x1B0000..0x440000, o EX2 tem outra escala; 0xF = 68,0 contra 27..36 dos
-# Cyclone/Blow) e o baixo, o da tabela do chao (0x801B5258), e o angulo de subida vem de b5 << 7 (6 = 67 graus). O Storm quer o
-# adversario perto e quase parado (teste manual, 2026-12-17; o final e a bola do Shinku-Hado do Ryu, que tem de alcanca-lo): os tres
-# registros ficam como os do Shinku-Hado do Ryu (registros 29..32 do slot: reacao 0x08, b3 = 0: empurrao de 16,0 no chao, 27,0 no
-# ar). Dano (b1) e o resto do registro continuam os do EX2.
+# Tiger Storm (EX2 estado 9, animacoes 0x332 e 0x333): os tres chutes sao os registros 0x4B/0x4C/0x4D (K1/K2/K3) e, na variante
+# 0x333 (adversario ja em combo), 0x4E/0x4F/0x50 (so mudam o dano, b1). Reacoes e b3 do EX2: K1 0x0A/0x96, K2 0x58/0xF6, K3
+# 0x0E/0xF6; b5 (angulo de subida = b5 << 7) 6, 7 e 8. As tabelas de chao (b3 & 0xF, 0x801D8140 do EX2 = 0x801B5258 do alpha) sao
+# identicas nos dois jogos, e a de ar tem o mesmo valor por indice (hi - classe do defensor; 0xF = 68/64/60/56): K1 e K3 saem
+# como o EX2 (regras 4 e 11, sem tratamento proprio). So o K2 muda: a reacao 0x58 do EX2 (que grava vy = 0x1F0000 = 31 px/quadro
+# para cima e teleporta o defensor para y = -544, e roda a animacao 0x337) nao existe no alpha. No lugar: reacao 0x0E (a do K3),
+# b5 = 8 (vertical pura) e b3 = 0x40 | (b3 & 0xF) com o bit 0x800 de rec+0xC LIGADO (nao subtrai a classe do defensor, como a regra
+# 11): indice 4 da tabela de ar 0x801B5298 = 0x1F0000 = 31,0 px/quadro, o mesmo vy da reacao 0x58. O teleporte e o giro por
+# roteiro ficam de fora (nao implementados).
 STORM_RECORDS = (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
-STORM_REACTION, STORM_B3 = 0x08, 0x00
+STORM_K2_RECORDS = (0x4C, 0x4F)
+STORM_K2_REACTION, STORM_K2_HI, STORM_K2_B5 = 0x0E, 0x4, 0x08
 
 # EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
 DMG_ROW = 34
@@ -127,9 +137,9 @@ def compute_b1_map(exe_a, exe_e):
     return out
 
 
-def translate_record(rec, reactions=None, storm=False):
-    """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos); `storm` deixa a
-    reacao e a forca (b3) como as do Shinku-Hado do Ryu (STORM_RECORDS)."""
+def translate_record(rec, reactions=None, storm_k2=False):
+    """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos); `storm_k2` aplica
+    a regra 12 (o segundo chute do Tiger Storm, STORM_K2_RECORDS)."""
     r = bytearray(rec)
     if (r[3] >> 4) == 1 and not (r[0xC] | (r[0xD] << 8)) & 0x800:      # regra 11
         r[3] = 0xA0 | (r[3] & 0x0F)
@@ -142,8 +152,11 @@ def translate_record(rec, reactions=None, storm=False):
         if r[1] not in B1_MAP:
             raise HitError(f"nivel de dano 0x{r[1]:02X} fora de 0x00..0x3F")
         r[1] = B1_MAP[r[1]]
-    if storm:
-        r[0], r[3] = STORM_REACTION, STORM_B3
+    if storm_k2:                                                       # regra 12
+        r[0] = STORM_K2_REACTION
+        r[3] = (STORM_K2_HI << 4) | (r[3] & 0x0F)
+        r[5] = STORM_K2_B5
+        r[0xD] |= 0x08
     return bytes(r)
 
 
@@ -328,7 +341,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
-            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_RECORDS)
+            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_K2_RECORDS)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, dst in atk_map.items():

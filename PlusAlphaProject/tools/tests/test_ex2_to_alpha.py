@@ -450,7 +450,7 @@ class RealSagat(unittest.TestCase):
                     elif k < 3:
                         self.assertEqual(n6[0xA0 + 32 * e[k]:0xA0 + 32 * e[k] + 32],
                                          H.translate_record(s6[0xA0 + 32 * g[k]:0xA0 + 32 * g[k] + 32], None,
-                                                           g[k] in H.STORM_RECORDS))
+                                                           g[k] in H.STORM_K2_RECORDS))
                     else:
                         base = 0x20A0 if k < 9 else 0x28A0
                         self.assertEqual(n6[base + 8 * e[k]:base + 8 * e[k] + 8], s6[base + 8 * g[k]:base + 8 * g[k] + 8])

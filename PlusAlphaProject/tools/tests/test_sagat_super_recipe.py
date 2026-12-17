@@ -1140,28 +1140,34 @@ class RealDiscs(unittest.TestCase):
             rec.apply(mem)
             self.assertEqual(mem.r32(U.DISPATCH + d + 32), rec.labels["storm"])
 
-    def test_the_three_storm_kicks_push_like_the_shinku_hado_instead_of_launching(self):
-        """Teste manual (2026-12-17): os chutes lancavam o adversario alto e longe (b3 = 0x96/0xF6: indice 9 e 0xF da tabela do ar
-        0x801B5298 = 36,0 e 68,0 contra 27..36 do Cyclone). Agora reacao 0x08 e b3 = 0, como os registros 29.. do Shinku-Hado do Ryu."""
+    def test_the_storm_kicks_follow_the_ex2_and_only_the_second_gets_the_vertical_rule(self):
+        """Rodada 2 (2026-12-17): K1 e K3 como o EX2 (regras gerais); K2 (reacao 0x58, inexistente no alpha) vira reacao 0x0E, b5 = 8,
+        b3 = 0x4n e bit 0x800 (indice 4 da tabela de ar do alpha = 0x1F0000 = 31 px/quadro, o vy da reacao 0x58 do EX2)."""
         import ex2_hits as H
         import ex2_formats as X
         info, hit = U._conversion(self.files["ryu_pac"], self.files["sag_pac"])
         pac = self.files["sag_pac"]
         e6 = X.split_sections(pac)[0]
         raw = lambda r: pac[e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)]
-        self.assertEqual([(raw(r)[0], raw(r)[3]) for r in (0x4B, 0x4C, 0x4D)], [(0x0A, 0x96), (0x58, 0xF6), (0x0E, 0xF6)])   # o EX2
-        self.assertEqual(H.translate_record(raw(0x4C))[0], H.HOOK_REACTION)                  # sem `storm`: a regra geral
-        out = [H.translate_record(raw(r), None, True) for r in H.STORM_RECORDS]
-        for r, t in zip(H.STORM_RECORDS, out):
-            self.assertEqual((t[0], t[3]), (0x08, 0x00), hex(r))
-            self.assertEqual((t[1], t[2], t[4:]), (H.translate_record(raw(r))[1], raw(r)[2], raw(r)[4:]), hex(r))     # o resto do EX2
-        self.assertEqual({hit["mapa_registros"][r] for r in (0x4B, 0x4C, 0x4D)}, {83, 84, 85})
-        ryu = self.files["ryu_pac"]
-        import formats as F
-        ry6 = ryu[F.sections(ryu)[6]:]
-        for r in (29, 30, 31, 32):                                                            # o Shinku-Hado do Ryu
-            row = ry6[H.REC_OFF + H.REC_SIZE * r:][:4]
-            self.assertEqual((row[0], row[3]), (0x08, 0x00))
+        self.assertEqual([(raw(r)[0], raw(r)[3], raw(r)[5]) for r in (0x4B, 0x4C, 0x4D)],
+                         [(0x0A, 0x96, 6), (0x58, 0xF6, 7), (0x0E, 0xF6, 8)])                    # o EX2
+        self.assertEqual(H.translate_record(raw(0x4C))[0], H.HOOK_REACTION)                  # sem a regra 12: a regra geral (0x58 > 0x52)
+        for r in (0x4B, 0x4E, 0x4D, 0x50):                                                    # chutes 1 e 3: so as regras gerais
+            t = H.translate_record(raw(r))
+            self.assertEqual((t[0], t[3], t[5], t[0xD] & 8), (raw(r)[0], raw(r)[3], raw(r)[5], 0), hex(r))
+            self.assertEqual(t[2], raw(r)[2])
+        for r in H.STORM_K2_RECORDS:                                                          # chute 2: regra 12
+            t = H.translate_record(raw(r), None, True)
+            self.assertEqual((t[0], t[3], t[5], t[0xD] & 8), (0x0E, 0x46, 8, 8), hex(r))
+            self.assertEqual((t[1], t[2], t[4], t[6:0xD]), (H.translate_record(raw(r))[1], raw(r)[2], raw(r)[4], raw(r)[6:0xD]), hex(r))
+        self.assertEqual(H.STORM_K2_RECORDS, (0x4C, 0x4F))
+        self.assertEqual(H.STORM_RECORDS, (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50))
+        air = U.u32(self.files["exe_a"], 0x800 + 0x801B5298 - 0x80101000 + 4 * H.STORM_K2_HI)
+        self.assertEqual(air, 0x1F0000)                                                       # 31 px/quadro, o vy da reacao 0x58 do EX2
+        self.assertEqual({hit["mapa_registros"][r] for r in (0x4B, 0x4C, 0x4D)}, {83, 84, 85})   # os slots nao mudam
+
+    def test_the_storm_timing_is_the_ex2s(self):
+        self.assertEqual((U.STORM_S4_END, U.STORM_FIRE), (124, 0x39))
 
     def test_the_air_tatsumaki_word_is_the_block_of_counter_135c_and_state_6_has_two_writers(self):
         for side in (0, 1):
