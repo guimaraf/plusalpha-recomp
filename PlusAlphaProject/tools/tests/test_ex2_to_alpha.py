@@ -450,7 +450,7 @@ class RealSagat(unittest.TestCase):
                     elif k < 3:
                         self.assertEqual(n6[0xA0 + 32 * e[k]:0xA0 + 32 * e[k] + 32],
                                          H.translate_record(s6[0xA0 + 32 * g[k]:0xA0 + 32 * g[k] + 32], None,
-                                                           g[k] in H.STORM_K2_RECORDS))
+                                                           g[k] in H.STORM_K2_RECORDS, g[k] in H.STORM_K1_RECORDS))
                     else:
                         base = 0x20A0 if k < 9 else 0x28A0
                         self.assertEqual(n6[base + 8 * e[k]:base + 8 * e[k] + 8], s6[base + 8 * g[k]:base + 8 * g[k] + 8])
@@ -679,6 +679,37 @@ class RealSagat(unittest.TestCase):
             self.assertEqual(g1["mapa_esferas_ataque"][k], v)
         self.assertEqual((g0["registros_cannon"], g0["registros_arremesso"]), (g1["registros_cannon"], g1["registros_arremesso"]))
         self.assertEqual(set(g1["mapa_registros"]) - set(g0["mapa_registros"]), set(range(0x41, 0x44)) | {0x46, 0x47, 0x48, 0x49, 0x4A, 0x55, 0x56, 0x57})
+
+    def test_rule_13_the_storm_hold_pair_comes_after_everything_and_moves_nothing(self):
+        """Tiger Storm, bola na mao: o registro 0x0B do EX2 em DOIS slots livres consecutivos depois de tudo (113 e 114, depois dos da
+        regra 10), o mesmo registro traduzido nos dois (regras 4 e 11, sem ajuste de forca). Nada ja distribuido muda."""
+        key = (0x16, 0x0C)
+        self.assertEqual(H.HOLD_RECORDS, (0x0B,))
+        _s0, _p, red, info = A.build_bank(self.ryu, self.sag, A.MAPPINGS[key], A.SPLITS.get(key), A.EXTRA_ALIASES.get(key))
+        s6_with, s7_with, g1 = H.build_hits(self.ryu, self.sag, A.MAPPINGS[key], info, red)
+        old = H.HOLD_RECORDS
+        try:
+            H.HOLD_RECORDS = ()
+            s6_without, s7_without, g0 = H.build_hits(self.ryu, self.sag, A.MAPPINGS[key], info, red)
+        finally:
+            H.HOLD_RECORDS = old
+        self.assertEqual(g1["registros_segurar"], {0x0B: 113})
+        self.assertEqual(g0["registros_segurar"], {})
+        for k in ("mapa_registros", "mapa_esferas_ataque", "mapa_esferas_corpo", "registros_cannon", "registros_arremesso"):
+            self.assertEqual(g1[k], g0[k], k)                                      # nenhum indice distribuido muda
+        self.assertEqual(s7_with, s7_without)                                      # nenhuma entrada da secao 7 cita o registro
+        self.assertGreater(113, max(g1["mapa_registros"].values()))
+        self.assertGreater(113, max(g1["registros_arremesso"].values()))
+        self.assertGreater(113, g1["registros_cannon"][9])
+        diff = [i for i in range(256) if s6_with[0xA0 + 32 * i:0xA0 + 32 * i + 32] != s6_without[0xA0 + 32 * i:0xA0 + 32 * i + 32]]
+        self.assertEqual(diff, [113, 114])                                         # so os dois slots do par mudam
+        e6 = X.split_sections(self.sag)[0]
+        raw = self.sag[e6[0] + 0xA0 + 32 * 0x0B:e6[0] + 0xA0 + 32 * 0x0C]
+        want = H.translate_record(raw)
+        for k in (113, 114):
+            self.assertEqual(s6_with[0xA0 + 32 * k:0xA0 + 32 * k + 32], want)
+        self.assertEqual((want[0], struct.unpack_from("<H", want, 0xC)[0]), (0x0E, 0x3815))   # reacao 0x0E, flags do EX2 (bit 0x800 ligado)
+        self.assertEqual(want[3], raw[3])                                          # a forca e a do EX2 (o motor de reacao e o mesmo)
 
     def test_translated_reactions_and_damage_exist_in_alpha(self):
         pac, info = self.built[0]

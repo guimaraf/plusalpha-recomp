@@ -62,9 +62,23 @@ Regras da conversao:
    depois das regras 4 e 11, reacao 0x0E, b3 = 0x40 | (b3 & 0xF), b5 = 8 (vertical pura) e o bit 0x800 de rec+0xC ligado (sem
    subtrair a classe do defensor). O nibble alto 4 e o indice da tabela de ar do alpha (0x801B5298) cujo valor, 0x1F0000 = 31,0
    px/quadro, e o vy que a reacao 0x58 do EX2 grava (0x1F0000). Nao reproduz o teleporte para y = -544 nem o giro (anim. 0x337)
-   da reacao 0x58. Os chutes 1 (0x4B/0x4E, reacao 0x0A, b3 0x96, b5 6) e 3 (0x4D/0x50, reacao 0x0E, b3 0xF6, b5 8) saem so
+   da reacao 0x58. Os chutes 1 (0x4B/0x4E, reacao 0x0A, b3 0x96, b5 6; o b3 muda depois na regra 14) e 3 (0x4D/0x50, reacao 0x0E, b3 0xF6, b5 8) saem so
    com as regras 4 e 11 (as tabelas de chao sao identicas e a de ar tem o mesmo valor por indice; 0x96 e 0xF6 nao casam com a
    regra 11). Espelhada em ex2_fighter.c.
+13. Tiger Storm, bola na mao (HOLD_RECORDS: o 0x0B do EX2, o registro que o objeto final do EX2 usa enquanto segura o adversario:
+   reacao 0x0E, flags 0x3815). Citado por indice pelo codigo do Storm (sagat_super_recipe.py, HOLD_REC) e por nenhuma entrada da
+   secao 7. Recebe DOIS slots livres consecutivos (o primeiro par livre em ordem crescente, depois de tudo o que as regras 3, 6, 7, 8,
+   9 e 10 ja alocaram: nenhum indice distribuido muda), com o mesmo registro traduzido nos dois: o objeto tipo 6 do alpha soma 1 a
+   +0x72 ao fim de cada pausa de acerto e o codigo do Storm regrava o indice a cada quadro, mas o segundo slot cobre um acerto no mesmo
+   quadro da soma. Mesma traducao da regra 4 (e da 11), sem ajuste de forca: o motor de reacao do alpha e o do EX2 (0x8015F970 =
+   0x801AF1AC, tabelas de velocidade com os mesmos valores), entao o mesmo registro deve segurar o adversario do mesmo jeito. O
+   resultado vai em info["registros_segurar"] ({indice do EX2: primeiro slot do par}). Espelhada em ex2_fighter.c.
+14. Tiger Storm, 1o chute (STORM_K1_RECORDS: EX2 0x4B e, na variante 0x333, 0x4E; reacao 0x0A, b3 0x96): so a DISTANCIA horizontal. Com o
+   defensor em pe a reacao 0x0A empurra pelo chao com a velocidade tab[b3 & 0xF] (tabela 0x801B5258 do alpha: 16, 18, 20, ... px/quadro)
+   e atrito de 2,25 px/quadro: o nibble 6 do EX2 (29 px/quadro) leva o adversario ~200 unidades para longe (teste ao vivo de 2026-12-17:
+   de x = 2437 a 2638), e os chutes 2 e 3 (verticais) o deixam ~200 a frente da mao do Sagat, que a bola nao alcanca. Aqui o nibble baixo
+   de b3 vira 0 (indice 0: 16 px/quadro, ~65 unidades: 16 + 13,75 + 11,5 + ... ate zerar); o nibble alto (9, lancamento no ar), a reacao,
+   b5 e os flags ficam como o EX2. Depois das regras 4 e 11; espelhada em ex2_fighter.c.
 """
 import struct
 
@@ -101,9 +115,14 @@ THROW_REACTIONS = {0x56: 0x45}
 # b5 = 8 (vertical pura) e b3 = 0x40 | (b3 & 0xF) com o bit 0x800 de rec+0xC LIGADO (nao subtrai a classe do defensor, como a regra
 # 11): indice 4 da tabela de ar 0x801B5298 = 0x1F0000 = 31,0 px/quadro, o mesmo vy da reacao 0x58. O teleporte e o giro por
 # roteiro ficam de fora (nao implementados).
+# Tiger Storm, bola na mao (regra 13): o registro 0x0B do EX2 (o objeto final o usa enquanto segura; o 0x0C e o 0x0D sao o voo e o fim).
+HOLD_RECORDS = (0x0B,)
 STORM_RECORDS = (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 STORM_K2_RECORDS = (0x4C, 0x4F)
 STORM_K2_REACTION, STORM_K2_HI, STORM_K2_B5 = 0x0E, 0x4, 0x08
+# Tiger Storm, 1o chute (regra 14): o nibble baixo de b3 (indice da tabela de empurrao de chao 0x801B5258 do alpha) vira 0 = 16 px/quadro
+STORM_K1_RECORDS = (0x4B, 0x4E)
+STORM_K1_LO = 0x0
 
 # EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
 DMG_ROW = 34
@@ -137,9 +156,9 @@ def compute_b1_map(exe_a, exe_e):
     return out
 
 
-def translate_record(rec, reactions=None, storm_k2=False):
+def translate_record(rec, reactions=None, storm_k2=False, storm_k1=False):
     """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos); `storm_k2` aplica
-    a regra 12 (o segundo chute do Tiger Storm, STORM_K2_RECORDS)."""
+    a regra 12 (o segundo chute do Tiger Storm, STORM_K2_RECORDS); `storm_k1` aplica a regra 14 (o primeiro, STORM_K1_RECORDS)."""
     r = bytearray(rec)
     if (r[3] >> 4) == 1 and not (r[0xC] | (r[0xD] << 8)) & 0x800:      # regra 11
         r[3] = 0xA0 | (r[3] & 0x0F)
@@ -157,6 +176,8 @@ def translate_record(rec, reactions=None, storm_k2=False):
         r[3] = (STORM_K2_HI << 4) | (r[3] & 0x0F)
         r[5] = STORM_K2_B5
         r[0xD] |= 0x08
+    if storm_k1:                                                       # regra 14
+        r[3] = (r[3] & 0xF0) | STORM_K1_LO
     return bytes(r)
 
 
@@ -335,13 +356,31 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
             busy |= set(throw_extra.values()) | set(cannon_extra.values())
         known.update(allocate(more - set(known), [i for i in free if i not in busy], what))
 
+    # regra 13: os registros de segurar do Storm, depois de tudo (inclusive os da regra 10): cada um num par de slots livres consecutivos
+    busy = set(rec_map.values()) | set(throw_extra.values()) | set(cannon_extra.values())
+    avail = [i for i in free_r if i not in busy]
+    hold_map = {}
+    for h in HOLD_RECORDS:
+        first = next((a for a, b in zip(avail, avail[1:]) if b == a + 1), None)
+        if first is None:
+            raise HitError("registros de segurar: sem dois slots livres consecutivos")
+        hold_map[h] = first
+        avail = [i for i in avail if i not in (first, first + 1)]
+
     sec6 = bytearray(s6)
     sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]
     b1_used = {}
     for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
-            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_K2_RECORDS)
+            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_K2_RECORDS,
+                             src in STORM_K1_RECORDS)
+        if rec[1] >= 0x20:
+            b1_used[rec[1]] = B1_MAP[rec[1]]
+    for src, first in sorted(hold_map.items()):                           # regra 13: o mesmo registro nos dois slots do par
+        rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
+        for dst in (first, first + 1):
+            sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = translate_record(rec)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, dst in atk_map.items():
@@ -368,7 +407,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     sec7 = struct.pack("<1024I", *table) + bytes(body)
     info = {
         "registros": len(rec_map), "esferas_ataque": len(atk_map), "esferas_corpo": len(body_map),
-        "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "registros_cannon": cannon_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
+        "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "registros_cannon": cannon_map, "registros_segurar": hold_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
         "ids_do_ex2": sorted(chosen), "ids_do_ex2_sem_entrada": sorted(set(sources) - set(chosen)),
         "ids_extras": sorted(i for i in chosen if i >= anim_info["primeiro_extra"]),
         "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),

@@ -24,7 +24,7 @@ import test_sagat_special_recipe as TS  # noqa: E402
 IDS = TS.IDS
 SUPER_IDS = {"ANIM_GB": 0x340, "ANIM_RAID": 0x34D, "ANIM_RAID2": 0x35C, "ANIM_CYC0": 0x34E, "ANIM_CYC1": 0x35D,
              "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F, "ANIM_STORM": 0x34F, "ANIM_STORM_END": 0x352}
-RECS = [101]
+RECS = [101, 113]
 FIGHTER, OTHER = TS.FIGHTER, TS.OTHER
 HAVE_DISCS = TS.HAVE_DISCS
 
@@ -292,7 +292,7 @@ class Pure(unittest.TestCase):
             self.assertTrue(any(w >> 26 == 9 and (w & 0xFFFF) == want and (w >> 21 & 31) == 0 for w in code), name)
         lines = struct.unpack("<IHBB", struct.pack("<2I", *rec.words[:2]))
         self.assertEqual(lines, (U.CANNON_SPEED, U.CANNON_LIFE, 101, U.CANNON_FLAGS))
-        other = U.Recipe(0, IDS, SUPER_IDS, [7])
+        other = U.Recipe(0, IDS, SUPER_IDS, [7, RECS[1]])
         self.assertNotEqual(rec.words, other.words)
         self.assertEqual(rec.ranges, other.ranges)
         other = U.Recipe(0, IDS, dict(SUPER_IDS, ANIM_GB=0x350), RECS)
@@ -376,7 +376,7 @@ class Pure(unittest.TestCase):
         self.assertEqual({k: v - 0x130 for k, v in U.CANNON_HEIGHT.items()}, U.CANNON_COLLISION_Y)
         self.assertEqual(U.CANNON_COLLISION_Y, {"CHEIGHT_HIGH": -424})
         self.assertEqual(U.CANNON_SPEED >> 3, 244)                                  # 244 por quadro (0x7A0 / 8)
-        self.assertEqual(len(U.pack_cannon_lines(RECS)), 8)
+        self.assertEqual(len(U.pack_cannon_lines(RECS[:U.N_CANNON_RECS])), 8)
 
 
 # --- Comportamento no simulador (a decisao, o pagamento e a bola) -----------------------------------------------------------
@@ -655,6 +655,91 @@ class Behavior(unittest.TestCase):
         self.assertEqual(sim.rd(FIGHTER + 5, 1), 3)
 
 
+
+BALL_LINE = 0x80310000        # linha de parametros do tipo 6 do Ryu (velocidade, vida, registro, raio), so o que a bola na mao le
+BALL_LINE_REC, BALL_LINE_LIFE = 29, 0x2C
+
+
+class BallEngine:
+    """O objeto tipo 6 do Shinku-Hado do Ryu (handler 0x8004BB38) e o teste de acerto (0x80121F7C), resumidos ao que a bola na mao usa:
+    a cada tique, depois da rotina do Storm: o objeto (init, estagio 1 mao/soltura, estagio 3/4 do acerto com pausa de 3 quadros) e
+    o acerto (o adversario esta sempre sobre a bola: acerta toda vez que o bit 1 de +0x10C1 esta ligado)."""
+
+    def __init__(self, slot, owner=FIGHTER, order="obj_then_hit"):
+        self.slot, self.owner, self.order = slot, owner, order
+        self.hits = []          # (tique, +0x72 no acerto)
+        self.hit_state = []     # (tique, +7, +0x10C0, +0x72) no acerto: o que o handler desenha (+7) e o raio de acerto
+        self.released = None    # tique da soltura (a rotina do Storm deixa o estagio 1 com +5 = 1 e a velocidade da linha em +0x40)
+        self.tick = 0
+        self.dead_at = None
+        self.flying_hits = []
+
+    def update(self, sim):
+        o = self.slot
+        if sim.rb(o) == 0:
+            return
+        st = sim.rb(o + 4)
+        if st == 0:                                                   # init (0x8004BD28) e logo o estagio 1
+            sim.poke(o + 4, 1, 1)
+            sim.poke(o + 5, 1, 0)
+            sim.poke(o + 0x10C1, 1, sim.rb(o + 0x10C1) | 1)
+            sim.poke(o + 0xA, 2, 8)
+            sim.poke(o + 7, 1, 0)                                     # 0x8004BDB0: o init desliga o desenho da esfera 3D
+            sim.poke(o + 0x10C0, 1, sim.rb(sim.rd(o + 0x10B8, 4) + 7))   # 0x8004BDE8: o raio da linha
+            sim.poke(o + 0x72, 1, sim.rb(sim.rd(o + 0x10B8, 4) + 6))
+            sim.poke(o + 8, 2, sim.rd(sim.rd(o + 0x10B8, 4) + 4, 2))
+            st = 1
+        if self.released is None and sim.rd(o + 0x40, 4):             # a velocidade da linha em +0x40: a rotina do Storm soltou a bola
+            self.released = self.tick                                 # (segurando, +0x40 fica 0; um acerto logo apos a soltura so a desloca >> 3)
+        if st == 1:
+            if sim.rb(o + 5) == 0:
+                if sim.rb(self.owner + 0x1512) != 0x13:               # o dono saiu do modo: o objeto acaba
+                    sim.poke(o + 4, 1, 6)
+                    sim.poke(o + 0x10C1, 1, sim.rb(o + 0x10C1) & 0xFE)
+                    self.dead_at = self.tick
+            return
+        if st == 6:
+            sim.poke(o, 4, 0)
+            return
+        if st == 4:                                                   # estagio 3/4 (0x8004C304)
+            if sim.rb(o + 5) == 0:
+                n = (sim.rd(o + 0xA, 2) - 1) & 0xFFFF
+                sim.poke(o + 0xA, 2, n)
+                if n == 0:
+                    sim.poke(o + 4, 1, 6)
+                    sim.poke(o + 0x10C1, 1, (sim.rb(o + 0x10C1) & 0xFE) | 8)
+                    self.dead_at = self.tick
+                else:
+                    sim.poke(o + 0xC, 2, 3)
+                    sim.poke(o + 5, 1, 1)
+            else:
+                n = (sim.rd(o + 0xC, 2) - 1) & 0xFFFF
+                sim.poke(o + 0xC, 2, n)
+                if n == 0:                                            # fim da pausa: de volta ao estagio 1 com +5 = 1
+                    sim.poke(o + 4, 1, 1)
+                    sim.poke(o + 5, 1, 1)
+                    sim.poke(o + 0x10C1, 1, sim.rb(o + 0x10C1) | 2)
+                    sim.poke(o + 0x72, 1, sim.rb(o + 0x72) + 1)
+
+    def hit(self, sim):
+        o = self.slot
+        if sim.rb(o) and sim.rb(o + 0x10C1) & 2:                      # a colisao: so com o bit 1; grava +4 = 4, +5 = 0 e desliga o bit
+            self.hits.append((self.tick, sim.rb(o + 0x72)))
+            self.hit_state.append((self.tick, sim.rb(o + 7), sim.rb(o + 0x10C0), sim.rb(o + 0x72)))
+            sim.poke(o + 4, 1, 4)
+            sim.poke(o + 5, 1, 0)
+            sim.poke(o + 0x10C1, 1, sim.rb(o + 0x10C1) & 0xFD)
+
+    def step(self, sim):
+        self.tick += 1
+        if self.order == "obj_then_hit":
+            self.update(sim)
+            self.hit(sim)
+        else:
+            self.hit(sim)
+            self.update(sim)
+
+
 # --- A bola do Cannon na rotina do Ryu (handler 0x8004B154), na ordem do jogo -----------------------------------------------
 class StormBehavior(unittest.TestCase):
     """O Tiger Storm (bloco 3): decisao (`stdecide`) e a sequencia de subestados (`storm`) no simulador MIPS."""
@@ -741,16 +826,17 @@ class StormBehavior(unittest.TestCase):
         self.assertEqual([sim2.r[r] for r in (16, 17, 18, 19, 30)], [0x1000 + r for r in (16, 17, 18, 19, 30)])
         self.assertEqual(sim2.r[29], 0x801FF000)
         sim3 = self.sim3({0x1515: (1, 0x96)})                                         # e a rotina inteira, no meio do caminho
-        sim3.stubs.update({a: (lambda s: 0) for a in (S.F_ANIM, S.F_ADV, S.F_TURN, S.F_ZERO, S.F_POS, S.F_FACE, S.F_VOICE)})
+        sim3.stubs.update({a: (lambda s: 0) for a in (S.F_ANIM, S.F_ADV, S.F_TURN, S.F_ZERO, S.F_POS, S.F_FACE, S.F_VOICE, S.F_VEL)})
         for r in (16, 17, 18, 19, 30):
             sim3.r[r] = 0x2000 + r
         sim3.call(self.rec.labels["storm"], [FIGHTER], sp=0x801FF000)
         self.assertEqual([sim3.r[r] for r in (16, 17, 18, 19, 30)], [0x2000 + r for r in (16, 17, 18, 19, 30)])
         self.assertEqual(sim3.r[29], 0x801FF000)
 
-    def storm_run(self, ticks=400, bar=0x96, opp_alive=True, game=1, mode=1, slot=0x80300000, hits_obj=None):
+    def storm_run(self, ticks=400, bar=0x96, opp_alive=True, game=1, mode=1, slot=0x80300000, hits_obj=None, engine=None, on_tick=None):
         rec = self.rec
-        sim = self.sim3({0x1517: (1, 8), 0x1519: (1, 0), 0x1515: (1, bar)})
+        sim = self.sim3({0x1517: (1, 8), 0x1519: (1, 0), 0x1515: (1, bar), 0x1512: (1, 0x13), 0x13A0: (4, 0)})
+        sim.load(BALL_LINE, struct.pack("<IHBB", 0x7A0, BALL_LINE_LIFE, BALL_LINE_REC, 0x20))
         sim.poke(OTHER + 0x1514, 1, 0 if opp_alive else 0xFF)
         sim.poke(0x801D39C4, 2, game)
         sim.poke(0x801D39B9, 1, mode)
@@ -772,22 +858,28 @@ class StormBehavior(unittest.TestCase):
                 if name == "FLASH":                                               # o efeito tipo 8 do alpha debita 50 (+= 0xCE) ao ser criado
                     s.poke(FIGHTER + 0x1515, 1, (s.rb(FIGHTER + 0x1515) + 0xCE) & 0xFF)
                     return 0x80320000
-                if name == "NEWOBJ":
+                if name == "NEWOBJ":                                              # o que 0x8014E3C4 deixa no objeto novo
                     s.poke(s.r[4] + 0x10BF, 1, s.r[7])
+                    s.poke(s.r[4], 1, 1)
+                    s.poke(s.r[4] + 4, 1, 0)
+                    s.poke(s.r[4] + 0x10B4, 4, s.r[5])
+                    s.poke(s.r[4] + 0x10B8, 4, BALL_LINE)
                 return 0
             return f
         names = {S.F_ANIM: "ANIM", S.F_ADV: "ADV", S.F_TURN: "TURN", S.F_ZERO: "ZERO", S.F_POS: "POS", S.F_VOICE: "VOICE",
-                 S.F_POSTURE: "POSTURE", S.F_NEWOBJ: "NEWOBJ", S.F_FACE: "FACE", U.F_FLASH: "FLASH"}
+                 S.F_POSTURE: "POSTURE", S.F_NEWOBJ: "NEWOBJ", S.F_FACE: "FACE", U.F_FLASH: "FLASH", S.F_VEL: "VEL"}
         for a, n in names.items():
             sim.stubs[a] = stub(n)
         sim.stubs[S.F_SLOT] = lambda s: log.append(("SLOT", s.r[4], 0, 0, 0, state["frame"], sim.rb(FIGHTER + 5))) or slot
         entry = rec.labels["storm"]
         bars = []
-        for _ in range(ticks):
+        for t in range(ticks):
             sim.call(entry, [FIGHTER])
             bars.append(sim.rb(FIGHTER + 0x1515))
-            if hits_obj is not None and log and log[-1][0] == "NEWOBJ":
-                pass
+            if engine is not None:
+                engine.step(sim)
+            if on_tick is not None:
+                on_tick(t, sim, state)
         return sim, log, bars
 
     def test_the_sequence_walks_the_ex2_substates_with_the_ex2_frames_voices_and_animations(self):
@@ -815,19 +907,171 @@ class StormBehavior(unittest.TestCase):
         _sim, _log, bars = self.storm_run(bar=150, opp_alive=False)
         self.assertEqual(bars[-1], (150 + 0xCE) & 0xFF)
 
-    def test_the_storm_creates_the_ryu_type_6_projectile_at_frame_0x39_with_6_hits_and_the_release_signal(self):
-        sim, log, _bars = self.storm_run()
-        news = [e for e in log if e[0] == "NEWOBJ"]
-        self.assertEqual(len(news), 1)
-        self.assertEqual((news[0][1], news[0][2], news[0][3], news[0][4]), (0x80300000, FIGHTER, 6, 0))   # (slot, dono, tipo 6, forca 0)
-        self.assertEqual(news[0][5], U.STORM_FIRE)                                    # o quadro STORM_FIRE da 0x352, subestado 6
-        self.assertEqual(news[0][6], 6)
-        self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 1)                              # solta na hora (o objeto espera este sinal)
-        self.assertEqual(sim.rb(0x80300000 + 3), 0)                                   # linha de sprite 0, como o Shinku-Hado
-        self.assertEqual(sim.rd(0x80300000 + 0xA, 2), 6)                              # STORM_HITS regravado um quadro depois
-        self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0)        # e esquecido
-        slots = [e for e in log if e[0] == "SLOT"]
-        self.assertEqual(len(slots), 1)
+    def test_the_ball_is_made_at_the_start_of_the_final_in_the_hand_and_released_at_the_fire_frame(self):
+        for order in ("obj_then_hit", "hit_then_obj"):
+            eng = BallEngine(0x80300000, order=order)
+            seen = {}
+
+            def watch(t, sim, state, seen=seen):
+                if state["frame"] == U.STORM_FIRE - 1 and sim.rb(FIGHTER + 5) == 6 and "before" not in seen:
+                    seen["before"] = (sim.rd(FIGHTER + 0x13A0, 4), sim.rb(0x80300000 + 4), sim.rb(0x80300000 + 5))
+            sim, log, _bars = self.storm_run(engine=eng, on_tick=watch)
+            news = [e for e in log if e[0] == "NEWOBJ"]
+            self.assertEqual(len(news), 1, order)                                         # um so objeto, nunca um segundo no STORM_FIRE
+            self.assertEqual((news[0][1], news[0][2], news[0][3], news[0][4]), (0x80300000, FIGHTER, 6, 0), order)  # (slot, dono, tipo 6, forca 0)
+            self.assertEqual((news[0][5], news[0][6]), (0, 6), order)                      # no inicio da 0x352: quadro 0, subestado 5 -> 6
+            self.assertEqual(seen["before"][0], 0, order)                                  # ate o fim: sem o sinal de soltar (segue a mao)
+            self.assertIn(seen["before"][1:], ((1, 0), (4, 0), (4, 1), (1, 1)), order)     # mao (1, 0) ou no meio de um acerto (4, x), nunca voando
+            self.assertEqual(sim.rb(0x80300000 + 3), 0, order)                             # linha de sprite 0, como o Shinku-Hado
+            self.assertIsNotNone(eng.released, order)
+            held = [h for h in eng.hits if h[0] < eng.released]
+            self.assertGreaterEqual(len(held), 8, (order, eng.hits))                       # ~10 acertos enquanto segura (um a cada 5 quadros)
+            self.assertLessEqual({r for _t, r in held}, {RECS[1], RECS[1] + 1}, (order, held))   # so o par de segurar (nunca o 29 do Ryu)
+            self.assertIn(RECS[1], {r for _t, r in held}, order)
+            self.assertTrue(eng.dead_at is None or eng.dead_at > eng.released, order)         # a bola nao morreu enquanto segurava
+            self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0, order)                        # a soltura nao usa o sinal do dono (teleportaria a bola)
+            # enquanto segura: o handler so desenha a esfera 3D com +7 != 0 e o raio de acerto e o da mao (STORM_HOLD_RADIUS)
+            self.assertTrue(all(s[1] == 1 and s[2] == U.STORM_HOLD_RADIUS for s in eng.hit_state if s[0] < eng.released), (order, eng.hit_state))
+            # no voo: o raio volta ao da linha (0x20), +7 continua 1, a velocidade e a da linha e o quadro do sprite e 0
+            self.assertTrue(all(s[1] == 1 and s[2] == 0x20 for s in eng.hit_state if s[0] >= eng.released), (order, eng.hit_state))
+            self.assertEqual(sim.rd(0x80300000 + 0x40, 4), 0x7A0, order)
+            self.assertEqual(sim.rd(0x80300000 + 0xB6, 2), 0, order)
+            flight = [h for h in eng.hits if h[0] >= eng.released]
+            self.assertEqual(flight[0][1], BALL_LINE_REC, order)                           # o voo parte do registro da linha (o do Ryu) ...
+            self.assertEqual([r for _t, r in flight], list(range(BALL_LINE_REC, BALL_LINE_REC + len(flight))), order)  # ... e sobe a cada acerto
+            self.assertEqual(len(flight), U.STORM_HITS, order)                             # 6 acertos fixos
+            self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0, order)  # e esquecido
+            self.assertEqual(len([e for e in log if e[0] == "SLOT"]), 1, order)
+
+    def test_the_hold_keeps_the_ball_alive_in_the_hand_and_the_release_sets_the_final_hits_and_life(self):
+        eng = BallEngine(0x80300000)
+        snap = {}
+
+        def watch(t, sim, state):
+            if eng.released is not None and "after" not in snap:
+                snap["after"] = {f: sim.rd(0x80300000 + o, n) for f, (o, n) in
+                                 {"stage": (4, 1), "sub": (5, 1), "hits": (0xA, 2), "life": (8, 2), "rec": (0x72, 1)}.items()}
+            if state["frame"] == U.STORM_FIRE - 1 and sim.rb(FIGHTER + 5) == 6 and "pre" not in snap:
+                snap["pre"] = sim.rd(0x80300000 + 0xA, 2)
+        sim, _log, _bars = self.storm_run(engine=eng, on_tick=watch)
+        self.assertGreaterEqual(snap["pre"], 1)                                           # nunca zerou (o acerto desconta 1)
+        self.assertLessEqual(snap["pre"], U.STORM_HOLD_LIFE)
+        self.assertIn(snap["after"]["stage"], (1, 4))                                     # soltou (voa) e pode ja ter acertado
+        self.assertEqual(snap["after"]["life"], BALL_LINE_LIFE)
+
+    def test_the_release_is_forced_even_if_the_ball_is_in_the_middle_of_a_hit_pause(self):
+        for order in ("obj_then_hit", "hit_then_obj"):
+            eng = BallEngine(0x80300000, order=order)
+            self.storm_run(engine=eng)
+            self.assertIsNotNone(eng.released, order)
+        # soltar com a bola em plena pausa (+4 = 4, +5 = 1): o codigo volta o estagio a 1 com +5 = 0 e o ramo de soltura roda
+        eng = BallEngine(0x80300000)
+
+        def force_pause(t, sim, state):
+            if state["frame"] == U.STORM_FIRE - 1 and sim.rb(FIGHTER + 5) == 6:
+                sim.poke(0x80300000 + 4, 1, 4)
+                sim.poke(0x80300000 + 5, 1, 1)
+                sim.poke(0x80300000 + 0xC, 2, 2)
+        sim, _log, _bars = self.storm_run(engine=eng, on_tick=force_pause)
+        self.assertIsNotNone(eng.released)
+        self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0)                                   # sem o sinal: a soltura e da propria rotina
+        self.assertEqual(sim.rb(0x80300000 + 7), 1)
+
+    def test_the_release_keeps_the_balls_position_and_does_not_teleport_it_to_the_rys_muzzle(self):
+        """O ramo de soltura do handler (0x8004BF6C) poria a bola 0x170 a frente do dono e em y = dono - 0x130; a rotina do Storm solta
+        a bola de onde ela esta (a mao, onde segurava o adversario): nao grava x, y nem z do objeto, so +7, +5, +0x40 e o raio."""
+        for order in ("obj_then_hit", "hit_then_obj"):
+            eng = BallEngine(0x80300000, order=order)
+            mark = {}
+
+            def hand(t, sim, state, mark=mark, eng=eng):
+                if sim.rb(0x80300000 + 4) and not mark.get("p"):
+                    for off, v in ((0x12, 0x9A3), (0x16, (-0x1A5) & 0xFFFF), (0x1A, 0x31)):          # a "mao" (o motor do jogo a poria aqui)
+                        sim.poke(0x80300000 + off, 2, v)
+                    mark["p"] = True
+            sim, _log, _bars = self.storm_run(engine=eng, on_tick=hand)
+            self.assertIsNotNone(eng.released, order)
+            self.assertEqual([sim.rd(0x80300000 + o, 2) for o in (0x12, 0x16, 0x1A)], [0x9A3, (-0x1A5) & 0xFFFF, 0x31], order)
+        stores = {e[1] for e in sim.events if e[0] == "st"}
+        self.assertTrue({0x80300000 + o for o in (0x12, 0x16, 0x1A, 0x10, 0x18)}.isdisjoint(stores))
+
+    def test_a_ball_in_the_fade_or_end_stage_is_left_alone_by_the_hold(self):
+        for stage in (5, 6):
+            def fade(t, sim, state, stage=stage):
+                if state["frame"] == 20 and sim.rb(FIGHTER + 5) == 6:
+                    o = 0x80300000
+                    sim.poke(o + 4, 1, stage)
+                    sim.poke(o + 7, 1, 0)
+                    sim.poke(o + 0x10C0, 1, 0x1C)
+            sim, _log, _bars = self.storm_run(on_tick=fade)
+            self.assertEqual((sim.rb(0x80300000 + 7), sim.rb(0x80300000 + 0x10C0)), (0, 0x1C), stage)   # nem +7 nem o raio
+
+    def test_a_ball_that_is_gone_or_belongs_to_someone_else_is_forgotten_without_touching_it(self):
+        for kind in ("dead", "other_owner"):
+            def spoil(t, sim, state, kind=kind):
+                if state["frame"] == 20 and sim.rb(FIGHTER + 5) == 6:
+                    o = 0x80300000
+                    sim.poke(o, 1, 0 if kind == "dead" else 1)
+                    sim.poke(o + 4, 1, 1)
+                    sim.poke(o + 5, 1, 1)
+                    sim.poke(o + 0x10B4, 4, FIGHTER if kind == "dead" else OTHER)
+                    sim.poke(o + 0xA, 2, 0x77)
+                    sim.poke(o + 0x72, 1, 0x55)
+            sim, _log, _bars = self.storm_run(on_tick=spoil)
+            self.assertEqual(sim.rd(0x80300000 + 0xA, 2), 0x77, kind)                     # nao regravou nada
+            self.assertEqual(sim.rb(0x80300000 + 0x72), 0x55, kind)
+            self.assertEqual(sim.rb(0x80300000 + 5), 1, kind)
+            self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0, kind)  # esquecida
+            self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0, kind)                         # e nao ha soltura
+
+    def test_while_the_object_is_not_initialised_the_hold_writes_nothing_and_the_move_ends_it(self):
+        # sem o motor do objeto o init nunca roda (+4 = 0): nada de +0xA, +0x72 nem bit de acerto, e a soltura espera; ao fim a bola
+        # que nunca foi solta e encerrada (estagio 6)
+        sim, _log, _bars = self.storm_run(ticks=400)
+        self.assertEqual(sim.rb(0x80300000 + 4), 6)
+        self.assertEqual(sim.rd(0x80300000 + 0xA, 2), 0)
+        self.assertEqual(sim.rb(0x80300000 + 0x72), 0)
+        self.assertEqual(sim.rb(0x80300000 + 0x10C1), 0)
+        self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0)
+        self.assertEqual(sim.rb(FIGHTER + 5), 7)                                           # e o golpe termina assim mesmo
+
+    def test_a_ball_never_released_is_ended_when_the_move_leaves_the_final(self):
+        # sem o motor do objeto nem o init nem a soltura rodam; com o init feito a mao, a soltura nao e esperada (o quadro passa) e
+        # uma bola que sobrou (sem chegar ao STORM_FIRE) e encerrada: estagio 6 e bit 0 desligado
+        sim = self.sim3({0x1517: (1, 8), 0x1512: (1, 0x13)})
+        sim.stubs[S.F_ADV] = lambda s: 0
+        sim.stubs[S.F_POSTURE] = lambda s: 0
+        sim.poke(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4, 0x80300000)
+        sim.poke(0x80300000, 1, 1)
+        sim.poke(0x80300000 + 0x10B4, 4, FIGHTER)
+        sim.poke(0x80300000 + 4, 1, 1)
+        sim.poke(0x80300000 + 0x10C1, 1, 0x07)
+        sim.poke(FIGHTER + 5, 1, 7)
+        sim.call(self.rec.labels["storm"], [FIGHTER], sp=0x801FF000)
+        self.assertEqual(sim.rb(0x80300000 + 4), 6)
+        self.assertEqual(sim.rb(0x80300000 + 0x10C1), 0x06)
+        self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0)
+        # de outro dono: so esquece
+        sim = self.sim3({0x1517: (1, 8)})
+        sim.stubs[S.F_ADV] = lambda s: 0
+        sim.stubs[S.F_POSTURE] = lambda s: 0
+        sim.poke(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4, 0x80300000)
+        sim.poke(0x80300000, 1, 1)
+        sim.poke(0x80300000 + 0x10B4, 4, OTHER)
+        sim.poke(0x80300000 + 4, 1, 1)
+        sim.poke(FIGHTER + 5, 1, 7)
+        sim.call(self.rec.labels["storm"], [FIGHTER], sp=0x801FF000)
+        self.assertEqual(sim.rb(0x80300000 + 4), 1)
+        self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0)
+
+    def test_the_start_of_a_new_storm_forgets_a_ball_left_by_an_interrupted_one(self):
+        sim = self.sim3({0x1517: (1, 8)})
+        for a in (S.F_ANIM, S.F_ADV, S.F_TURN, S.F_ZERO, S.F_POS, S.F_VOICE, S.F_FACE):
+            sim.stubs[a] = lambda s: 0
+        sim.poke(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4, 0x80300000)
+        sim.poke(FIGHTER + 5, 1, 0)                                                    # subestado 0 (o inicio do golpe)
+        sim.call(self.rec.labels["storm"], [FIGHTER], sp=0x801FF000)
+        self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0)
 
     def test_without_a_free_object_no_projectile_is_made_and_the_move_still_ends(self):
         sim, log, _bars = self.storm_run(slot=0)
@@ -869,7 +1113,7 @@ class StormPure(unittest.TestCase):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
         calls = {S.branch_target(w, 0x80000000) for w in rec.routine_words("storm") if w >> 26 == 3}
         self.assertEqual(calls, {S.F_TURN, S.F_ZERO, S.F_POS, S.F_ANIM, S.F_VOICE, S.F_FACE, S.F_ADV, U.F_FLASH, S.F_SLOT,
-                                 S.F_NEWOBJ, S.F_POSTURE, rec.labels["gb_pay"]})
+                                 S.F_NEWOBJ, S.F_POSTURE, S.F_VEL, rec.labels["gb_pay"]})
         self.assertEqual({S.branch_target(w, 0x80000000) for w in rec.routine_words("stdecide") if w >> 26 == 3},
                          {S.F_MATCH, S.F_PERM, S.F_SETMODE, rec.labels["sdecide"]})
         code = rec.routine_words("storm")
@@ -1142,7 +1386,8 @@ class RealDiscs(unittest.TestCase):
 
     def test_the_storm_kicks_follow_the_ex2_and_only_the_second_gets_the_vertical_rule(self):
         """Rodada 2 (2026-12-17): K1 e K3 como o EX2 (regras gerais); K2 (reacao 0x58, inexistente no alpha) vira reacao 0x0E, b5 = 8,
-        b3 = 0x4n e bit 0x800 (indice 4 da tabela de ar do alpha = 0x1F0000 = 31 px/quadro, o vy da reacao 0x58 do EX2)."""
+        b3 = 0x4n e bit 0x800 (indice 4 da tabela de ar do alpha = 0x1F0000 = 31 px/quadro, o vy da reacao 0x58 do EX2). Rodada 4: o K1
+        (so ele, regra 14) encurta o empurrao de chao: nibble baixo de b3 = 0 (o resto do registro continua o do EX2)."""
         import ex2_hits as H
         import ex2_formats as X
         info, hit = U._conversion(self.files["ryu_pac"], self.files["sag_pac"])
@@ -1156,6 +1401,17 @@ class RealDiscs(unittest.TestCase):
             t = H.translate_record(raw(r))
             self.assertEqual((t[0], t[3], t[5], t[0xD] & 8), (raw(r)[0], raw(r)[3], raw(r)[5], 0), hex(r))
             self.assertEqual(t[2], raw(r)[2])
+        for r in H.STORM_K1_RECORDS:                                                          # chute 1: regra 14 (so a distancia do empurrao)
+            g = H.translate_record(raw(r))
+            t = H.translate_record(raw(r), None, False, True)
+            self.assertEqual(t[3], (raw(r)[3] & 0xF0) | 0, hex(r))                           # 0x96 -> 0x90: indice 0 da tabela de chao
+            self.assertEqual(bytes(t[:3]) + bytes(t[4:]), bytes(g[:3]) + bytes(g[4:]), hex(r))  # nada mais muda
+            self.assertEqual((t[0], t[3], t[5], t[0xD] & 8), (0x0A, 0x90, 6, 0), hex(r))
+        self.assertEqual(H.translate_record(raw(0x4D), None, False, False), H.translate_record(raw(0x4D)))   # a regra so olha o K1
+        self.assertEqual(H.translate_record(raw(0x4C), None, True, False), H.translate_record(raw(0x4C), None, True))
+        self.assertEqual(H.STORM_K1_RECORDS, (0x4B, 0x4E))
+        gnd = [U.u32(self.files["exe_a"], 0x800 + 0x801B5258 - 0x80101000 + 4 * i) for i in (H.STORM_K1_LO, 6)]
+        self.assertEqual(gnd, [16 << 16, 29 << 16])                                           # 16 px/quadro (~65 unidades com atrito 2,25) em vez de 29 (~200)
         for r in H.STORM_K2_RECORDS:                                                          # chute 2: regra 12
             t = H.translate_record(raw(r), None, True)
             self.assertEqual((t[0], t[3], t[5], t[0xD] & 8), (0x0E, 0x46, 8, 8), hex(r))

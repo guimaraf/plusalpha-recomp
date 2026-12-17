@@ -76,6 +76,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < (int)EX2_SUPER_ANIMS; ++k) printf(" 0x%X", out.super_anim[k]);
         printf(" super_rec");
         for (int k = 0; k < (int)EX2_SUPER_RECS; ++k) printf(" %u", out.super_rec[k]);
+        printf(" hold_rec");
+        for (int k = 0; k < (int)EX2_HOLD_RECS; ++k) printf(" %u", out.hold_rec[k]);
         printf("\n");
         free(ref);
         ex2_pac_free(&out);

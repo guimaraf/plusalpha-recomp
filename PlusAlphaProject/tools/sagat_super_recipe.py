@@ -79,11 +79,25 @@ por lado do overlay (um Sagat por lado). +0x17B2/+0x17B4 (Raid: 1, a cada quadro
     resto. Animacoes 0x332 (id servido 0x34F: tres chutes, 3 acertos de juggle) e 0x336 (0x352: o final); vozes 3, 0xA, 9, 0xB,
     8 nos mesmos quadros do EX2. Barra: no quadro 5, `gb_pay` duas vezes (-100 com piso, so fora do modo 5) e o flash tipo 8
     (debita os 50 finais: 150 -> 0, como o EX2). O FINAL e o projetil tipo 6 do Shinku-Hado do Ryu (handler 0x8004BB38, com o
-    sprite e os 8 registros do Ryu), criado no quadro 0x39 da 0x352 e solto na hora; 6 acertos fixos (`+0xA = 6`, regravado
-    no quadro 0x3A, pois o init do objeto grava 8). SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
+    sprite e os 8 registros do Ryu), criado no INICIO da 0x352 (subestado 5) com `+0x13A0 = 0` (o estagio 1 segue a mao: ponto
+    medio dos ossos em dono+0x784/+0xA84) e ligado a acertar enquanto segura (`+0x10C1 |= 2`): o adversario que cai sobre a bola
+    leva varios acertos com o registro de SEGURAR (HOLD_REC = o 0x0B do EX2, regra 13 de ex2_hits.py; reacao 0x0E, flags 0x3815).
+    A cada quadro ate STORM_FIRE (`sm_hold`, objeto nos estagios 1..4) a rotina grava `+7 = 1` (SO com `+7 != 0` o handler,
+    0x8004BCDC..0x8004BD04, desenha a esfera 3D e as fagulhas: 0x8014F518/0x8014FE30; o init deixa `+7 = 0` e so o brilho 2D
+    aparecia na mao) e o raio `+0x10C0 = STORM_HOLD_RADIUS` (raio de acerto e, +0x34, meia largura do brilho 2D), devolve `+5 = 0`
+    ao objeto que saiu da pausa de acerto (o estagio 1 com `+5 = 1` o poria a voar), mantem `+0xA` em HOLD_LIFE (o acerto o
+    desconta e, a zero, o objeto acabaria) e regrava `+0x72` com o registro de segurar (o fim da pausa soma 1; o par de slots tem
+    o mesmo registro). No quadro 0x39 (`sm_fix`) o objeto e solto SEM o sinal `+0x13A0` do dono: o ramo de soltura do handler
+    (0x8004BF6C..0x8004BFF8) teleportaria a bola para a boca do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos) e ela passaria por
+    cima do adversario suspenso a frente da mao. `sm_fix` faz o resto do ramo no lugar: `+4 = 1`, `+5 = 1`, `+7 = 1`, bits 1 e 2 de
+    +0x10C1, 6 acertos fixos (`+0xA = 6`), `+0x72` = registro inicial do voo (o da linha do tipo 6: o do Ryu), `+8` = vida da linha,
+    `+0x10C0` = raio da linha, F_ZERO, `+0xB6 = 0`, `+0x40` = velocidade da linha e F_VEL (rumo `+0x52` herdado do dono): a bola parte da
+    mao, na altura dela, e voa na horizontal; ninguem cria um segundo objeto. Se o Sagat e interrompido, o proprio objeto acaba (o
+    estagio 1 confere `+0x1512 == 0x13` do dono); se o golpe termina sem soltar, a rotina o encerra. SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
     tempo" e 0 (EX2: +0x16F8 = 0 -> 6 acertos, +0x1708 = 0x5C); o ponto unico onde ela entraria depois e `STORM_HITS` /
     `sm_fix`. Os tres chutes (registros 0x4B/0x4C/0x4D e 0x4E..0x50 da
-    variante 0x333) usam os do EX2 traduzidos pelas regras gerais; so o 2o (0x4C/0x4F, reacao 0x58 que o alpha nao tem) usa
+    variante 0x333) usam os do EX2 traduzidos pelas regras gerais; o 1o (0x4B/0x4E) so encurta o empurrao de chao (regra 14 de ex2_hits.py:
+    nibble baixo de b3 = 0, 16 px/quadro, ~65 unidades em vez de ~200); o 2o (0x4C/0x4F, reacao 0x58 que o alpha nao tem) usa
     reacao 0x0E, b5 = 8 e b3 = 0x4n com o bit 0x800 (regra 12 de ex2_hits.py: indice 4 da tabela de ar = 31 px/quadro). O EX2 nao usa roteiros de velocidade no Storm (nada de `vscript` a compartilhar).
 
 O que NAO foi traduzido (decidido):
@@ -230,6 +244,8 @@ VOICES = {"VOICE_GB": 0xC, "VOICE_CANNON": 5, "VOICE_RAID": 6, "VOICE_CYCLONE": 
 STORM_VOICES = {"VOICE_ST_START": 3, "VOICE_ST_Q12": 0xA, "VOICE_ST_Q40": 9, "VOICE_ST_Q79": 0xB, "VOICE_ST_END": 8}
 STORM_LEVEL = 7                            # +0x151A/+0x151C: o EX2 grava 0x13; aqui a constante do Shinku-Hado do alpha (como o Cannon)
 STORM_HITS = 6                             # acertos do final (EX2: 5 + 0 acertos "no tempo" * ... = 6; ver `sm_fix`)
+STORM_HOLD_LIFE = 2                        # `+0xA` enquanto a bola segura: cada acerto o desconta 1 e o codigo o regrava a cada quadro (nunca chega a 0)
+STORM_HOLD_RADIUS = 0x50                   # `+0x10C0` enquanto a bola segura: o raio de acerto (e, +0x34, o tamanho do brilho 2D); a soltura devolve o da linha (0x20)
 # Tempo: os do EX2 (teste manual de 2026-12-17: com 90/0x30 a bola saia antes de o adversario voltar do ultimo chute). O EX2 espera a
 # 0x332 ate o quadro 124 (0x7C: o tempo do mini-jogo) e solta o final no quadro 0x39 da 0x336. O 3o chute acerta nos quadros 79..85
 # (lista de colisao da 0x332: {15,6},{46,5},{79,7}); do 3o acerto a bola: (STORM_S4_END - 79) + STORM_FIRE = 102 quadros, como o EX2.
@@ -240,7 +256,8 @@ RAID_FLASH_BONE, CYCLONE_FLASH_BONE = 0xE, 2        # +0x3A do efeito tipo 8 (EX
 SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFFSET": FOOT_OFFSET, "TRAIL_ID": TRAIL_ID,
                "PARTICLE_ID": PARTICLE_ID, "RAID_FLASH_BONE": RAID_FLASH_BONE, "CYCLONE_FLASH_BONE": CYCLONE_FLASH_BONE,
                "STORM_LEVEL": STORM_LEVEL, "STORM_HITS": STORM_HITS, "STORM_S4_END": STORM_S4_END, "STORM_FIRE": STORM_FIRE,
-               "STORM_FIRE1": STORM_FIRE + 1, "STORM_FLASH_BONE": STORM_FLASH_BONE}
+               "STORM_FIRE1": STORM_FIRE + 1, "STORM_FLASH_BONE": STORM_FLASH_BONE, "STORM_HOLD_LIFE": STORM_HOLD_LIFE,
+               "STORM_HOLD_RADIUS": STORM_HOLD_RADIUS}
 
 # --- Dados do Raid e do Cyclone, copiados do overlay do EX2 (o check compara cada tabela com o disco) -----------------
 RAID_X = ((15, 224), (24, 0), (34, 240), (38, 0), (54, 210), (64, 0), (77, 406), (86, 533), (94, 360), (99, 96), (200, 0))
@@ -258,6 +275,21 @@ SUPER_EX2_ANIMS = (("ANIM_GB", 0x30A), ("ANIM_RAID", 0x32D), ("ANIM_RAID2", 0x32
                    ("ANIM_STORM_END", 0x336))
 SUPER_EXPECT_ANIM = {"ANIM_GB": 0x340, "ANIM_RAID": 0x34D, "ANIM_RAID2": 0x35C, "ANIM_CYC0": 0x34E, "ANIM_CYC1": 0x35D,
                      "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F, "ANIM_STORM": 0x34F, "ANIM_STORM_END": 0x352}
+# Palavras do overlay do Ryu (os dois lados; o handler do objeto tipo 6 do Shinku-Hado, 0x8004BB38) de que a bola na mao depende:
+# estagio 1 com +5 != 0 voa (0x8004BF30), o modo 0x13 do dono (0x8004BF38/3C), sem o sinal +0x13A0 segue a mao (0x8004BF64), o init
+# (+5 = 0, bit 0 de +0x10C1, +0xA, +0x72) e o fim da pausa de acerto (+4 = 1, +5 = 1, bit 1 de +0x10C1, +0x72 + 1). Mais: o desenho
+# do handler (0x8004BCB0..0x8004BCFC: tamanho do brilho 2D = +0x10C0 + 0x34 e, SO com +7 != 0, a esfera 3D e as fagulhas 0x8014F518 e
+# 0x8014FE30: e por isso que a bola na mao (+7 = 0 no init) so mostrava o brilho) e o ramo de soltura (0x8004BF6C..0x8004BFF8) cujo
+# efeito `sm_fix` refaz sem o teleporte: +7 = 1, `ori +0x10C1, 6`, velocidade da linha em +0x40 e +0xB6 = 0
+HOLD_DEPS = {0x8004BF30: 0x14400099, 0x8004BF38: 0x92031512, 0x8004BF3C: 0x34020013, 0x8004BF64: 0x10400026,
+             0x8004BD5C: 0xA2200005, 0x8004BD70: 0xA22310C1, 0x8004BDA4: 0xA622000A, 0x8004BDBC: 0xA2220072,
+             0x8004C428: 0x908210C1, 0x8004C430: 0xA0830004, 0x8004C434: 0xA0830005, 0x8004C43C: 0x34420002,
+             0x8004C440: 0xA08210C1, 0x8004C444: 0x90820072, 0x8004C450: 0x24420001, 0x8004C454: 0xA0820072,
+             0x8004C50C: 0x03E00008, 0x8004C510: 0xAC800000,
+             0x8004BCB0: 0x920210C0, 0x8004BCB8: 0x24420034, 0x8004BCBC: 0xA6220000, 0x8004BCC0: 0x920210C1, 0x8004BCC8: 0x30420001,
+             0x8004BCDC: 0x92020007, 0x8004BCE4: 0x10400007, 0x8004BCEC: 0x0C053D46, 0x8004BCFC: 0x0C053F8C,
+             0x8004BF70: 0xA2220007, 0x8004BF74: 0x2402E900, 0x8004BF78: 0xAE220040, 0x8004BF88: 0x34630006, 0x8004BF90: 0x0C0567A4,
+             0x8004BFE8: 0xAE220040, 0x8004BFF4: 0xA48000B6}
 # registros do EX2 das entradas dos ids extras (0x32E, 0x330, 0x331, 0x33A): ganham slot DEPOIS do registro do Cannon (101)
 SUPER_EX2_RECS2 = (0x41, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x55, 0x56, 0x57)
 
@@ -281,7 +313,7 @@ SCRATCH2_BYTES = 0x10
 OFF3 = {"SCRATCH3": 0x00}
 DATA3_BYTES = 0x10
 # rascunho 3: S3_CMD = contador do combinador (4 bytes: o `jal 0x8015830C` recebe um ponteiro; tem de ser o offset 0),
-# S3_OBJ = o objeto do final (para regravar +0xA um quadro depois da criacao)
+# S3_OBJ = o objeto do final (a bola na mao: criado no inicio da 0x352, mantido ate STORM_FIRE e solto ali; 0 = nenhum)
 SCRATCH3_FIELDS = {"S3_CMD": 0x00, "S3_OBJ": 0x04}
 SCRATCH3_BYTES = 0x10
 
@@ -1410,6 +1442,7 @@ storm:
     j     sm_def
     nop
 sm_s0:                              # subestado 0 (EX2 0x800302A0): vira, anima a 0x332, voz 3; cai no corpo do 1 no mesmo tique
+    sw    zero, S3_OBJ(s1)          # nenhuma bola na mao (um golpe anterior interrompido pode ter deixado o ponteiro)
     move  a0, s0
     lbu   v0, 5(s0)
     addiu a1, zero, 0x800
@@ -1605,6 +1638,20 @@ sm_s5:                              # subestado 5 (EX2 0x80030798): o final; sem
     jal   F_ANIM                    # 0x336 do EX2 (id servido 0x352)
     addiu a1, zero, ANIM_STORM_END
     sw    zero, S3_OBJ(s1)
+    lhu   a0, 0x70(s0)              # (EX2: o objeto final nasce aqui, na mao) o tipo 6 do Shinku-Hado do Ryu, cedo
+    jal   F_SLOT
+    andi  a0, a0, 1
+    beqz  v0, sm_5v
+    move  s2, v0
+    sw    zero, 0x13a0(s0)          # sem o sinal de soltar: o estagio 1 do objeto segue a mao
+    move  a0, s2
+    move  a1, s0
+    addiu a2, zero, 6
+    jal   F_NEWOBJ
+    move  a3, zero
+    sb    zero, 3(s2)               # linha de sprite 0, como o Shinku-Hado do Ryu
+    sw    s2, S3_OBJ(s1)
+sm_5v:
     addiu a2, zero, VOICE_ST_END    # voz 8 (EX2 0x80030928)
     lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
     lbu   a0, 2(s0)
@@ -1613,48 +1660,116 @@ sm_s5:                              # subestado 5 (EX2 0x80030798): o final; sem
     move  a3, zero
     j     sm_end
     nop
-sm_s6:                              # subestado 6 (EX2 0x80030950): avanca; quadro 0x39 cria o projetil, 0x3A fixa os acertos, 0x3C +5
+sm_s6:                              # subestado 6 (EX2 0x80030950): avanca; a bola na mao ate o quadro 0x39 (solta), 0x3C +5
     jal   F_ADV
     move  a0, s0
+    lw    s2, S3_OBJ(s1)
     lh    v1, 0x1da(s0)
-    addiu v0, zero, STORM_FIRE      # (EX2: 0x39)
-    beq   v1, v0, sm_make
-    addiu v0, zero, STORM_FIRE1
-    beq   v1, v0, sm_fix
+    beqz  s2, sm_6c                 # sem bola (nao havia objeto livre, ou ja solta)
+    nop
+    lbu   v0, 0(s2)                 # o objeto ainda e nosso? (vivo e com este dono; senao o ponteiro e esquecido)
+    lw    a0, 0x10b4(s2)
+    beqz  v0, sm_6k
+    nop
+    bne   a0, s0, sm_6k
+    nop
+    slti  v0, v1, STORM_FIRE
+    beqz  v0, sm_fix                # quadro >= STORM_FIRE (EX2: 0x39): solta
+    nop
+sm_hold:                            # antes do quadro STORM_FIRE: a bola fica na mao e segura o adversario com acertos
+    lbu   v0, 4(s2)
+    addiu a1, zero, 1
+    beqz  v0, sm_6c                 # o init do objeto ainda nao rodou (ele grava +0xA, +0x72, +0x10C0 e a linha)
+    nop
+    sltiu v1, v0, 5
+    beqz  v1, sm_6c                 # estagio 5/6 (esmaecer/fim): nao mexe
+    nop
+    sb    a1, 7(s2)                 # +7 = 1: o handler (0x8004BCDC) so desenha a esfera 3D e as fagulhas (0x8014F518/0x8014FE30) com +7 != 0
+    addiu v1, zero, STORM_HOLD_RADIUS
+    sb    v1, 0x10c0(s2)            # raio de acerto da bola na mao (o init gravou o da linha, 0x20)
+    bne   v0, a1, sm_hr             # nao e o estagio 1 (o acerto em curso: +4 = 4/3): so mantem
+    nop
+    sb    zero, 5(s2)               # estagio 1: modo mao (+5 = 0); o fim da pausa de acerto deixa +5 = 1 (voaria)
+    lbu   v0, 0x10c1(s2)
+    nop
+    ori   v0, v0, 2
+    sb    v0, 0x10c1(s2)            # liga o teste de acerto (o acerto o desliga; o fim da pausa o religa)
+sm_hr:
+    addiu v0, zero, STORM_HOLD_LIFE
+    sh    v0, 0xa(s2)               # +0xA nunca chega a 0 (o acerto desconta 1)
+    addiu v0, zero, HOLD_REC
+    j     sm_6c
+    sb    v0, 0x72(s2)              # registro de segurar (o fim da pausa soma 1: o slot seguinte e igual)
+sm_6k:
+    sw    zero, S3_OBJ(s1)
+sm_6c:
+    lh    v1, 0x1da(s0)
     addiu v0, zero, 0x3c
-    beq   v1, v0, sm_next
+    bne   v1, v0, sm_end
     nop
-    j     sm_end
+    j     sm_next
     nop
-sm_make:                            # (EX2: o objeto 0x21 variante 0x10 solta no quadro 0x39) o tipo 6 do Shinku-Hado do Ryu
-    lhu   a0, 0x70(s0)
-    jal   F_SLOT
-    andi  a0, a0, 1
-    beqz  v0, sm_end
-    move  s2, v0
-    sw    zero, 0x13a0(s0)
-    move  a0, s2
-    move  a1, s0
-    addiu a2, zero, 6
-    jal   F_NEWOBJ
-    move  a3, zero
-    sb    zero, 3(s2)               # linha de sprite 0, como o Shinku-Hado do Ryu
-    sw    s2, S3_OBJ(s1)
-    addiu v0, zero, 1
-    sw    v0, 0x13a0(s0)            # solta ja (o objeto do tipo 6 espera este sinal do dono)
-    j     sm_end
+sm_fix:                             # PONTO UNICO da contagem de acertos: solta a bola com STORM_HITS acertos (como o Shinku-Hado do Ryu)
+    lbu   v0, 4(s2)                 # (o mini-jogo, quando entrar, troca STORM_HITS por 5 + o calculo do EX2 sobre os acertos no tempo)
+    addiu v1, zero, 1
+    beqz  v0, sm_6c                 # ainda nao inicializado: tenta no proximo quadro
     nop
-sm_fix:                             # PONTO UNICO da contagem de acertos: o init do objeto grava +0xA = 8 (ou 5); aqui STORM_HITS.
-    lw    v0, S3_OBJ(s1)            # (o mini-jogo, quando entrar, troca STORM_HITS por 5 + o calculo do EX2 sobre os acertos no tempo)
+    sltiu a0, v0, 5
+    beqz  a0, sm_6k                 # ja esmaecendo/terminada (estagio 5/6): nao ressuscita, esquece
     nop
-    beqz  v0, sm_end
+    # A soltura e feita aqui, SEM o sinal +0x13A0 do dono: o ramo de soltura do handler (0x8004BF6C..0x8004BFF8) teleporta o objeto
+    # para a boca do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos) e a bola passaria por cima do adversario suspenso a frente
+    # da mao. Aqui o objeto parte de ONDE ESTA (a mao, onde segurava o adversario) e so recebe o que o ramo faz de resto:
+    # +7 = 1, +5 = 1 (o handler segue o ramo de voo, 0x8004BF30), bits 1 e 2 de +0x10C1, velocidade da linha (+0x40) e +0xB6 = 0.
+    sb    v1, 4(s2)                 # estagio 1, +5 = 1: voo
+    sb    v1, 5(s2)
+    sb    v1, 7(s2)
+    lbu   v1, 0x10c1(s2)
+    nop
+    ori   v1, v1, 6
+    sb    v1, 0x10c1(s2)
     addiu v1, zero, STORM_HITS
-    sh    v1, 0xa(v0)
-    j     sm_end
+    sh    v1, 0xa(s2)
+    lw    v0, 0x10b8(s2)            # a linha de parametros do tipo 6 (a do Ryu)
+    nop
+    lbu   v1, 6(v0)
+    lhu   a1, 4(v0)
+    lbu   a2, 7(v0)
+    sb    v1, 0x72(s2)              # registro inicial do voo (o do Ryu); sobe a cada acerto, como no Shinku-Hado
+    sh    a1, 8(s2)                 # a vida da linha (os acertos de segurar nao a gastam, mas por garantia)
+    sb    a2, 0x10c0(s2)            # o raio da linha (0x20): o do voo, como o do Ryu
+    jal   F_ZERO                    # zera as velocidades (o ramo de soltura faz o mesmo antes de gravar a velocidade da linha)
+    move  a0, s2
+    lw    v0, 0x10b8(s2)
+    nop
+    lw    v0, 0(v0)
+    sh    zero, 0xb6(s2)            # quadro do sprite 0, como a soltura do Ryu
+    sw    v0, 0x40(s2)              # velocidade da linha (0x140: 20 px/quadro)
+    jal   F_VEL                     # +0x28/+0x30 a partir de +0x40 e do rumo +0x52 (o rumo do dono na criacao)
+    move  a0, s2
+    j     sm_6c
     sw    zero, S3_OBJ(s1)
 sm_def:                             # subestado 7 em diante (EX2 0x80030B00): termina a animacao e volta a postura
     jal   F_ADV
     move  a0, s0
+    lw    v0, S3_OBJ(s1)            # uma bola que nunca foi solta nao fica na mao: encerra (estagio 6, sem o teste de acerto)
+    nop
+    beqz  v0, sm_dn
+    nop
+    lw    v1, 0x10b4(v0)
+    lbu   a0, 0(v0)
+    bne   v1, s0, sm_dk
+    nop
+    beqz  a0, sm_dk
+    addiu v1, zero, 6
+    sb    v1, 4(v0)
+    lbu   v1, 0x10c1(v0)
+    nop
+    andi  v1, v1, 0xfe
+    sb    v1, 0x10c1(v0)
+sm_dk:
+    sw    zero, S3_OBJ(s1)
+sm_dn:
     lbu   v0, 0x1d5(s0)
     nop
     andi  v0, v0, 1
@@ -1680,6 +1795,9 @@ class SuperError(ValueError):
     pass
 
 
+N_CANNON_RECS = 1                          # `recs` = [registros da bola do Cannon..., registros de segurar do Storm...]
+
+
 def pack_cannon_lines(recs):
     """Uma linha (alta) de 8 bytes: velocidade, vida, registro, flags (a forma de 0x801B2820 do alpha)."""
     return b"".join(struct.pack("<IHBB", CANNON_SPEED, CANNON_LIFE, r, CANNON_FLAGS) for r in recs)
@@ -1694,20 +1812,21 @@ def fnv32(words):
     return h
 
 
-def _conversion(ryu_pac, sag_pac):
+def _conversion(ryu_pac, sag_pac, with_sec6=False):
     import ex2_anims as A
     import ex2_hits as H
     key = (0x16, 0x0C)
     mapping = A.MAPPINGS[key]
     _s0, _poses, redirects, info = A.build_bank(ryu_pac, sag_pac, mapping, A.SPLITS.get(key), A.EXTRA_ALIASES.get(key))
-    _s6, _s7, hit = H.build_hits(ryu_pac, sag_pac, mapping, info, redirects)
-    return info, hit
+    s6, _s7, hit = H.build_hits(ryu_pac, sag_pac, mapping, info, redirects)
+    return (s6, hit) if with_sec6 else (info, hit)
 
 
 def super_inputs(ryu_pac, sag_pac):
     """({nome: id servido} das animacoes que as rotinas citam (SUPER_EX2_ANIMS: a do Guard Break, a do Raid e a do Cyclone;
-    as que o conversor serve como id extra novo vem de `extras`), [slot do registro 9]) calculados pelo mesmo codigo do
-    conversor (ex2_anims.build_bank, ex2_hits.build_hits)."""
+    as que o conversor serve como id extra novo vem de `extras`), [slot do registro 9 (a bola do Cannon), primeiro slot do par
+    de segurar do Storm (registro 0x0B, regra 13)]) calculados pelo mesmo codigo do conversor (ex2_anims.build_bank,
+    ex2_hits.build_hits)."""
     import ex2_formats as X
     import ex2_hits as H
     info, hit = _conversion(ryu_pac, sag_pac)
@@ -1720,7 +1839,7 @@ def super_inputs(ryu_pac, sag_pac):
             i = anims[i]["same"]
         return i
     ids = {name: extras[e] if e in extras else served[canon(e)] for name, e in SUPER_EX2_ANIMS}
-    return ids, [hit["registros_cannon"][r] for r in H.CANNON_RECORDS]
+    return ids, [hit["registros_cannon"][r] for r in H.CANNON_RECORDS] + [hit["registros_segurar"][r] for r in H.HOLD_RECORDS]
 
 
 def super_records2(ryu_pac, sag_pac):
@@ -1743,7 +1862,7 @@ class Recipe:
         self.special_ids = dict(special_ids)
         self.ids = dict(special_ids)
         self.ids.update(super_ids)
-        self.recs = list(recs)
+        self.recs = list(recs)             # [slot da bola do Cannon, primeiro slot do par de segurar do Storm]
         self.area2_old = None if area2_old is None else list(area2_old)
         self.area3_old = None if area3_old is None else list(area3_old)
         self.sp = SP.Recipe(side, special_ids)       # o bloco dos especiais: onde `decide` e `ball_slot` estao
@@ -1760,6 +1879,7 @@ class Recipe:
         s.update(SCRATCH2_FIELDS)
         s.update(SCRATCH3_FIELDS)
         s.update(STORM_VOICES)
+        s["HOLD_REC"] = self.recs[N_CANNON_RECS]
         s.update({"STORM_STATE_N": STORM_STATE, "CMD_SHINKU": RYU_CMD_SHINKU + self.d})
         s.update({k: self.base3 + v for k, v in OFF3.items()})
         s.update({k: self.base + v for k, v in OFF.items()})
@@ -1772,7 +1892,7 @@ class Recipe:
     def _build(self):
         syms = self.syms()
         data = bytearray(DATA_BYTES)
-        data[OFF["LINES_CANNON"]:OFF["LINES_CANNON"] + 8] = pack_cannon_lines(self.recs)
+        data[OFF["LINES_CANNON"]:OFF["LINES_CANNON"] + 8] = pack_cannon_lines(self.recs[:N_CANNON_RECS])
         data[OFF["CMD_236236K"]:OFF["CMD_236236K"] + 16] = struct.pack("<4I", *CMD_236236K)
         code_base = self.base + DATA_BYTES
         code, self.labels = asm(ASM_CODE, code_base, syms)
@@ -2173,7 +2293,7 @@ def check(files):
     sp_ids, sp_recs = SP.special_inputs(files["ryu_pac"], files["sag_pac"])
     super_ids, recs = super_inputs(files["ryu_pac"], files["sag_pac"])
     need(super_ids == SUPER_EXPECT_ANIM, f"ids das animacoes dos supers: {super_ids}")
-    need(recs == [101], f"registros do Cannon: {recs}")
+    need(len(recs) == N_CANNON_RECS + 1 and recs[:N_CANNON_RECS] == [101], f"registros do Cannon: {recs}")
     need(recs[0] > max(sp_recs) and recs[0] > max(TR.throw_inputs(files["ryu_pac"], files["sag_pac"])[1].values()),
          f"registros do Cannon devem vir depois dos dos arremessos e dos especiais: {recs}")
     need(sp_ids["ANIM_SHOT_HI"] == 0x345 and sp_ids["ANIM_SHOT_LO"] == 0x346, "animacoes do Tiger Shot mudaram")
@@ -2184,6 +2304,21 @@ def check(files):
     import ex2_formats as X
     import ex2_hits as H
     e6 = X.split_sections(files["sag_pac"])[0]
+    # regra 13: o par de slots do registro de segurar do Storm vem depois de tudo, com o mesmo registro nos dois
+    need(H.HOLD_RECORDS == (0x0B,), f"registros de segurar: {H.HOLD_RECORDS}")
+    need(recs[N_CANNON_RECS] > max(rec2.values()), f"o par de segurar ({recs[N_CANNON_RECS]}) deve vir depois da regra 10: {rec2}")
+    hold = files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * 0x0B:e6[0] + H.REC_OFF + H.REC_SIZE * 0x0C]
+    need(hold[0] == 0x0E and (hold[0xC] | hold[0xD] << 8) == 0x3815, f"registro 0x0B do EX2 mudou: {hold.hex()}")
+    sec6, hit_all = _conversion(files["ryu_pac"], files["sag_pac"], with_sec6=True)
+    need(hit_all["registros_segurar"] == {0x0B: recs[N_CANNON_RECS]}, f"registros_segurar: {hit_all['registros_segurar']}")
+    for k in (0, 1):                           # os dois slots do par: o 0x0B do EX2 traduzido pela regra 4 (sem ajuste de forca)
+        o = H.REC_OFF + H.REC_SIZE * (recs[N_CANNON_RECS] + k)
+        need(sec6[o:o + H.REC_SIZE] == H.translate_record(hold), f"slot {recs[N_CANNON_RECS] + k}: diferente da traducao do 0x0B")
+    # o que o plano de segurar le do objeto tipo 6 do Ryu (handler 0x8004BB38): as palavras, nos dois lados do overlay
+    for side, ov in ((0, ryu), (1, ryu2)):
+        for addr, word in HOLD_DEPS.items():
+            need(u32(ov, addr + SIDE_DELTA * side - OVL_BASE[side]) == word,
+                 f"lado {side + 1}: palavra do objeto tipo 6 em 0x{addr:08X} mudou (esperado 0x{word:08X})")
     for r in SUPER_EX2_RECS2:                  # reacao aceita pelo alpha e nivel de dano com traducao (B1_MAP)
         row = files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)]
         need(row[0] <= H.MAX_REACTION and row[0] not in H.NEW_REACTIONS, f"registro 0x{r:X}: reacao 0x{row[0]:X} fora do alpha")
@@ -2317,7 +2452,7 @@ def check(files):
     need(not calls - set(storm_call) - storm_untranslated, f"storm: chamadas do EX2 sem traducao conhecida: {sorted(hex(x) for x in calls - set(storm_call) - storm_untranslated)}")
     mine = {"gb_pay" if t == rec0.labels["gb_pay"] else t for t in
             (SP.branch_target(w, 0x80000000) for w in rec0.routine_words("storm") if w >> 26 == 3)}
-    want = {storm_call[c] for c in calls if c in storm_call} | {"gb_pay", SP.F_SLOT}
+    want = {storm_call[c] for c in calls if c in storm_call} | {"gb_pay", SP.F_SLOT, SP.F_VEL}   # F_VEL: a soltura do tipo 6 (sm_fix)
     need(mine == want, f"storm: chamadas da traducao {sorted(map(str, mine))} != as do EX2 mapeadas {sorted(map(str, want))}")
     # o projetil do final: o tipo 6 do Shinku-Hado do Ryu (criacao, contagem de acertos, espera do sinal, registro por acerto)
     for (addr, word), what in ((RYU_HADO_NEW, "criacao do tipo 6 no handler do Shinku-Hado"), (RYU_T6_HITS, "+0xA = 8 ou 5 no init do tipo 6"),
@@ -2335,10 +2470,14 @@ def check(files):
     # (reacao 0x58 do EX2, que o alpha nao tem) recebe a regra 12: reacao 0x0E, b5 = 8, b3 = 0x4n e o bit 0x800 (vy = 31 px/quadro)
     air = u32(exe_a, 0x800 + 0x801B5298 - 0x80101000 + 4 * H.STORM_K2_HI)                    # tabela de ar do alpha (0x801B5298)
     need(air == 0x1F0000, f"indice {H.STORM_K2_HI} da tabela de ar do alpha vale 0x{air:X}, nao 0x1F0000 (31 px/quadro)")
-    for r, kick, want in ((0x4B, 1, (0x0A, 0x96, 6)), (0x4E, 1, (0x0A, 0x96, 6)), (0x4D, 3, (0x0E, 0xF6, 8)), (0x50, 3, (0x0E, 0xF6, 8)),
+    # o 1o chute (regra 14) so encurta o empurrao de chao: nibble baixo de b3 = 0 (16 px/quadro, tabela 0x801B5258 do alpha; o 6 do EX2 e 29)
+    gnd = [u32(exe_a, 0x800 + 0x801B5258 - 0x80101000 + 4 * k) for k in (H.STORM_K1_LO, 6)]
+    need(gnd == [0x100000, 0x1D0000], f"tabela de empurrao de chao do alpha (0x801B5258) mudou: {[hex(g) for g in gnd]}")
+    need(H.STORM_K1_RECORDS == (0x4B, 0x4E) and H.STORM_K1_LO == 0, f"regra 14: {H.STORM_K1_RECORDS} lo {H.STORM_K1_LO}")
+    for r, kick, want in ((0x4B, 1, (0x0A, 0x90, 6)), (0x4E, 1, (0x0A, 0x90, 6)), (0x4D, 3, (0x0E, 0xF6, 8)), (0x50, 3, (0x0E, 0xF6, 8)),
                           (0x4C, 2, (0x0E, 0x46, 8)), (0x4F, 2, (0x0E, 0x46, 8))):
         raw = files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)]
-        tr = H.translate_record(raw, None, r in H.STORM_K2_RECORDS)
+        tr = H.translate_record(raw, None, r in H.STORM_K2_RECORDS, r in H.STORM_K1_RECORDS)
         need((tr[0], tr[3], tr[5]) == want, f"registro 0x{r:X} do Storm (chute {kick}): {tr[:6].hex()}")
         need(bool(tr[0xD] & 0x08) == (kick == 2) and not raw[0xD] & 0x08, f"registro 0x{r:X} do Storm: bit 0x800 dos flags {tr[0xC:0xE].hex()}")
     # a contagem de acertos 6 do EX2 sem mini-jogo (0 no tempo): 5 + ((0x5C - 0x20) * 10 * 0.749) / 256
@@ -2573,12 +2712,13 @@ def emit_header(files):
            "   (Cyclone, rodada 0), 0x330, 0x331 e 0x33A (ids extras: as rodadas 1 e 2 e o final do Cyclone), 0x332 e 0x336 (Tiger",
            "   Storm: os tres chutes e a pose final) do EX2, e, de novo,",
            "   para as 0x317 e 0x31A (as do Cannon: as do Tiger Shot); e slot do registro 9 do EX2 (a bola do Cannon): o plugin so",
-           "   aplica se o PAC convertido deu os mesmos valores (Ex2Pac.super_anim[0..6], special_anim[0..1] e super_rec). */",
+           "   aplica se o PAC convertido deu os mesmos valores (Ex2Pac.super_anim[0..6], special_anim[0..1], super_rec e hold_rec: o 2o valor de",
+           "   su_expect_rec e o primeiro slot do par de segurar do Storm, o registro 0x0B do EX2). */",
            f"#define SU_EXPECT_ANIMS {len(SUPER_EX2_ANIMS)}",
            f"static const uint16_t su_expect_anim[{len(SUPER_EX2_ANIMS)}] = {{" +
            ", ".join(f"0x{super_ids[n]:X}u" for n, _e in SUPER_EX2_ANIMS) + "};",
            f"static const uint16_t su_expect_shot_anim[2] = {{0x{sp_ids['ANIM_SHOT_HI']:X}u, 0x{sp_ids['ANIM_SHOT_LO']:X}u}};",
-           "static const uint8_t su_expect_rec[1] = {" + ", ".join(f"{r}u" for r in recs) + "};", "",
+           f"static const uint8_t su_expect_rec[{len(recs)}] = {{" + ", ".join(f"{r}u" for r in recs) + "};", "",
            "typedef struct { uint32_t addr, value, old; } SuPatch;",
            "typedef struct { uint32_t addr, value; } SuGuard;",
            "/* A area morta do Evil Ryu (bloco 2): `old_head`/`old_tail` = FNV-1a de 32 bits (bytes little-endian) das palavras",
@@ -2629,7 +2769,7 @@ def emit_header(files):
 def listing(files):
     sp_ids, _ = SP.special_inputs(files["ryu_pac"], files["sag_pac"])
     super_ids, recs = super_inputs(files["ryu_pac"], files["sag_pac"])
-    print("ids:", {k: hex(v) for k, v in super_ids.items()}, "registro do Cannon (EX2 9 -> slot):", recs)
+    print("ids:", {k: hex(v) for k, v in super_ids.items()}, "registros (Cannon EX2 9, par de segurar EX2 0x0B -> slots):", recs)
     print("registros da regra 10 (EX2 -> slot):", {hex(k): v for k, v in super_records2(files["ryu_pac"], files["sag_pac"]).items()})
     for side in (0, 1):
         rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side), area3_stock(files, side))

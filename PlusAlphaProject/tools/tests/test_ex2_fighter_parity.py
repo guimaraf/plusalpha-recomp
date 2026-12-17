@@ -67,12 +67,15 @@ class Parity(unittest.TestCase):
             self.assertEqual(spe.split("special_rec")[0].split("special_anim")[1].split(), want_special.split(), spe)
             self.assertEqual(spe.split("special_rec")[1].split(), [str(r) for r in sp_recs], spe)
             self.assertEqual(sup.split("super_rec")[0].split("super_anim")[1].split(), want_super.split(), sup)
-            self.assertEqual(sup.split("super_rec")[1].split(), [str(r) for r in su_recs], sup)
+            self.assertEqual(sup.split("super_rec")[1].split("hold_rec")[0].split(), [str(r) for r in su_recs[:1]], sup)
+            self.assertEqual(sup.split("hold_rec")[1].split(), [str(r) for r in su_recs[1:]], sup)
         # o novo (marco 2): 0x340 Guard Break, 0x34D Raid, 0x35C 0x32E, 0x34E Cyclone, 0x35D/0x35E/0x35F as rodadas e o final
         # (marco 3: 0x34F e 0x352, as 0x332 e 0x336 do Tiger Storm; os tres chutes dele usam a reacao 0x08 e b3 = 0 no C e no Python)
         self.assertEqual(want_super, "0x340 0x34D 0x35C 0x34E 0x35D 0x35E 0x35F 0x34F 0x352")
-        self.assertEqual(su_recs, [101])
+        # o Cannon no 101 e o par de segurar do Storm (regra 13) logo depois da regra 10: 113 (e 114, o mesmo registro)
+        self.assertEqual(su_recs, [101, 113])
         self.assertEqual(built[0]["golpes"]["registros_cannon"], {9: 101})
+        self.assertEqual(built[0]["golpes"]["registros_segurar"], {0x0B: 113})
         # a voz do Sagat (ex2_voice): o banco, as linhas de voz e as de dor, lidos de novo aqui direto do disco e do executavel
         bank = T.read_disc(T.DISC_E, "PLSND/P16S.PAC")
         self.assertEqual(lines[12], f"voz banco {len(bank)} vh {struct.unpack_from('<I', bank, 4)[0] - 8} linhas 19", lines[12])

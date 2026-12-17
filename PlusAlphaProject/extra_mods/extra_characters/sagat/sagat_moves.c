@@ -217,7 +217,7 @@ void sagat_apply_supers(uint32_t side) {
         psx_mod_counter_add("sagat.supers_mismatch", 1);
         return;
     }
-    if (pac->super_rec[0] != su_expect_rec[0]) {
+    if (pac->super_rec[0] != su_expect_rec[0] || pac->hold_rec[0] != su_expect_rec[1]) {
         psx_mod_counter_add("sagat.supers_mismatch", 1);
         return;
     }

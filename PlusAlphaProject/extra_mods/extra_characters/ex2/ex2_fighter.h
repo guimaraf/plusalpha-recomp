@@ -72,6 +72,10 @@ typedef struct Ex2Pac {
      * All zero when the pair has no such data. */
     uint16_t super_anim[9];
     uint8_t super_rec[1];
+    /* The first slot of the pair of hit records (the same record in both slots) the Sagat Tiger Storm holds the ball
+     * in his hand with (tools/sagat_super_recipe.py, HOLD_REC): the EX2 record 0x0B, ex2_hits rule 13. Zero when the pair
+     * has none. */
+    uint8_t hold_rec[1];
 } Ex2Pac;
 
 #define EX2_POSE_TOKEN   0x04000000u
@@ -79,6 +83,7 @@ typedef struct Ex2Pac {
 #define EX2_EXTRA_IDS    8u      /* most extra ids that repeat an owner's animation record (ex2_anims.EXTRA_ALIASES) */
 #define EX2_SPECIAL_RECS 9u
 #define EX2_SUPER_RECS   1u
+#define EX2_HOLD_RECS    1u
 #define EX2_SUPER_ANIMS  9u
 
 /* Find a file ("PL/P16X.PAC") on the donor disc. Returns 1 and the span. */

@@ -432,6 +432,10 @@ static const uint8_t k_special_recs_sagat[EX2_SPECIAL_RECS] = {0x30, 0x31, 0x32,
 static const uint16_t k_super_anims_sagat[EX2_SUPER_ANIMS] = {0x30A, 0x32D, 0x32E, 0x32F, 0x330, 0x331, 0x33A, 0x332, 0x336};
 static const uint8_t k_super_recs_sagat[EX2_SUPER_RECS] = {9};
 
+/* The EX2 hit record the Sagat Tiger Storm keeps the ball in his hand with (ex2_hits.HOLD_RECORDS, rule 13): the final ball of
+ * the EX2 uses it while it holds the opponent. Two consecutive free slots after everything else, the same record in both. */
+static const uint8_t k_hold_recs_sagat[EX2_HOLD_RECS] = {0x0B};
+
 static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
@@ -447,11 +451,12 @@ static const struct {
     const uint8_t* special_recs;        /* EX2_SPECIAL_RECS EX2 record indices */
     const uint16_t* super_anims;        /* EX2_SUPER_ANIMS EX2 ids (Guard Break, Raid, Cyclone) */
     const uint8_t* super_recs;          /* EX2_SUPER_RECS EX2 record indices (Cannon balls), allocated last */
+    const uint8_t* hold_recs;           /* EX2_HOLD_RECS EX2 record indices (Tiger Storm hold), a free pair each, after everything */
 } k_mappings[] = {
     {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_split_sagat_ryu,
      sizeof(k_split_sagat_ryu) / sizeof(k_split_sagat_ryu[0]), k_throw_anims_sagat, k_throw_recs_sagat,
      k_extra_sagat_ryu, sizeof(k_extra_sagat_ryu) / sizeof(k_extra_sagat_ryu[0]), 4, k_special_anims_sagat,
-     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat},
+     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat, k_hold_recs_sagat},
 };
 
 typedef struct PoseSet {
@@ -904,12 +909,36 @@ static uint8_t* ball_sprite_section(const uint8_t* sec, uint32_t n, const uint8_
 #define H_STORM_K2_REACTION   0x0Eu
 #define H_STORM_K2_HI         0x4u
 #define H_STORM_K2_B5         0x08u
+/* the Tiger Storm's first kick (records 0x4B and, in the 0x333 variant, 0x4E; ex2_hits rule 14): only the ground push is shortened,
+ * the low nibble of b3 (index into the ground table 0x801B5258: 16 px/frame, ~65 units instead of ~200). */
+#define H_STORM_K1_A          0x4Bu
+#define H_STORM_K1_B          0x4Eu
+#define H_STORM_K1_LO         0x0u
 
 /* EX2 damage level 0x20..0x3F -> alpha damage row (see B1_MAP in ex2_hits.py) */
 static const uint8_t k_b1_map[32] = {
     0x00, 0x01, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x04, 0x05, 0x05,
     0x06, 0x06, 0x00, 0x09, 0x0A, 0x0C, 0x0D, 0x0E, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x17, 0x17,
 };
+
+
+/* One EX2 hit record -> alpha (ex2_hits.translate_record: rules 11, 4, 12 and 14). 0 when the damage level is out of range. */
+static int hit_translate(uint8_t* d, int is_throw, int storm_k2, int storm_k1) {
+    int ok = 1;
+    if ((d[3] >> 4) == 1u && !(d[0xD] & 0x08u)) { d[3] = (uint8_t)(0xA0u | (d[3] & 0x0Fu)); d[0xD] |= 0x08u; }  /* rule 11 */
+    if (is_throw && d[0] == H_THROW_REACTION_FROM) d[0] = H_THROW_REACTION_TO;
+    if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
+    if (d[1] >= 0x40u) ok = 0;
+    else if (d[1] >= 0x20u) d[1] = k_b1_map[d[1] - 0x20u];
+    if (storm_k2) {                                                    /* rule 12 */
+        d[0] = H_STORM_K2_REACTION;
+        d[3] = (uint8_t)((H_STORM_K2_HI << 4) | (d[3] & 0x0Fu));
+        d[5] = H_STORM_K2_B5;
+        d[0xD] |= 0x08u;
+    }
+    if (storm_k1) d[3] = (uint8_t)((d[3] & 0xF0u) | H_STORM_K1_LO);   /* rule 14 */
+    return ok;
+}
 
 typedef struct EntryTable {
     uint32_t off[H_IDS], len[H_IDS];    /* len 0 = no entry */
@@ -975,8 +1004,8 @@ static int hit_allocate_more(const uint8_t more[H_SLOTS], const uint8_t have[H_S
 
 static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_t* ex2, uint32_t ex2_size,
                       const uint16_t src_of[H_IDS], const uint8_t* throw_recs, const uint16_t* late_id, uint32_t nlate,
-                      uint32_t nlast, const uint8_t* special_recs, const uint8_t* super_recs, Ex2Pac* out, Buf* sec6,
-                      Buf* sec7) {
+                      uint32_t nlast, const uint8_t* special_recs, const uint8_t* super_recs, const uint8_t* hold_recs,
+                      Ex2Pac* out, Buf* sec6, Buf* sec7) {
     uint32_t a0, a1, b0, b1;
     if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
     const uint8_t* s6 = slot_pac + so[6];
@@ -1109,6 +1138,20 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         free(te);
         return 0;
     }
+    /* rule 13: the Tiger Storm hold records, each in the first pair of consecutive free slots after everything above */
+    uint8_t hold_slot[EX2_HOLD_RECS];
+    for (uint32_t k = 0; k < EX2_HOLD_RECS; ++k) {
+        uint32_t a = 0;
+        for (; a + 1 < H_SLOTS; ++a) {
+            if (used[0][a] || taken[a] || memcmp(s6 + H_REC_OFF + a * H_REC_SIZE, fill, H_REC_SIZE) != 0) continue;
+            if (used[0][a + 1] || taken[a + 1] || memcmp(s6 + H_REC_OFF + (a + 1) * H_REC_SIZE, fill, H_REC_SIZE) != 0) continue;
+            break;
+        }
+        if (a + 1 >= H_SLOTS) { free(te); return 0; }
+        taken[a] = taken[a + 1] = 1;
+        hold_slot[k] = (uint8_t)a;
+        out->hold_rec[k] = (uint8_t)a;
+    }
     for (uint32_t i = 0; i < H_SLOTS; ++i)
         for (int k = 0; k < 3; ++k)
             if (more[k][i] || late[k][i] || fin[k][i]) need[k][i] = 1;
@@ -1126,20 +1169,19 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         if (need[0][i] || extra[i]) {
             uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
-            if ((d[3] >> 4) == 1u && !(d[0xD] & 0x08u)) { d[3] = (uint8_t)(0xA0u | (d[3] & 0x0Fu)); d[0xD] |= 0x08u; }  /* rule 11 */
-            if (is_throw[i] && d[0] == H_THROW_REACTION_FROM) d[0] = H_THROW_REACTION_TO;
-            if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
-            if (d[1] >= 0x40u) bad = 1;
-            else if (d[1] >= 0x20u) d[1] = k_b1_map[d[1] - 0x20u];
-            if (i == H_STORM_K2_A || i == H_STORM_K2_B) {                /* rule 12 */
-                d[0] = H_STORM_K2_REACTION;
-                d[3] = (uint8_t)((H_STORM_K2_HI << 4) | (d[3] & 0x0Fu));
-                d[5] = H_STORM_K2_B5;
-                d[0xD] |= 0x08u;
-            }
+            if (!hit_translate(d, is_throw[i], i == H_STORM_K2_A || i == H_STORM_K2_B,
+                               i == H_STORM_K1_A || i == H_STORM_K1_B)) bad = 1;
         }
         if (need[1][i]) memcpy(sec6->p + H_ATK_OFF + atk_map[i] * H_SPHERE_SIZE, e6 + H_ATK_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
         if (need[2][i]) memcpy(sec6->p + H_XBODY_OFF + body_map[i] * H_SPHERE_SIZE, e6 + H_XBODY_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
+    }
+
+    for (uint32_t k = 0; k < EX2_HOLD_RECS; ++k) {                      /* rule 13: the same record in both slots of the pair */
+        for (uint32_t t = 0; t < 2; ++t) {
+            uint8_t* d = sec6->p + H_REC_OFF + (hold_slot[k] + t) * H_REC_SIZE;
+            memcpy(d, e6 + H_REC_OFF + hold_recs[k] * H_REC_SIZE, H_REC_SIZE);
+            if (!hit_translate(d, 0, 0, 0)) bad = 1;
+        }
     }
 
     if (bad) { free(te); return 0; }
@@ -1675,7 +1717,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
                         out, src_of, late_id, &nlate))
             FAIL("anim bank");
         if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, late_id, nlate,
-                        k_mappings[m].nextras_last, k_mappings[m].special_recs, k_mappings[m].super_recs, out, &hit6, &hit7))
+                        k_mappings[m].nextras_last, k_mappings[m].special_recs, k_mappings[m].super_recs, k_mappings[m].hold_recs, out, &hit6, &hit7))
             FAIL("hit data");
         with_bank = 1;
     }
