@@ -1,0 +1,124 @@
+# Roteiro para importar o próximo lutador do EX2 Plus
+
+O Sagat (primeiro lutador importado do EX2 Plus para o EX Plus Alpha) foi **concluído em 2026-12-17**: modelo, correção do modelo, animações, normais, colisores, combos, arremessos, especiais, supers, Tiger Storm (nível 3), movimentação, vozes e nome na luta. O mini-jogo de timing do Tiger Storm foi descartado.
+
+Este roteiro serve para um segundo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
+
+Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_SAKURA.md](EVIL_SAKURA.md) (variante com Select), `extra_mods/README.md` (pastas e ligações de um personagem novo).
+
+## O que é genérico e o que é próprio
+
+| Genérico (já pronto; só parametrizar com o id do lutador e o slot) | Ferramenta ou arquivo |
+|---|---|
+| Comparação de animações do EX2 com as do α e herança de nomes | `tools/model_view2/alpha_map.py` |
+| Gravador de ações no EX2 (nomeia as animações novas) | `tools/model_view2/record_moves2.py` |
+| Conversor do PAC (modelo, textura, esqueleto, pele das juntas, normais, banco de animações, colisores e dano) | `tools/model_view2/ex2_to_alpha.py` (referência), `ex2_anims.py`, `ex2_hits.py`; em C: `extra_mods/extra_characters/ex2/ex2_fighter.c` |
+| Disco do EX2 como mídia doadora (recurso `ex2-disc`, tamanho e SHA-256 conferidos) | manifesto em `mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` |
+| Tradução de registros de golpe (b0, b1, velocidade de lançamento) | regras 4 a 14 de `ex2_hits.py`, espelhadas em `ex2_fighter.c` |
+| Mecanismo de receitas e blocos de overlay (tradução MIPS do EX2 para o α, guardas, `check`, cabeçalho gerado só com palavras) | `tools/sagat_{throw,special,super,voice}_recipe.py` (cada uma gera um `*_recipe.h`) |
+| Vozes (banco `PLSND/PxxS.PAC` e linhas de voz e de dor) | `ex2_voice` em `ex2_fighter.c`, `sagat_voice.c`, `tools/sagat_voice_recipe.py` |
+| Nome na luta (sprite 48x8 do atlas de efeitos) | `tools/fighter_names/`, `tools/fighter_names_recipe.py` |
+| Núcleo do mod, seleção por Select e despacho dos passos de carga | `extra_mods/extra_characters/extra_characters.c` / `.h` |
+| Teste de overlay por simulador MIPS | `tools/tests/mips_sim.py` |
+
+| Próprio de cada lutador (decidir e escrever de novo) | Onde aparece |
+|---|---|
+| Escolha do slot do α e do que ele traz (o Sagat entrou no slot do Ryu) | guia, "Decisões" |
+| Mapeamento de animações (tabela `MAPPINGS`, apelidos, ids extras) | `ex2_anims.py`; guia, "Animações" |
+| Estados livres do overlay do slot (quais estados do lutador do α podem ser reaproveitados, quais golpes dele ficam inalcançáveis) | guia, "Especiais" e "Guard Break e supers" |
+| Espaço livre do overlay (blocos novos entre o fim do overlay e o PAC; áreas mortas de golpes que o novo lutador não alcança) | guia, "Arremessos" (bloco), "Especiais", "Guard Break e supers" |
+| Receitas de golpes (traduzir as rotinas do overlay `OVL/PLxx_1.OVL` do EX2 para o overlay do slot) | `tools/<lutador>_*_recipe.py` novos |
+| Constantes de cada golpe (bola, alturas, quadros, voz) e a movimentação | guia, "Movimentação" |
+| Auditoria das chamadas de voz do slot | guia, "Auditoria das chamadas de voz do α" |
+
+## Ordem do trabalho
+
+Esta foi a ordem que deu certo no Sagat: **normais e colisores, tempos, especiais, supers, nível 3, movimentação, vozes** (o nome na luta entrou junto das vozes). Nos itens abaixo, a coluna "verificar" soma o que existe de cada etapa; o teste manual do usuário fecha cada uma.
+
+### 0. Decidir (antes de qualquer arquivo)
+
+- **Entrada:** lutador, slot do α que o hospeda e como o jogador o escolhe (variante com Select, como a Evil Sakura). Conferir os espaços do slot: PAC (`0x4C39C` no Ryu), janela do overlay, seções.
+- **Ferramenta:** guia, "Decisões"; `extra_mods/README.md`, "Como adicionar um personagem novo".
+- **Verificar:** o lutador do EX2 cabe na janela do slot (guia, "Memória do lutador"); sem Excel; nível 3 só depois.
+- **Armadilhas:** o PAC convertido não pode passar da janela, e a área de desenho (seção 3) tem de acabar antes do overlay do lado 2.
+
+### 1. Gravar e nomear as animações
+
+- **Entrada:** disco do EX2 (`disc-ex2/`) e do α (`disc-a/`).
+- **Ferramenta:** `alpha_map.py` (etapa 1 do guia) e `record_moves2.py` (etapa 2); o EX2 precisa da build de análise (guia, "Build de análise do EX2" e "Endereços do EX2 para o gravador").
+- **Verificar:** `tools/tests/test_alpha_map.py`; gravação do lutador novo e do hospedeiro com as mesmas chaves.
+- **Armadilhas:** os endereços do gravador foram medidos ao vivo; conferi-los antes de gravar.
+
+### 2. Modelo, textura e esqueleto no jogo (prova visual)
+
+- **Entrada:** `PL/PxxX.PAC` e `PLTEX/KAO_*.DP` do EX2.
+- **Ferramenta:** `ex2_to_alpha.py` (`--check`, `--out` geram o PAC de referência), depois o mesmo em C (`ex2_fighter.c`), a pasta `extra_characters/<lutador>/` e a ligação no núcleo.
+- **Verificar:** `tools/tests/test_ex2_to_alpha.py` (os de disco real pulam sem os dois discos); paridade C × Python do PAC nas três roupas; rotas no monitor 1 e `mod_counters` (`<lutador>.selected`, `.built`, `.pac_applied`, `.skeleton_applied`).
+- **Armadilhas (do guia, "Conversão" e "Memória do lutador"):** a ordem dos grupos de pacotes da malha tem de ser a do montador (senão o lutador aparece em pedaços); a área de desenho pode sobrescrever o cabeçalho do overlay do lado 2; normais gravadas do EX2 apontam para dentro (recalcular); pele das juntas exige gancho a cada quadro; objetos do lutador do slot (faixa, cinto do Ryu) precisam ser desligados no lado do novo.
+
+### 3. Animações (banco de poses)
+
+- **Ferramenta:** `ex2_anims.py` e o bloco "animation bank" de `ex2_fighter.c`; ganchos em `extra_characters.c`.
+- **Verificar:** paridade C × Python; teste manual de andar e de todos os normais (em pé, agachado, no ar).
+- **Armadilhas:** as poses ficam fora da RAM (o formato do α é maior); os quatro leitores de pose leem o token no registro de quadro, não pela diferença para a base (o primeiro teste do Sagat mostrou poses de lixo por isso); ids de banco comum (golpes fracos e andar) precisam do gancho de troca; poses de vitória que o EX2 não tem exigem apelidos e, se for o caso, divisão da animação (guia, "Animações").
+
+### 4. Normais e colisores (fase 1 de golpes)
+
+- **Ferramenta:** `ex2_hits.py` (mesmo gerador, só dados no PAC: seções 6 e 7).
+- **Verificar:** `test_ex2_to_alpha.py` (índices do slot intactos, mapa de b1 recalculado dos EXEs); teste manual de alcance e dano de cada normal.
+- **Armadilhas:** índices usados por posição fixa no EXE (registros `0x1A..0x1C` da bola) não podem mudar; reações do EX2 acima de `0x52` e `0x1C`/`0x1D` não existem no α (ver "Lições aprendidas").
+
+### 5. Tempos
+
+Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "Lições aprendidas"). Medi-los antes de escrever a receita: guia, "Sequência (EX2 `0x800301C4`)" como exemplo de como ler os subestados.
+
+### 6. Arremessos e especiais
+
+- **Entrada:** rotinas do EX2 em `OVL/PLxx_1.OVL`.
+- **Ferramenta:** receitas novas no molde de `sagat_throw_recipe.py` e `sagat_special_recipe.py` (assembler MIPS e traduções instrução por instrução, `check`, `header`); plugin: `<lutador>_apply_throws` e `<lutador>_apply_specials`.
+- **Verificar:** `python tools/<lutador>_*_recipe.py check`; `python -m unittest` nos testes `tools/tests/test_<lutador>_*_recipe.py` (diferencial EX2 × tradução no `mips_sim.py`); `python tools/auto_session.py build --reuse-build` (build incremental) e rotas; teste manual.
+- **Armadilhas:** guardas por palavra (se qualquer palavra original não conferir, nada é gravado); o bloco novo tem de caber entre o fim do último setor lido do overlay e o PAC; a decisão de comando original do slot continua e os comandos novos entram depois; golpes do hospedeiro que o novo lutador não tem precisam ser neutralizados (ex.: Sempuu-Kyaku do Ryu).
+
+### 7. Supers (e Guard Break)
+
+- **Ferramenta:** molde de `sagat_super_recipe.py`; as áreas mortas do lutador hospedeiro (handlers de golpes inalcançáveis) viram espaço para os blocos, desde que o `check` prove que estão mortas nos dois lados e no executável.
+- **Verificar:** `check`; testes de receita; build incremental; rotas com barra cheia; teste manual (a barra, o flash e a voz).
+- **Armadilhas:** a regra da dupla da bola do Hadou-Ken recusa uma segunda bola; chamar `ball_slot` do hospedeiro nem sempre serve (guia, "Defeitos do primeiro teste"); a barra do super é debitada pelo efeito do flash.
+
+### 8. Nível 3
+
+Fazer só depois de supers aprovados. Se o golpe pede um objeto do hospedeiro (o Tiger Storm usou o projétil tipo 6 do Shinku-Hado do Ryu), **ler o handler antes** (ver "Lições aprendidas"). Sem mini-jogo: o do Tiger Storm foi descartado.
+
+### 9. Movimentação
+
+Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as que diferem. Guarda por idempotência. Guia, "Movimentação". Teste: `tools/tests/test_sagat_motion.py` como molde.
+
+### 10. Vozes e nome na luta
+
+- **Ferramenta:** `ex2_voice` (`ex2_fighter.c`), `<lutador>_voice.c`, `tools/<lutador>_voice_recipe.py` (a auditoria do `check` exige que cada `jal 0x80168788` do disco esteja numa tabela); `fighter_names_recipe.py` e o PNG em `tools/fighter_names/`.
+- **Verificar:** `check`; testes; `mod_instruction_sites` em `game.toml` atualizado (o código gerado precisa ser regenerado); contadores de voz (`voice_unmapped` deve ficar em 0); teste manual de vozes de cada golpe, vitória, provocação e dor.
+- **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; vitória e provocação do hospedeiro ficam mudas se o EX2 não as tem; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
+
+### Ritmo de cada etapa
+
+1. Implementar, rodar `check` e os testes, e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).
+2. Teste manual do usuário.
+3. **Só depois do teste manual**: versionar e registrar a etapa no `IMPORTAR_LUTADOR_EX2.md` (ou em um guia novo, para o lutador novo), com data.
+
+## Lições aprendidas (Sagat)
+
+Cada item: o que aconteceu, o que fazer no próximo lutador.
+
+1. **Força de lançamento (`b3` do registro de golpe).** A tabela de chão (`0x801B5258`) é igual nos dois jogos; a de ar coincide por índice a partir de `0xA` (EX2 `0x801D8180[hi + 16 * classe]`, α `0x801B5298[hi - classe]`: com `hi = 0xF` dão 68/64/60/56 nas classes 0 a 3) e abaixo diverge (índice 1: 42 no EX2, 27 no α); além disso o α subtrai a classe do defensor (`0x801B5150`) salvo quando o bit `0x800` de `rec+0xC` está ligado. **Traduza pelo valor** (px/quadro desejado), nunca copie `b3`. A primeira versão do Tiger Storm copiou `b3` e o adversário foi lançado longe. `b5` é a elevação (`b5 << 7`; 8 é vertical pura). Guia: regras 11, 12 e 14 em `ex2_hits.py`; "Tiger Storm", reações dos três chutes.
+2. **Reações do EX2 que não existem no α.** Reações acima de `0x52` (e `0x1C`/`0x1D`) viram `0x08` por padrão (regra 4). Para um golpe que importa, escolha a reação do α mais próxima e ajuste vetor e força (ex.: `0x58` do K2 do Tiger Storm virou `0x0E`, vertical, a 31 px/quadro). O teleporte e o giro próprios da reação não são reproduzidos.
+3. **Não encurtar os tempos do EX2.** `STORM_S4_END` e `STORM_FIRE` encurtados fizeram a bola sair antes de o adversário cair. Valores atuais: 124 e `0x39`, os do EX2.
+4. **Objeto emprestado do lutador hospedeiro: ler o handler primeiro.** O projétil tipo 6 do Shinku-Hado do Ryu tem comportamento fixo: o desenho 3D só acontece com `+7 != 0`; a soltura teleporta o objeto para um deslocamento fixo (`+0x170` à frente, y − `0x130`); a colisão exige o bit 1 de `+0x10C1`; o raio `+0x10C0` é também o tamanho do brilho 2D. Sem isso a mão brilhava e a bola não aparecia. Guia: "Final = projétil tipo 6..." e "Por que a bola na mão não aparecia".
+5. **Método que resolveu os casos difíceis.**
+   - **Vídeo de referência do EX2**, gravado pelo usuário e analisado quadro a quadro (ffmpeg: recorte da janela do jogo e mosaico, 8 fps), dos dois lados da tela.
+   - **Coleta ao vivo pela porta de depuração** (`--debug-port`; comandos `read_ram`, `frame`, `set_snapshot`, `read_frame_ram_range`) com o jogo visível enquanto o usuário joga. Foi o que mostrou a bola existindo, mas longe e invisível, quando a leitura estática não explicava. O script usado fica em `.tmp/claude/sagat/storm/hold/coleta.py` (fora do Git); **vale promovê-lo a ferramenta em `tools/` no próximo lutador** (parametrizar lutador, lado, endereços e janelas).
+6. **Versionar só depois do teste manual do usuário** e registrar cada etapa no guia, com data. Entregas que "passaram em tudo" estaticamente falharam na primeira partida mais de uma vez (poses de lixo, bola invisível, Cannon sem bola).
+7. **Cobertura estática não é execução.** Rotas e contadores (`mod_counters`) provam que um caminho rodou; a leitura do código só diz que ele deveria rodar. O guia marca o que foi só lido (estado 8 da vitória, estado 16 do modo `0x13`).
+
+## Ordem de dependências entre arquivos (resumo)
+
+`ex2_to_alpha.py` e `ex2_anims.py`/`ex2_hits.py` (dados) → `ex2_fighter.c` (mesmos bytes em C; paridade testada) → `extra_characters/<lutador>/` (`<lutador>_model.c`, `<lutador>_moves.c`, `<lutador>_voice.c`, receitas `.h`) → núcleo `extra_characters.c` e `CMakeLists.txt`/`game.toml` → build incremental → rotas → teste manual.

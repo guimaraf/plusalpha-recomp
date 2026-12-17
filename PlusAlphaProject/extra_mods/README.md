@@ -32,6 +32,8 @@ Os `*_recipe.h` são gerados e conferidos por `tools/*_recipe.py` (o destino pad
 
 ## Como adicionar um personagem novo
 
+Roteiro completo para importar um lutador do EX2 (ordem do trabalho, genérico x próprio, lições do Sagat): `docs/ROTEIRO_PROXIMO_LUTADOR_EX2.md`.
+
 1. Crie `extra_characters/<lutador>/` com `<lutador>.c` (e `.h` interno e receitas, se precisar). O que fica num só
    arquivo continua `static`; o que cruza arquivos leva o prefixo do personagem e vai declarado no `.h`.
 2. Funções de entrada: um `void <lutador>_register(const char* id)` (registra os ganchos com
