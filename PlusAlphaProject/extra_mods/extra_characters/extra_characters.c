@@ -179,6 +179,7 @@ static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
         sagat_apply_specials(side);
         sagat_apply_supers(side);
         sagat_apply_voice(side);
+        sagat_apply_motion(side);
     }
 }
 

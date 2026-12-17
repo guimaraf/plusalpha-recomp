@@ -250,6 +250,36 @@ void sagat_apply_supers(uint32_t side) {
     psx_mod_counter_add("sagat.supers_patched", 1);
 }
 
+/* --- Sagat: walk and jump speeds, same step, after the voice ---------------------------------------------- */
+
+/* The movement parameter block of Ryu's overlay (11 s32 words: 0x800445F0 on side 1, 0x8008DFF0 on side 2; read at
+ * 0x8015E9D8..0x8015EC20 through fighter+0x1524, entry +0x30) gets the EX2 Sagat's walk and jump values in five of its
+ * words (offsets +0x00, +0x04, +0x08, +0x14, +0x20). The other six stay. Nothing is written unless the 11 words are
+ * all Ryu's stock ones, or the five are already ours and the other six stock (when the side is set up again). */
+#define SG_MOTION_WORDS 11u
+#define SG_MOTION_SIDE1 0x800445F0u
+#define SG_MOTION_SIDE2 0x8008DFF0u
+static const int32_t sg_motion_old[SG_MOTION_WORDS] = {256, -168, 0x280000, -0x20000, 0, 0x270000, -0x20000, 256, 0x290000, -0x20000, -272};
+static const int32_t sg_motion_new[SG_MOTION_WORDS] = {192, -152, 0x200000, -0x20000, 0, 0x1F0000, -0x20000, 256, 0x210000, -0x20000, -272};
+
+void sagat_apply_motion(uint32_t side) {
+    if (!sagat_side_live[side]) return;
+    const uint32_t base = side ? SG_MOTION_SIDE2 : SG_MOTION_SIDE1;
+    int stock = 1, ours = 1;
+    for (uint32_t k = 0; k < SG_MOTION_WORDS; ++k) {
+        const int32_t now = (int32_t)psx_mod_read_word(base + 4u * k);
+        if (now != sg_motion_old[k]) stock = 0;
+        if (now != sg_motion_new[k]) ours = 0;
+    }
+    if (!stock && !ours) {
+        psx_mod_counter_add("sagat.motion_guard", 1);
+        return;
+    }
+    for (uint32_t k = 0; k < SG_MOTION_WORDS; ++k)
+        if (sg_motion_new[k] != sg_motion_old[k]) es_store(side, base + 4u * k, (uint32_t)sg_motion_new[k]);
+    psx_mod_counter_add("sagat.motion_patched", 1);
+}
+
 /* --- Sagat: ball x ball shock sphere, around the collision pass 0x80122404 ---------------------------- */
 
 static void sagat_shock_enter(struct CPUState* cpu, uint32_t address) {
