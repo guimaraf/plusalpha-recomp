@@ -1,0 +1,76 @@
+"""Paridade C x Python do conversor do Sagat: compila ex2_fighter.c com o gcc do PATH (com o harness test_ex2_fighter_parity.c),
+converte o Sagat do disco do EX2 nas tres roupas e compara byte a byte com o PAC do ex2_to_alpha.py; confere tambem que os ids e
+slots que as receitas citam (arremessos, especiais e supers: Guard Break, Raid e Cyclone, ids extras e a regra 10 de registros)
+saem iguais nos dois. Pula sem gcc ou sem os discos."""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PROJECT = HERE.parents[1]
+sys.path[:0] = [str(HERE.parent), str(HERE.parent / "model_view2")]
+
+try:
+    import ex2_to_alpha as T
+    import ex2_formats as X
+    import sagat_special_recipe as S
+    import sagat_super_recipe as U
+    import sagat_throw_recipe as TR
+    HAVE_DISCS = T.DISC_A.is_file() and T.DISC_E.is_file()
+except Exception:                                           # pragma: no cover
+    HAVE_DISCS = False
+
+
+def tmp():
+    root = PROJECT.parent / ".tmp" / "claude"
+    return tempfile.TemporaryDirectory(dir=str(root)) if root.is_dir() else tempfile.TemporaryDirectory()
+
+
+@unittest.skipUnless(shutil.which("gcc") and HAVE_DISCS, "precisa de gcc e dos discos")
+class Parity(unittest.TestCase):
+    def test_c_converter_equals_the_python_one_on_the_three_costumes_and_cites_the_same_ids(self):
+        exe_a, exe_e = T.read_disc(T.DISC_A, T.EXE_A), T.read_disc(T.DISC_E, T.EXE_E)
+        ryu = T.read_disc(T.DISC_A, "PL/P0C.PAC")
+        sag = T.read_disc(T.DISC_E, "PL/P16X.PAC")
+        kao = T.read_disc(T.DISC_E, "PLTEX/KAO_16.DP")
+        with tmp() as d:
+            d = Path(d)
+            (d / "P0C.PAC").write_bytes(ryu)
+            (d / "SLUS_005.48").write_bytes(exe_a)
+            built = []
+            for c in range(3):
+                pac, info = T.build(ryu, exe_a, 0x0C, sag, kao, exe_e, 0x16, c)
+                (d / f"P0C_EX2_16_{c}.PAC").write_bytes(pac)
+                built.append(info)
+            exe = d / "parity.exe"
+            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", f"-I{PROJECT}", str(PROJECT / "ex2_fighter.c"),
+                            str(HERE / "test_ex2_fighter_parity.c"), "-o", str(exe), "-lm"], check=True)
+            out = subprocess.run([str(exe), str(T.DISC_E), str(d / "P0C.PAC"), str(d / "SLUS_005.48"), str(d)],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        lines = out.stdout.splitlines()
+        files = {"ryu_pac": ryu, "sag_pac": sag}
+        sp_ids, sp_recs = S.special_inputs(ryu, sag)
+        su_ids, su_recs = U.super_inputs(ryu, sag)
+        tr_ids, tr_recs = TR.throw_inputs(ryu, sag)
+        want_super = " ".join(f"0x{su_ids[n]:X}" for n, _e in U.SUPER_EX2_ANIMS)
+        want_special = " ".join(f"0x{sp_ids[n]:X}" for n in S.SPECIAL_ANIM_ORDER)
+        for c in range(3):
+            head, thr, spe, sup = lines[4 * c:4 * c + 4]
+            self.assertIn("diferencas 0", head, head)
+            self.assertEqual(thr.split("throw_rec")[1].split(), [str(tr_recs[r]) for r in (0, 1, 2, 0x11)], thr)
+            self.assertEqual(spe.split("special_rec")[0].split("special_anim")[1].split(), want_special.split(), spe)
+            self.assertEqual(spe.split("special_rec")[1].split(), [str(r) for r in sp_recs], spe)
+            self.assertEqual(sup.split("super_rec")[0].split("super_anim")[1].split(), want_super.split(), sup)
+            self.assertEqual(sup.split("super_rec")[1].split(), [str(r) for r in su_recs], sup)
+        # o novo (marco 2): 0x340 Guard Break, 0x34D Raid, 0x35C 0x32E, 0x34E Cyclone, 0x35D/0x35E/0x35F as rodadas e o final
+        self.assertEqual(want_super, "0x340 0x34D 0x35C 0x34E 0x35D 0x35E 0x35F")
+        self.assertEqual(su_recs, [101])
+        self.assertEqual(built[0]["golpes"]["registros_cannon"], {9: 101})
+
+
+if __name__ == "__main__":
+    unittest.main()

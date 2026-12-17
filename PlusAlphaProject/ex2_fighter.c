@@ -414,8 +414,10 @@ static const uint16_t k_throw_anims_sagat[4] = {0x326, 0x327, 0x329, 0x32A};
 static const uint8_t k_throw_recs_sagat[4] = {0, 1, 2, 0x11};
 
 /* EXTRA_ALIASES in ex2_anims.py: EX2 ids that get a new extra id (after the splits) repeating the animation record of
- * their owner; the hit entry is the EX2's own for that id and what only those entries need goes after everything else. */
-static const uint16_t k_extra_sagat_ryu[] = {0x31E, 0x31F, 0x339};
+ * their owner; the hit entry is the EX2's own for that id and what only those entries need goes after everything else.
+ * The last four (EXTRA_ALIASES_LAST: 0x32E, 0x330, 0x331 and 0x33A, rule 10 of ex2_hits.py) go after the Tiger Cannon
+ * record too. */
+static const uint16_t k_extra_sagat_ryu[] = {0x31E, 0x31F, 0x339, 0x32E, 0x330, 0x331, 0x33A};
 
 /* What the Sagat special moves cite by number (sagat_special_recipe.py): the ids served for the EX2 animations 0x317
  * (Tiger Shot), 0x31A (Ground), 0x31D (Blow), 0x320 (Crush) and 0x338 (Fake), then the three extra ids; and the slots
@@ -423,9 +425,10 @@ static const uint16_t k_extra_sagat_ryu[] = {0x31E, 0x31F, 0x339};
 static const uint16_t k_special_anims_sagat[5] = {0x317, 0x31A, 0x31D, 0x320, 0x338};
 static const uint8_t k_special_recs_sagat[EX2_SPECIAL_RECS] = {0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x52, 0x53, 0x54};
 
-/* What the Sagat Guard Break and Tiger Cannons cite by number (sagat_super_recipe.py): the EX2 animation 0x30A (Guard
- * Break) and the hit record 9 (the Cannon ball, ex2_hits.CANNON_RECORDS). */
-static const uint16_t k_super_anims_sagat[1] = {0x30A};
+/* What the Sagat Guard Break, Tiger Cannon, Tiger Raid and Tiger Cyclone cite by number (sagat_super_recipe.py): the
+ * EX2 animations 0x30A (Guard Break), 0x32D, 0x32E, 0x32F, 0x330, 0x331 and 0x33A (the ones in EXTRA_ALIASES get their
+ * extra id) and the hit record 9 (the Cannon ball, ex2_hits.CANNON_RECORDS). */
+static const uint16_t k_super_anims_sagat[EX2_SUPER_ANIMS] = {0x30A, 0x32D, 0x32E, 0x32F, 0x330, 0x331, 0x33A};
 static const uint8_t k_super_recs_sagat[EX2_SUPER_RECS] = {9};
 
 static const struct {
@@ -438,14 +441,15 @@ static const struct {
     const uint8_t* throw_recs;
     const uint16_t* extras;
     uint32_t nextras;
+    uint32_t nextras_last;              /* how many of the last extras are EXTRA_ALIASES_LAST (rule 10) */
     const uint16_t* special_anims;      /* 5 EX2 ids; the extras follow in Ex2Pac.special_anim */
     const uint8_t* special_recs;        /* EX2_SPECIAL_RECS EX2 record indices */
-    const uint16_t* super_anims;        /* 1 EX2 id (Guard Break) */
+    const uint16_t* super_anims;        /* EX2_SUPER_ANIMS EX2 ids (Guard Break, Raid, Cyclone) */
     const uint8_t* super_recs;          /* EX2_SUPER_RECS EX2 record indices (Cannon balls), allocated last */
 } k_mappings[] = {
     {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_split_sagat_ryu,
      sizeof(k_split_sagat_ryu) / sizeof(k_split_sagat_ryu[0]), k_throw_anims_sagat, k_throw_recs_sagat,
-     k_extra_sagat_ryu, sizeof(k_extra_sagat_ryu) / sizeof(k_extra_sagat_ryu[0]), k_special_anims_sagat,
+     k_extra_sagat_ryu, sizeof(k_extra_sagat_ryu) / sizeof(k_extra_sagat_ryu[0]), 4, k_special_anims_sagat,
      k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat},
 };
 
@@ -748,8 +752,14 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         out->special_anim[k] = served[ex2_canon[special_anims[k] - 0x300u]];
     }
     for (uint32_t k = 0; k < *nlate && k < 3; ++k) out->special_anim[5 + k] = late_id[k];
-    if (super_anims[0] - 0x300u >= nex2) return 0;       /* the Guard Break animation (ex2_anims.served) */
-    out->super_anim[0] = served[ex2_canon[super_anims[0] - 0x300u]];
+    for (uint32_t k = 0; k < EX2_SUPER_ANIMS; ++k) {     /* animations the supers cite (ex2_anims.served or the extra id) */
+        const uint32_t e = super_anims[k];
+        if (e - 0x300u >= nex2) return 0;
+        uint16_t id = served[ex2_canon[e - 0x300u]];
+        for (uint32_t j = 0; j < *nlate; ++j)
+            if (extra_src[j] == e) id = late_id[j];
+        out->super_anim[k] = id;
+    }
 
     /* records: EX2 ones by canonical id, then the slot's own that stay */
     const uint32_t nids = extra - 0x300;
@@ -934,7 +944,7 @@ static int hit_allocate_more(const uint8_t more[H_SLOTS], const uint8_t have[H_S
 
 static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_t* ex2, uint32_t ex2_size,
                       const uint16_t src_of[H_IDS], const uint8_t* throw_recs, const uint16_t* late_id, uint32_t nlate,
-                      const uint8_t* special_recs, const uint8_t* super_recs, Ex2Pac* out, Buf* sec6,
+                      uint32_t nlast, const uint8_t* special_recs, const uint8_t* super_recs, Ex2Pac* out, Buf* sec6,
                       Buf* sec7) {
     uint32_t a0, a1, b0, b1;
     if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
@@ -947,22 +957,30 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     Buf body = {0}, tmp = {0};
     int ok = te != NULL;
     uint16_t rec_map[H_SLOTS], atk_map[H_SLOTS], body_map[H_SLOTS];
-    uint8_t used[3][H_SLOTS], need[3][H_SLOTS], more[3][H_SLOTS], late[3][H_SLOTS], chosen[H_IDS], is_late[H_IDS];
+    uint8_t used[3][H_SLOTS], need[3][H_SLOTS], more[3][H_SLOTS], late[3][H_SLOTS], fin[3][H_SLOTS], chosen[H_IDS],
+        is_late[H_IDS], is_last[H_IDS];
+    if (nlast > nlate) return 0;
     if (ok) ok = entry_table(s7, so[8] - so[7], &te[0]) && entry_table(e7, b1 - b0, &te[1]);
     if (!ok) { free(te); return 0; }
     memset(used, 0, sizeof(used));
     memset(need, 0, sizeof(need));
     memset(more, 0, sizeof(more));
     memset(late, 0, sizeof(late));
+    memset(fin, 0, sizeof(fin));
     memset(chosen, 0, sizeof(chosen));
     memset(is_late, 0, sizeof(is_late));
-    for (uint32_t k = 0; k < nlate; ++k) is_late[late_id[k]] = 1;
+    memset(is_last, 0, sizeof(is_last));
+    for (uint32_t k = 0; k < nlate; ++k) {
+        if (k + nlast >= nlate) is_last[late_id[k]] = 1;       /* EXTRA_ALIASES_LAST: after the Cannon record (rule 10) */
+        else is_late[late_id[k]] = 1;
+    }
     for (uint32_t i = 0; i < H_IDS; ++i)
         if (te[0].len[i]) mark_used(s7 + te[0].off[i], used[0], used[1], used[2]);
     for (uint32_t i = 0; i < H_IDS; ++i) {
         if (!src_of[i] || src_of[i] >= H_IDS || !te[1].len[src_of[i]]) continue;
         chosen[i] = 1;
-        if (is_late[i]) mark_used(e7 + te[1].off[src_of[i]], late[0], late[1], late[2]);   /* extra ids: the last ones */
+        if (is_last[i]) mark_used(e7 + te[1].off[src_of[i]], fin[0], fin[1], fin[2]);   /* rule 10: after everything */
+        else if (is_late[i]) mark_used(e7 + te[1].off[src_of[i]], late[0], late[1], late[2]);   /* extra ids (rule 8) */
         else if (src_of[i] < 0x300) mark_used(e7 + te[1].off[src_of[i]], more[0], more[1], more[2]);   /* common animation */
         else mark_used(e7 + te[1].off[src_of[i]], need[0], need[1], need[2]);
     }
@@ -1045,9 +1063,24 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     }
     for (uint32_t i = 0; i < H_SLOTS; ++i)
         if (cannon[i] && !have_cannon[i]) extra[i] = 1;      /* copied like the throw records */
+    /* the entries of the rule 10 extra ids: what only they need goes after the Cannon record too; what already has a
+     * slot (from another entry) keeps it; a throw or Cannon record cited only here would have no map entry (error) */
+    uint8_t have_fin[3][H_SLOTS];
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        have_fin[0][i] = (uint8_t)(need[0][i] || extra[i] || more[0][i] || late[0][i]);
+        have_fin[1][i] = (uint8_t)(need[1][i] || more[1][i] || late[1][i]);
+        have_fin[2][i] = (uint8_t)(need[2][i] || more[2][i] || late[2][i]);
+        if (fin[0][i] && extra[i] && !(need[0][i] || more[0][i] || late[0][i])) { free(te); return 0; }
+    }
+    if (!hit_allocate_more(fin[0], have_fin[0], s6 + H_REC_OFF, H_REC_SIZE, used[0], fill, taken, rec_map) ||
+        !hit_allocate_more(fin[1], have_fin[1], s6 + H_ATK_OFF, H_SPHERE_SIZE, used[1], zero, taken_a, atk_map) ||
+        !hit_allocate_more(fin[2], have_fin[2], s6 + H_XBODY_OFF, H_SPHERE_SIZE, used[2], zero, taken_b, body_map)) {
+        free(te);
+        return 0;
+    }
     for (uint32_t i = 0; i < H_SLOTS; ++i)
         for (int k = 0; k < 3; ++k)
-            if (more[k][i] || late[k][i]) need[k][i] = 1;
+            if (more[k][i] || late[k][i] || fin[k][i]) need[k][i] = 1;
     for (uint32_t k = 0; k < EX2_SPECIAL_RECS; ++k)      /* slots of the EX2 records the special moves cite */
         out->special_rec[k] = need[0][special_recs[k]] ? (uint8_t)rec_map[special_recs[k]] : 0;
     for (uint32_t k = 0; k < EX2_SUPER_RECS; ++k)        /* slots of the Cannon ball records */
@@ -1062,6 +1095,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         if (need[0][i] || extra[i]) {
             uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
+            if ((d[3] >> 4) == 1u && !(d[0xD] & 0x08u)) { d[3] = (uint8_t)(0xA0u | (d[3] & 0x0Fu)); d[0xD] |= 0x08u; }  /* rule 11 */
             if (is_throw[i] && d[0] == H_THROW_REACTION_FROM) d[0] = H_THROW_REACTION_TO;
             if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
             if (d[1] >= 0x40u) bad = 1;
@@ -1543,11 +1577,12 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         uint32_t nlate = 0;
         if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
                         k_mappings[m].n, k_mappings[m].splits, k_mappings[m].nsplits, k_mappings[m].throw_anims,
-                        k_mappings[m].extras, k_mappings[m].nextras, k_mappings[m].special_anims, k_mappings[m].super_anims, &bank0, &poses,
+                        k_mappings[m].extras, k_mappings[m].nextras, k_mappings[m].special_anims,
+                        k_mappings[m].super_anims, &bank0, &poses,
                         out, src_of, late_id, &nlate))
             FAIL("anim bank");
         if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, late_id, nlate,
-                        k_mappings[m].special_recs, k_mappings[m].super_recs, out, &hit6, &hit7))
+                        k_mappings[m].nextras_last, k_mappings[m].special_recs, k_mappings[m].super_recs, out, &hit6, &hit7))
             FAIL("hit data");
         with_bank = 1;
     }

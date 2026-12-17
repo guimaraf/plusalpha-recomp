@@ -27,12 +27,18 @@
  * sagat.specials_mismatch). The Tiger Shot ball is born and
  * drawn at Sagat's fist height; two single words of Ryu's fireball routine
  * (the waiting-phase y and the launch-time draw offset) become nops, guarded
- * like every other patch. The same step then writes his Guard Break and Tiger
- * Cannon (236236+P; tools/sagat_super_recipe.py):
- * two state dispatch entries (Ryu's Guard Break and Shinku-Hadou-Ken) and one
- * word of the specials' decision wrapper, which then also tests the 236236+K
- * command (reserved for the Tiger Cyclone: switched off, mask 0, until it exists) (sagat_super_recipe.h; counters sagat.supers_patched,
- * sagat.supers_guard, sagat.supers_mismatch). The other supers stay Ryu's.
+ * like every other patch. The same step then writes his Guard Break, Tiger
+ * Cannon (236236+P), Tiger Raid (214214+K) and Tiger Cyclone (236236+K)
+ * (tools/sagat_super_recipe.py): four state dispatch entries (Ryu's Guard
+ * Break, Shinku-Hadou-Ken and the two Shinku-Tatsumaki states 6 and 7), one
+ * word that switches off Ryu's air Shinku-Tatsumaki command (so state 6 is only
+ * the Raid), and one word of the specials' decision wrapper, which then also
+ * tests the 236236+K command. The Raid and the Cyclone and their EX2 data live
+ * in a second block inside the dead area of Evil Ryu's code (0x80046C20..
+ * 0x8004796F, +0x49A00 on side 2: only Evil's dispatch entries and jump table
+ * pointed there), guarded by a hash of the original words (sagat_super_recipe.h;
+ * counters sagat.supers_patched, sagat.supers_guard, sagat.supers_mismatch).
+ * Ryu's own Shinku-Hadou-Ken and Guard Break decisions are unchanged.
  * Two more single-word patches in Ryu's overlay let the Tiger Shot leave while
  * a Tiger Cannon is alive (the "one ball at a time" rule only refuses a second
  * Tiger Shot). The ball x ball pass (0x80122404, called at 0x80122900) gets
@@ -823,23 +829,45 @@ static void sagat_apply_specials(uint32_t side) {
 /* --- Sagat: Guard Break and the Tiger Cannon, same step, after the specials ---------------------------- */
 
 /* The block (the Cannon ball lines, the 236236+K command, scratch and the translated routines) goes right after the
- * specials block; then two dispatch entries (state 2, Ryu's Guard Break; 5, Ryu's Shinku-Hadou-Ken) and, last, the one word of the specials' decision wrapper that called
- * Ryu's decision routine, which now calls a wrapper that runs it and then tests 236236+K before the specials'
- * 236+K. Nothing is written unless the converted PAC cites the same animation ids and hit records the code was built
- * with (the Guard Break animation, the Tiger Shot animations the Cannon reuses and the Cannon ball record), the
- * area is free of the overlay read and every guarded word is the stock one (or ours, when the side is set up
- * again). With the specials block missing the decision word is not the expected one, so nothing is written. */
+ * specials block; the second block (Tiger Raid, Tiger Cyclone, their EX2 data and scratch) goes into the dead area of
+ * Evil Ryu's code; then the four dispatch entries (states 2, Ryu's Guard Break; 5, Ryu's Shinku-Hadou-Ken; 6 and 7,
+ * Ryu's Shinku-Tatsumaki), the word that disables Ryu's air Shinku-Tatsumaki command and, last, the one word of the
+ * specials' decision wrapper that called Ryu's decision routine, which now calls a wrapper that runs it and then tests
+ * 236236+K before the specials' 236+K. Nothing is written unless the converted PAC cites the same animation ids and hit
+ * records the code was built with (the Guard Break, Raid and Cyclone animations, the Tiger Shot animations the Cannon
+ * reuses and the Cannon ball record), the first area is free of the overlay read, the second one holds exactly the stock
+ * words (its tail always; its head the stock words or ours, when the side is set up again, by hash and word compare)
+ * and every guarded word is the stock one (or ours). With the specials block missing the decision word is not the
+ * expected one, so nothing is written. */
 _Static_assert(SU_BLOCK_BASE_SIDE1 >= SP_BLOCK_BASE_SIDE1 + sizeof(sp_block_side1) &&
                    SU_BLOCK_BASE_SIDE2 >= SP_BLOCK_BASE_SIDE2 + sizeof(sp_block_side2),
                "the super block overlaps the special block");
+
+_Static_assert(SU_BLOCK2_BASE_SIDE1 + sizeof(su_block2_side1) <= 0x80047970u &&
+                   SU_BLOCK2_BASE_SIDE2 + sizeof(su_block2_side2) <= 0x80047970u + 0x49A00u,
+               "the dead-area block runs into the throw routine that follows Evil Ryu's area");
+
+static uint32_t su_fnv(uint32_t addr, uint32_t words) {
+    uint32_t h = 2166136261u;
+    for (uint32_t k = 0; k < words; ++k) {
+        const uint32_t w = psx_mod_read_word(addr + 4u * k);
+        for (uint32_t b = 0; b < 32; b += 8) h = (h ^ ((w >> b) & 0xFFu)) * 16777619u;
+    }
+    return h;
+}
 
 static void sagat_apply_supers(uint32_t side) {
     if (!s_sagat_side[side]) return;
     const int live = sagat_pac_live(side);
     if (!live) return;
     const Ex2Pac* pac = &s_sagat[live - 1];
-    if (pac->super_anim[0] != su_expect_anim[0] || pac->special_anim[0] != su_expect_shot_anim[0] ||
-        pac->special_anim[1] != su_expect_shot_anim[1]) {
+    for (uint32_t k = 0; k < SU_EXPECT_ANIMS; ++k) {
+        if (pac->super_anim[k] != su_expect_anim[k]) {
+            psx_mod_counter_add("sagat.supers_mismatch", 1);
+            return;
+        }
+    }
+    if (pac->special_anim[0] != su_expect_shot_anim[0] || pac->special_anim[1] != su_expect_shot_anim[1]) {
         psx_mod_counter_add("sagat.supers_mismatch", 1);
         return;
     }
@@ -851,12 +879,39 @@ static void sagat_apply_supers(uint32_t side) {
     const uint32_t* block = side ? su_block_side2 : su_block_side1;
     const uint32_t words = side ? (uint32_t)(sizeof(su_block_side2) / sizeof(su_block_side2[0]))
                                 : (uint32_t)(sizeof(su_block_side1) / sizeof(su_block_side1[0]));
+    const uint32_t* block2 = side ? su_block2_side2 : su_block2_side1;
+    const SuArea* area = side ? &su_area2_side2 : &su_area2_side1;
+    const SuGuard* guard = side ? su_guards_side2 : su_guards_side1;
+    const uint32_t guards = side ? (uint32_t)(sizeof(su_guards_side2) / sizeof(su_guards_side2[0]))
+                                 : (uint32_t)(sizeof(su_guards_side1) / sizeof(su_guards_side1[0]));
     const SuPatch* patch = side ? su_patches_side2 : su_patches_side1;
     const uint32_t patches = side ? (uint32_t)(sizeof(su_patches_side2) / sizeof(su_patches_side2[0]))
                                   : (uint32_t)(sizeof(su_patches_side1) / sizeof(su_patches_side1[0]));
     if (base < es_ovl_base[side] + SG_OVL_READ || base + 4u * words > es_pac_base[side]) {
         psx_mod_counter_add("sagat.supers_guard", 1);
         return;
+    }
+    /* the dead area of Evil Ryu's code, inside the overlay window that was just read: it must be the stock words */
+    const uint32_t area_words = (area->end - area->base) / 4u;
+    if ((area->base & 15u) || area->base < es_ovl_base[side] || area->end > es_ovl_base[side] + SG_OVL_READ ||
+        area->nwords == 0 || area->nwords > area_words || su_fnv(area->base + 4u * area->nwords, area_words - area->nwords) != area->old_tail) {
+        psx_mod_counter_add("sagat.supers_guard", 1);
+        return;
+    }
+    if (su_fnv(area->base, area->nwords) != area->old_head) {
+        uint32_t same = 1;
+        for (uint32_t k = 0; k < area->nwords && same; ++k)       /* already set up: the head is our own block */
+            same = psx_mod_read_word(area->base + 4u * k) == block2[k];
+        if (!same) {
+            psx_mod_counter_add("sagat.supers_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < guards; ++k) {
+        if (psx_mod_read_word(guard[k].addr) != guard[k].value) {
+            psx_mod_counter_add("sagat.supers_guard", 1);
+            return;
+        }
     }
     for (uint32_t k = 0; k < patches; ++k) {
         const uint32_t now = psx_mod_read_word(patch[k].addr);
@@ -866,6 +921,7 @@ static void sagat_apply_supers(uint32_t side) {
         }
     }
     for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
+    for (uint32_t k = 0; k < area->nwords; ++k) es_store(side, area->base + 4u * k, block2[k]);
     for (uint32_t k = 0; k < patches; ++k)       /* in table order: the dispatch words, then the decision call last */
         es_store(side, patch[k].addr, patch[k].value);
     psx_mod_counter_add("sagat.supers_patched", 1);

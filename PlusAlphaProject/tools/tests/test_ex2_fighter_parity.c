@@ -1,0 +1,84 @@
+/* Paridade C x Python do conversor do Sagat (ex2_fighter.c x tools/model_view2/ex2_to_alpha.py).
+ *   t.exe <disco do EX2 (.bin, setores de 2352)> <PL/P0C.PAC do alpha> <SLUS_005.48> <pasta com P0C_EX2_16_<roupa>.PAC do Python>
+ * Imprime, por roupa, o tamanho, o numero de bytes diferentes do PAC do Python e os ids e slots que as receitas citam.
+ * Saida 0 so se as tres roupas sairem identicas. Compilar com: gcc -I<PlusAlphaProject> ex2_fighter.c este.c -lm */
+#include "ex2_fighter.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static uint8_t* slurp(const char* p, long* n) {
+    FILE* f = fopen(p, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    *n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t* b = (uint8_t*)malloc((size_t)*n);
+    if (fread(b, 1, (size_t)*n, f) != (size_t)*n) { fclose(f); free(b); return NULL; }
+    fclose(f);
+    return b;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 5) return 2;
+    long bn, pn, en;
+    uint8_t* bin = slurp(argv[1], &bn);
+    uint8_t* pac = slurp(argv[2], &pn);
+    uint8_t* exe = slurp(argv[3], &en);
+    if (!bin || !pac || !exe) return 2;
+    const long sectors = bn / 2352;
+    uint8_t* canon = (uint8_t*)malloc((size_t)sectors * 2048);
+    for (long i = 0; i < sectors; ++i) memcpy(canon + i * 2048, bin + i * 2352 + 24, 2048);
+    free(bin);
+    Ex2Disc d = {canon, (uint64_t)sectors * 2048};
+    Ex2Slot s;
+    memset(&s, 0, sizeof(s));
+    s.pac = pac;
+    s.pac_size = (uint32_t)pn;
+    s.bones = 19;
+    s.id = 0x0C;
+    const uint32_t load = 0x80101000, hdr = 0x800;
+    const uint8_t* sk = exe + 0x801B4230 + 12 * 0x0C - load + hdr;
+    uint32_t kids = *(const uint32_t*)(sk + 4);
+    memset(s.parent, 0xFF, sizeof(s.parent));
+    for (int b = 0; b < 19; ++b) {
+        const uint8_t* row = exe + kids + 8 * b - load + hdr;
+        for (int k = 0; k < row[0]; ++k)
+            if (row[1 + k] < 19) s.parent[row[1 + k]] = (uint8_t)b;
+    }
+    memcpy(s.bone_part, exe + 0x801B4368 - load + hdr, 19);
+    int bad = 0;
+    for (int c = 0; c < 3; ++c) {
+        Ex2Pac out;
+        const char* why;
+        if (!ex2_build_pac(&d, 0x16, (uint32_t)c, &s, &out, &why)) {
+            printf("falhou: %s\n", why);
+            return 1;
+        }
+        char path[1024];
+        snprintf(path, sizeof(path), "%s/P0C_EX2_16_%d.PAC", argv[4], c);
+        long rn = 0;
+        uint8_t* ref = slurp(path, &rn);
+        long diff = 0;
+        for (long i = 0; ref && i < rn && i < (long)out.size; ++i)
+            if (ref[i] != out.data[i]) ++diff;
+        printf("roupa %d: tamanho %u python %ld diferencas %ld\n", c, out.size, rn, diff);
+        bad |= !ref || diff || rn != (long)out.size;
+        printf("  throw_anim");
+        for (int k = 0; k < 4; ++k) printf(" 0x%X", out.throw_anim[k]);
+        printf(" throw_rec");
+        for (int k = 0; k < 4; ++k) printf(" %u", out.throw_rec[k]);
+        printf("\n  special_anim");
+        for (int k = 0; k < 8; ++k) printf(" 0x%X", out.special_anim[k]);
+        printf(" special_rec");
+        for (int k = 0; k < 9; ++k) printf(" %u", out.special_rec[k]);
+        printf("\n  super_anim");
+        for (int k = 0; k < (int)EX2_SUPER_ANIMS; ++k) printf(" 0x%X", out.super_anim[k]);
+        printf(" super_rec");
+        for (int k = 0; k < (int)EX2_SUPER_RECS; ++k) printf(" %u", out.super_rec[k]);
+        printf("\n");
+        free(ref);
+        ex2_pac_free(&out);
+    }
+    return bad;
+}

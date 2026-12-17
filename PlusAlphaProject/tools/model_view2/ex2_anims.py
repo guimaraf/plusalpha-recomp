@@ -62,9 +62,19 @@ SPLITS = {
 # (EX2, slot) -> ids do EX2 em ordem. Cada um ganha um id extra novo, alocado DEPOIS de todos os extras e das
 # divisoes (0x359, 0x35A, 0x35B para 0x31E, 0x31F, 0x339), de modo que nada ja distribuido se desloca; o registro
 # de animacao e o do dono (como os apelidos) e a entrada da secao 7 e a do id do EX2 (ex2_hits.sagat_sources).
-EXTRA_ALIASES = {
-    (0x16, 0x0C): (0x31E, 0x31F, 0x339),
+# Os da "regra 10" (EXTRA_ALIASES_LAST: marco 2 dos supers, Tiger Raid e Tiger Cyclone) vem DEPOIS dos da regra 8 na mesma lista
+# (ids novos depois de 0x35B) e ex2_hits aloca os registros e as esferas deles depois do registro do Tiger Cannon (regra 10 de
+# ex2_hits): 0x32E (segunda parte do Raid, apelido da 0x32D), 0x330 e 0x331 (rodadas 1 e 2 do Cyclone) e 0x33A (final do
+# Cyclone), as tres ultimas apelidos da 0x31D (o Tiger Blow, servido 0x347). Cada uma tem a entrada de colisao propria do EX2.
+EXTRA_ALIASES_LAST = {
+    (0x16, 0x0C): (0x32E, 0x330, 0x331, 0x33A),
 }
+EXTRA_ALIASES = {
+    (0x16, 0x0C): (0x31E, 0x31F, 0x339) + EXTRA_ALIASES_LAST[(0x16, 0x0C)],
+}
+
+
+LAST_EX2_IDS = {e for ids in EXTRA_ALIASES_LAST.values() for e in ids}      # ids do EX2 da regra 10
 
 
 class AnimError(ValueError):
@@ -276,7 +286,8 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
             "servido": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(served.items())},
             "apelidos": {f"0x{w:X}": f"0x{s:X}" for w, s in sorted(alias_of.items())},
             "divididos": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(split_id.items())},
-            "extras": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items())}}
+            "extras": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items())},
+            "extras_ultimos": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items()) if e in LAST_EX2_IDS}}
     return sec0, bank.poses, redirects, info
 
 

@@ -1,4 +1,5 @@
-"""Testes de tools/sagat_super_recipe.py: a receita do Guard Break e dos Tiger Cannons do Sagat no overlay do Ryu.
+"""Testes de tools/sagat_super_recipe.py: a receita do Guard Break, do Tiger Cannon, do Tiger Raid e do Tiger Cyclone do Sagat no
+overlay do Ryu (marcos 1 e 2: dois blocos por lado, o 2 na area morta do Evil).
 
 As partes puras usam os ids reais do conversor (constantes). As conferencias com o disco precisam de disc-a e disc-ex2 (e as da
 traducao, do capstone) e sao puladas sem eles. O teste diferencial roda a rotina do EX2 e a traducao do alpha no simulador MIPS
@@ -21,7 +22,8 @@ import sagat_throw_recipe as TR  # noqa: E402
 import test_sagat_special_recipe as TS  # noqa: E402
 
 IDS = TS.IDS
-SUPER_IDS = {"ANIM_GB": 0x340}
+SUPER_IDS = {"ANIM_GB": 0x340, "ANIM_RAID": 0x34D, "ANIM_RAID2": 0x35C, "ANIM_CYC0": 0x34E, "ANIM_CYC1": 0x35D,
+             "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F}
 RECS = [101]
 FIGHTER, OTHER = TS.FIGHTER, TS.OTHER
 HAVE_DISCS = TS.HAVE_DISCS
@@ -44,6 +46,8 @@ def stock_image(side, fill=0xA5):
         mem.w32(addr, want)
     for addr, new, old in rec.patches:
         mem.w32(addr, old)
+    for addr, want in rec.guards:                      # o contexto do bloco aereo do Tatsumaki, que a receita so confere
+        mem.w32(addr, want)
     rec.sp.apply(mem)                                  # as palavras novas dos especiais; a da decisao fica a do `jal` dos especiais
     return rec, mem, span
 
@@ -59,6 +63,27 @@ class Pure(unittest.TestCase):
             self.assertEqual(rec.base % 16, 0)
             self.assertGreater(rec.base - rec.sp.end, -1)
             self.assertLess(rec.base - rec.sp.end, 16)                          # sem buraco grande
+            # bloco 2: na area morta do Evil (0x80046C20..0x8004796F, +0x49A00 no lado 2), sem tocar a rotina de arremesso
+            d = side * U.SIDE_DELTA
+            self.assertEqual(rec.base2, 0x80046C20 + d)
+            self.assertEqual(rec.base2 % 16, 0)
+            self.assertLessEqual(rec.end2, 0x80047970 + d)
+            self.assertGreater(rec.end2, rec.base2 + U.DATA2_BYTES)
+            self.assertEqual(len(rec.words2), (rec.end2 - rec.base2) // 4)
+
+    def test_block_two_holds_the_raid_and_the_cyclone_in_order_after_its_data(self):
+        for side in (0, 1):
+            rec = U.Recipe(side, IDS, SUPER_IDS, RECS)
+            pos = rec.base2 + U.DATA2_BYTES
+            for name in U.ROUTINES2:
+                a, b = rec.ranges[name]
+                self.assertEqual(a, pos, name)
+                self.assertGreater(b, a)
+                pos = b
+            self.assertEqual(pos, rec.end2)
+            self.assertEqual(U.ROUTINES2, ("raid", "cyclone"))
+            self.assertEqual(rec.labels["raid"], rec.base2 + U.DATA2_BYTES)
+            self.assertEqual(U.static_problems(rec), [])
 
     def test_routines_are_contiguous_and_cover_the_code(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
@@ -69,6 +94,49 @@ class Pure(unittest.TestCase):
             self.assertGreater(b, a)
             pos = b
         self.assertEqual(pos, rec.end)
+
+    def test_block_two_data_layout_and_the_ex2_numbers(self):
+        rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
+        sizes = {"RAID_X": 4 * len(U.RAID_X), "CYC_X0": 4 * len(U.CYC_X0), "CYC_X1": 4 * len(U.CYC_X1),
+                 "CYC_LINES": 16 * len(U.CYC_LINES), "CYC_Y": 8 * len(U.CYC_Y), "SCRATCH2": U.SCRATCH2_BYTES}
+        self.assertEqual(set(sizes), set(U.OFF2))
+        spans = sorted((U.OFF2[n], U.OFF2[n] + s, n) for n, s in sizes.items())
+        for (a0, a1, n0), (b0, _b1, n1) in zip(spans, spans[1:]):
+            self.assertLessEqual(a1, b0, f"{n0} sobrepoe {n1}")
+            self.assertEqual(b0 % 4, 0)
+        self.assertLessEqual(spans[-1][1], U.DATA2_BYTES)
+        self.assertEqual(U.OFF2["SCRATCH2"] + U.SCRATCH2_BYTES, spans[-1][1])
+        for off in U.SCRATCH2_FIELDS.values():
+            self.assertTrue(0 <= off < U.SCRATCH2_BYTES and off % 4 == 0)
+        self.assertEqual(len(set(U.SCRATCH2_FIELDS.values())), len(U.SCRATCH2_FIELDS))
+        # as tabelas no bloco: os mesmos numeros do EX2
+        data = struct.pack(f"<{U.DATA2_BYTES // 4}I", *rec.words2[:U.DATA2_BYTES // 4])
+        self.assertEqual(data[U.OFF2["RAID_X"]:U.OFF2["RAID_X"] + 44],
+                         b"".join(struct.pack("<hh", lim, vel) for lim, vel in U.RAID_X))
+        self.assertEqual(U.RAID_X[0], (15, 224))
+        self.assertEqual(U.RAID_X[-1], (200, 0))
+        self.assertEqual(data[U.OFF2["CYC_LINES"]:U.OFF2["CYC_LINES"] + 48],
+                         b"".join(struct.pack("<4i", *row) for row in U.CYC_LINES))
+        self.assertEqual(data[U.OFF2["CYC_Y"]:U.OFF2["CYC_Y"] + 80],
+                         b"".join(struct.pack("<ii", *row) for row in U.CYC_Y))
+        self.assertEqual(U.CYC_Y[0], (1, 0))
+        self.assertEqual(U.CYC_Y[-1], (99, 0))
+        self.assertEqual(data[U.OFF2["SCRATCH2"]:U.OFF2["SCRATCH2"] + U.SCRATCH2_BYTES], bytes(U.SCRATCH2_BYTES))   # nasce zerado
+
+    def test_the_raid_and_the_cyclone_cite_the_served_ids_and_the_scratch_not_the_vector(self):
+        rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
+        for name, ids in (("raid", ("ANIM_RAID", "ANIM_RAID2")), ("cyclone", ("ANIM_CYC0", "ANIM_CYC1", "ANIM_CYC2", "ANIM_CYC3"))):
+            code = rec.routine_words(name)
+            for n in ids:
+                want = SUPER_IDS[n]
+                self.assertTrue(any(w >> 26 == 9 and (w & 0xFFFF) == want and (w >> 21 & 31) == 0 for w in code), (name, n))
+            for w in code:
+                if w >> 26 in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 9):
+                    self.assertFalse(U.VECTOR_RANGE[0] <= (w & 0xFFFF) < U.VECTOR_RANGE[1], f"{name}: {w:08X}")
+            # as duas usam so os campos de estado do alpha (+0x1513..) e nunca o +6 (o motor o zera)
+            self.assertFalse(any(w >> 26 in (0x20, 0x24, 0x28) and (w & 0xFFFF) == 6 and (w >> 21 & 31) == 16 for w in code), name)
+        self.assertEqual(U.routine_problems(rec, "raid"), [])
+        self.assertEqual(U.routine_problems(rec, "cyclone"), [])
 
     def test_side_two_differs_only_where_an_overlay_address_is_an_operand(self):
         a, b = U.Recipe(0, IDS, SUPER_IDS, RECS), U.Recipe(1, IDS, SUPER_IDS, RECS)
@@ -81,8 +149,18 @@ class Pure(unittest.TestCase):
         for i in diff:
             self.assertGreaterEqual(i, data)
             self.assertIn(a.words[i] >> 26, (15, 9, 2, 3), hex(a.words[i]))      # lui, addiu (enderecos), j e jal (alvos)
-        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:-2]:       # despacho: ponteiros de overlay
+        data2 = U.DATA2_BYTES // 4                                                # o bloco 2: os dados sao iguais, o resto muda so em enderecos
+        self.assertEqual(len(a.words2), len(b.words2))
+        self.assertEqual(a.words2[:data2], b.words2[:data2])
+        diff2 = [i for i, (x, y) in enumerate(zip(a.words2, b.words2)) if x != y]
+        self.assertTrue(diff2)
+        for i in diff2:
+            self.assertGreaterEqual(i, data2)
+            self.assertIn(a.words2[i] >> 26, (15, 9, 2, 3), hex(a.words2[i]))
+        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:4]:        # despacho: ponteiros de overlay
             self.assertEqual((xb, nb, ob), (xa + U.SIDE_DELTA, na + U.SIDE_DELTA, oa + U.SIDE_DELTA))
+        (xa, na, oa), (xb, nb, ob) = a.patches[4], b.patches[4]                        # Tatsumaki aereo: `jal` do EXE -> a mesma palavra
+        self.assertEqual((xb, nb, ob), (xa + U.SIDE_DELTA, na, oa))
         (xa, na, oa), (xb, nb, ob) = a.patches[-2], b.patches[-2]                      # `jal`: so o campo do alvo muda
         self.assertEqual((xb, nb - na, ob - oa), (xa + U.SIDE_DELTA, U.SIDE_DELTA >> 2, U.SIDE_DELTA >> 2))
         (xa, na, oa), (xb, nb, ob) = a.patches[-1], b.patches[-1]                      # gate: `j` (alvo) e `beqz` relativo (igual)
@@ -91,20 +169,26 @@ class Pure(unittest.TestCase):
     def test_patch_list_order_and_content(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
         addrs = [a for a, _n, _o in rec.patches]
-        self.assertEqual(addrs[:2], [U.DISPATCH + 4 * 2, U.DISPATCH + 4 * 5])   # despacho primeiro
+        self.assertEqual(addrs[:4], [U.DISPATCH + 4 * s for s in (2, 5, 6, 7)])     # despacho primeiro
+        self.assertEqual(addrs[4], U.AIR_SITE)                                      # depois a variante aerea do Tatsumaki do Ryu
         self.assertEqual(addrs[-2:], [rec.decide_call, U.GATE_SITE])                # a chamada da decisao e o gate por ultimo
+        self.assertEqual(len(addrs), 7)
         by = {a: (n, o) for a, n, o in rec.patches}
         self.assertEqual(by[U.DISPATCH + 8], (rec.labels["gb"], 0x80045A14))
         self.assertEqual(by[U.DISPATCH + 20], (rec.labels["thunk_hi"], 0x80046394))
-        self.assertNotIn(U.DISPATCH + 28, by)                                       # o estado 7 (Cyclone) fica para o marco 2
+        self.assertEqual(by[U.DISPATCH + 24], (rec.labels["raid"], 0x800465E0))      # estado 6: o Tiger Raid
+        self.assertEqual(by[U.DISPATCH + 28], (rec.labels["cyclone"], 0x800465E0))   # estado 7: o Tiger Cyclone (repetia o 6)
+        # a unica palavra do bloco aereo (contador 0x135C) que muda: o `jal 0x8015830C` vira `move v0, zero`
+        self.assertEqual(by[U.AIR_SITE], (0x00001021, 0x0C0560C3))
+        self.assertEqual(rec.guards, [(a, w) for a, w in sorted(U.AIR_CONTEXT.items())])
         # a palavra trocada e o `jal RYU_DECIDE` dos especiais (decide + 0xC), que passa a ser `jal sdecide`
         self.assertEqual(rec.decide_call, rec.sp.labels["decide"] + 12)
         new, old = by[rec.decide_call]
         self.assertEqual(old, 0x0C000000 | (U.RYU_DECIDE >> 2 & 0x03FFFFFF))
         self.assertEqual(new, 0x0C000000 | (rec.labels["sdecide"] >> 2 & 0x03FFFFFF))
         self.assertEqual(rec.sp.words[(rec.decide_call - rec.sp.base) // 4], old)    # e e mesmo o que o bloco dos especiais tem
-        # nenhuma troca nas palavras do Ryu fora do despacho (a decisao do Ryu e a bola ficam intactas)
-        for a, _n, _o in rec.patches[:-2]:
+        # nenhuma troca nas palavras do Ryu fora do despacho e da palavra aerea (a decisao do Ryu e a bola ficam intactas)
+        for a, _n, _o in rec.patches[:4]:
             self.assertTrue(U.DISPATCH <= a < U.DISPATCH + 0x40, hex(a))
         # a unica palavra do bloco do Hadouken do Ryu que muda: `beqz v0,0x80045158` (regra da dupla) -> `j gate`
         self.assertEqual(by[U.GATE_SITE], (0x08000000 | (rec.labels["gate"] >> 2 & 0x03FFFFFF), 0x10400015))
@@ -119,26 +203,75 @@ class Pure(unittest.TestCase):
             self.assertEqual(once, mem.read(U.OVL_BASE[side], span))
             changed = {i for i in range(span) if once[i] != before[i]}
             ok = set(range(rec.base - U.OVL_BASE[side], rec.end - U.OVL_BASE[side]))
+            ok |= set(range(rec.base2 - U.OVL_BASE[side], rec.end2 - U.OVL_BASE[side]))               # o bloco 2 (area morta do Evil)
             ok |= {a - U.OVL_BASE[side] + k for a, _n, _o in rec.patches for k in range(4)}
+            self.assertEqual(mem.r32(rec.base2), rec.words2[0])
+            self.assertEqual(mem.r32(rec.end2 - 4), rec.words2[-1])
             self.assertLessEqual(changed, ok)
             self.assertTrue(any(i < rec.base - U.OVL_BASE[side] for i in changed))   # (as trocas existem)
 
     def test_guard_refuses_a_foreign_word_and_a_missing_specials_block(self):
-        for index in (0, 2):                                                        # um despacho e a decisao
+        for index in (0, 3, 4, 5):                                                  # um despacho, o Tatsumaki aereo e a decisao
             rec, mem, _span = stock_image(0)
             addr = rec.patches[index][0]
             mem.w32(addr, 0x80012345)
             with self.assertRaises(ValueError):
                 rec.apply(mem)
             self.assertEqual(mem.r32(rec.base), 0xA5A5A5A5)                         # nada foi gravado
+            self.assertEqual(mem.r32(rec.base2), 0xA5A5A5A5)
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)                                       # sem os especiais gravados
         mem = S.ES.Mem()
         mem.map(U.OVL_BASE[0], bytes(U.PAC_BASE[0] - U.OVL_BASE[0]))
         for addr, _new, old in rec.patches[:-1]:
             mem.w32(addr, old)
+        for addr, want in rec.guards:
+            mem.w32(addr, want)
         with self.assertRaises(ValueError):
             rec.apply(mem)
         self.assertEqual(mem.r32(rec.base), 0)
+        self.assertEqual(mem.r32(rec.base2), 0)
+        # a guarda do Tatsumaki aereo: uma palavra vizinha estranha (outro bloco) recusa tudo
+        rec, mem, _span = stock_image(0)
+        mem.w32(U.AIR_SITE - 0x18, 0x12345678)
+        with self.assertRaises(ValueError):
+            rec.apply(mem)
+        self.assertEqual(mem.r32(rec.base2), 0xA5A5A5A5)
+
+    def test_the_dead_area_guard_by_hash_accepts_the_stock_and_the_new_head_and_refuses_anything_else(self):
+        """Com o hash das palavras originais da area morta (aqui, palavras sinteticas): a cauda tem de ser a original; o trecho do
+        bloco, o original ou ja o novo (idempotente); uma palavra estranha em qualquer parte recusa e nada e gravado."""
+        for side in (0, 1):
+            d = side * U.SIDE_DELTA
+            stock = [(0x9E3779B9 * (k + 1)) & 0xFFFFFFFF for k in range((U.AREA2_END - U.AREA2) // 4)]
+            rec = U.Recipe(side, IDS, SUPER_IDS, RECS, stock)
+            self.assertEqual(len(stock), 852)
+
+            def image():
+                _rec, mem, _span = stock_image(side)
+                for k, w in enumerate(stock):
+                    mem.w32(U.AREA2 + d + 4 * k, w)
+                return mem
+            mem = image()
+            rec.apply(mem)
+            self.assertEqual([mem.r32(rec.base2 + 4 * k) for k in range(len(rec.words2))], rec.words2)
+            rec.apply(mem)                                                           # de novo: o trecho ja e o novo
+            for k in (3, rec.area2_head - 1):                                       # trecho do bloco estranho: recusa
+                mem = image()
+                mem.w32(U.AREA2 + d + 4 * k, 0xDEADBEEF)
+                with self.assertRaises(ValueError):
+                    rec.apply(mem)
+                self.assertEqual(mem.r32(rec.base), 0xA5A5A5A5)
+                self.assertEqual(mem.r32(U.AREA2 + d + 4 * (k - 1)), stock[k - 1])
+            for k in (rec.area2_head, len(stock) - 1):                              # cauda estranha: recusa mesmo com o trecho novo
+                mem = image()
+                rec.apply(mem)
+                mem.w32(U.AREA2 + d + 4 * k, 0xDEADBEEF)
+                with self.assertRaises(ValueError):
+                    rec.apply(mem)
+        h = 2166136261
+        for b in (4, 3, 2, 1):                                                       # FNV-1a por byte (little-endian), como o plugin
+            h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+        self.assertEqual(U.fnv32([0x01020304]), h)
 
     def test_ids_and_records_are_in_the_code_and_the_data(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
@@ -151,11 +284,14 @@ class Pure(unittest.TestCase):
         other = U.Recipe(0, IDS, SUPER_IDS, [7])
         self.assertNotEqual(rec.words, other.words)
         self.assertEqual(rec.ranges, other.ranges)
-        other = U.Recipe(0, IDS, {"ANIM_GB": 0x350}, RECS)
+        other = U.Recipe(0, IDS, dict(SUPER_IDS, ANIM_GB=0x350), RECS)
         self.assertNotEqual(rec.words, other.words)
+        other = U.Recipe(0, IDS, dict(SUPER_IDS, ANIM_CYC3=0x350), RECS)                 # o id do final do Cyclone esta so no bloco 2
+        self.assertEqual(rec.words, other.words)
+        self.assertNotEqual(rec.words2, other.words2)
 
     def test_data_layout_does_not_overlap_and_fits(self):
-        sizes = {"LINES_CANNON": 8, "CMD_236236K": 20, "SCRATCH": U.SCRATCH_BYTES}
+        sizes = {"LINES_CANNON": 8, "CMD_236236K": 16, "SCRATCH": U.SCRATCH_BYTES}
         self.assertEqual(set(sizes), set(U.OFF))
         spans = sorted((U.OFF[n], U.OFF[n] + s, n) for n, s in sizes.items())
         for (a0, a1, n0), (b0, _b1, n1) in zip(spans, spans[1:]):
@@ -168,7 +304,7 @@ class Pure(unittest.TestCase):
 
     def test_only_the_cannon_touches_the_vector_field_and_only_the_release_signal(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
-        for name in U.ROUTINES:
+        for name in U.ROUTINES + U.ROUTINES2:
             offs = set()
             for w in rec.routine_words(name):
                 if w >> 26 in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 9):
@@ -191,7 +327,7 @@ class Pure(unittest.TestCase):
         rec.words[i:i + 2] = [0x8E020000, 0x00421021]                              # lw v0,0(s0) ; addu v0,v0,v0
         self.assertTrue(any("atraso de carga" in p for p in U.routine_problems(rec, "gb")))
         rec.words[i:i + 2] = saved
-        j = (rec.ranges["sdecide"][0] - rec.base) // 4 + 4
+        j = (rec.ranges["sdecide"][0] - rec.base) // 4 + 11
         saved = rec.words[j]
         rec.words[j] = 0x08000000 | (rec.labels["sdecide"] >> 2 & 0x03FFFFFF)       # j no atraso do jal
         self.assertTrue(any("atraso de desvio" in p for p in U.routine_problems(rec, "sdecide")))
@@ -259,32 +395,68 @@ class Behavior(unittest.TestCase):
         sim.call(self.rec.labels["sdecide"], [FIGHTER])
         return sim, log
 
-    def test_the_ryu_decision_runs_first_and_nothing_fires_without_a_match(self):
+    def test_the_cyclone_is_tested_first_and_the_ryu_decision_runs_after_when_nothing_fires(self):
         sim, log = self.run_sdecide({})
-        self.assertEqual(log[0], ("ryu", FIGHTER))
-        self.assertEqual([e[0] for e in log], ["ryu", "match"])
-        self.assertEqual(log[1][1:], (0x136C, self.cmd, 7))                           # contador +0x136C, tabela, prioridade 7
+        self.assertEqual([e[0] for e in log], ["match", "ryu"])
+        self.assertEqual(log[1], ("ryu", FIGHTER))                                    # a0 = lutador preservado
+        self.assertEqual(log[0][1:], (0x136C, self.cmd, 7))                           # contador +0x136C, tabela, prioridade 7
         self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 0)
         self.assertEqual([e for e in sim.events if e[0] == "st"], [])
+
+    def test_the_cyclone_command_is_236236_and_the_kick_mask_and_has_no_ball_test(self):
+        """A mascara de chutes 0x0640 esta ligada na tabela (era 0 no marco 1) e o bloco nao chama o teste de bola livre."""
+        words = self.rec.words
+        table = words[U.OFF["CMD_236236K"] // 4:U.OFF["CMD_236236K"] // 4 + 4]
+        self.assertEqual(table, list(U.CMD_236236K))
+        # forma do Evil Ryu (0x800431FC): tipo 0, 5 passos 4000,6000,2000,4000,6000 e a mascara de chutes (o ultimo "frente"
+        # nao e esperado: o K no baixo-frente da 2a meia-volta ja vale, antes do 236+K do Ground Tiger Shot)
+        self.assertEqual(table, [0x00050000, 0x60004000, 0x40002000, 0x06406000])
+        self.assertEqual(table[3] >> 16, 0x0640)
+        self.assertEqual(U.CMD_236236K[3] >> 16, U.CYCLONE_MASK)
+        raw = struct.pack("<4I", *table)
+        self.assertEqual(struct.unpack("<7H", raw[:14]), (0, 5, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000))
+        self.assertEqual(struct.unpack_from("<H", raw, 4 + 2 * 5)[0], 0x0640)
+        a, b = self.rec.ranges["sdecide"]
+        targets = {S.branch_target(w, 0x80000000) for w in self.rec.routine_words("sdecide") if w >> 26 == 3}
+        self.assertNotIn(self.rec.sp.labels["ball_slot"], targets)                          # (sem BALL_SLOT)
+        self.assertEqual(targets, {U.RYU_DECIDE, S.F_MATCH, S.F_PERM, S.F_SETMODE})
+        self.assertEqual(self.rec.routine_words("sdecide")[0], 0x27BDFFD8)                  # mesmo quadro de pilha
 
     def test_236236k_fires_state_7_with_the_strength_and_clears_both_counters(self):
         for strength in (0, 1, 2):
             sim, log = self.run_sdecide({0x136C: strength})
-            self.assertEqual([e[0] for e in log], ["ryu", "match", "perm", "slot", "mode"])
-            self.assertEqual(log[2][1:], (0xF, 7))                                    # permissao com o limiar 0xF para o estado 7
-            self.assertEqual(log[4], ("mode", 0x13))
+            # (sem o teste de bola livre; e SEM a decisao do Ryu: o Crush 623+K que casa junto nao roda)
+            self.assertEqual([e[0] for e in log], ["match", "perm", "mode"])
+            self.assertEqual(log[1][1:], (0xF, 7))                                    # permissao com o limiar 0xF para o estado 7
+            self.assertEqual(log[2], ("mode", 0x13))
             self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 7)
             self.assertEqual(sim.rd(FIGHTER + 0x1518, 1), strength)
             self.assertEqual(sim.rd(FIGHTER + 0x136C, 4), 0)
             self.assertEqual(sim.rd(FIGHTER + 0x1364, 4), 0)                          # o 236+K (Ground Tiger Shot) e engolido
 
+    def test_a_fired_cyclone_skips_the_ryu_decision_so_the_crush_cannot_steal_the_frame(self):
+        """236236+K contem 623+K (Tiger Crush, dentro de RYU_DECIDE): com o comando do Cyclone completo, RYU_DECIDE nao roda."""
+        sim, log = self.run_sdecide({0x136C: 1})
+        self.assertNotIn("ryu", [e[0] for e in log])
+        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 7)
+        # se o Cyclone nao dispara (no ar, sem permissao, barra baixa), a decisao do Ryu roda como antes, com a0 = lutador
+        for fields, perm in (({0x1513: (1, 3)}, True), ({}, False), ({0x1515: (1, 49)}, True)):
+            sim, log = self.run_sdecide({0x136C: 1}, fields, perm)
+            self.assertEqual(log[-1], ("ryu", FIGHTER))
+            self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 0)
+
     def test_it_does_not_fire_in_the_air_or_without_permission_ball_or_bar(self):
-        for fields, perm, slot in (({0x1513: (1, 3)}, True, 0x80300000), ({}, False, 0x80300000), ({}, True, 0),
+        for fields, perm, slot in (({0x1513: (1, 3)}, True, 0x80300000), ({}, False, 0x80300000),
                                    ({0x1515: (1, 49)}, True, 0x80300000)):
             sim, log = self.run_sdecide({0x136C: 1}, fields, perm, slot)
             self.assertNotIn(("mode", 0x13), log)
             self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 0)
             self.assertEqual(sim.rd(FIGHTER + 0x136C, 4), 0)                          # (nunca gravado: o contador e do motor)
+        # sem bola livre (a rotina de bolas devolve 0) o Cyclone sai: o bloco do EX2 nao cria bola nem pede uma livre
+        sim, log = self.run_sdecide({0x136C: 1}, {}, True, 0)
+        self.assertIn(("mode", 0x13), log)
+        self.assertNotIn("slot", [e[0] for e in log])
+        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 7)
         # barra baixa, mas o atalho de depuracao [0x801D7894] & 0x2000 (o mesmo que o Ryu aceita): dispara
         sim, log = self.run_sdecide({0x136C: 1}, {0x1515: (1, 49)}, mem=[(0x801D7894, 2, 0x2000)])
         self.assertIn(("mode", 0x13), log)
@@ -547,13 +719,19 @@ def ball_timeline(files, side, low, ticks=30):
 
 # --- Disco real ---------------------------------------------------------------------------------------------------------
 EX2_CALLS2 = dict(TS.EX2_CALLS)
-EX2_CALLS2.update({0x801AB804: "PAY", 0x8017122C: "TRAIL", 0x80144470: "ALLOC"})
+EX2_CALLS2.update({0x801AB804: "PAY", 0x8017122C: "TRAIL", 0x80144470: "ALLOC", 0x8013DC14: "SETANIM",
+                   0x80031AA8: "MODELFX", 0x801BC944: "NOOP", 0x801BC94C: "NOOP"})     # os tres ultimos: so existem no EX2
 AL_CALLS2 = dict(TS.AL_CALLS)
-AL_CALLS2.update({U.F_POOL2: "TRAIL", U.F_PART: "PART", U.F_FLASH: "ALLOC"})
+AL_CALLS2.update({U.F_POOL2: "TRAIL", U.F_PART: "PART", U.F_FLASH: "ALLOC", U.F_SETANIM: "SETANIM"})
 EX2_ID2 = dict(TS.EX2_ID)
-EX2_ID2.update({0x30A: "GB", 0x32B: "SHOT_HI", 0x32C: "SHOT_LO"})
+EX2_ID2.update({0x30A: "GB", 0x32B: "SHOT_HI", 0x32C: "SHOT_LO", 0x32D: "RAID", 0x32E: "RAID2", 0x32F: "CYC0", 0x330: "CYC1",
+                0x331: "CYC2", 0x33A: "CYC3"})
 AL_ID2 = dict(TS.AL_ID)
-AL_ID2.update({0x340: "GB"})
+AL_ID2.update({0x340: "GB", 0x34D: "RAID", 0x35C: "RAID2", 0x34E: "CYC0", 0x35D: "CYC1", 0x35E: "CYC2", 0x35F: "CYC3"})
+EX2_FIELDS3 = {k: v for k, v in TS.EX2_FIELDS.items() if k not in (0x1700, 0x1704)}
+EX2_FIELDS3[0x17AD] = "bar"
+AL_FIELDS3 = {k: v for k, v in TS.AL_FIELDS.items() if k not in (0x13A0, 0x139C)}
+AL_FIELDS3[0x1515] = "bar"
 EX2_FIELDS2 = {5: "sub", 0x17AB: "posture", 0x17AD: "bar", 0x70: "flags", 0x17B1: "hitgroup", 0x17B2: "inv2", 0x17B4: "inv4",
                0x12: "x", 0x1A: "z", 0x14: "y"}
 AL_FIELDS2 = {5: "sub", 0x1513: "posture", 0x1515: "bar", 0x70: "flags", 0x1519: "hitgroup", 0x151A: "inv2", 0x151C: "inv4",
@@ -563,6 +741,14 @@ EFFECT_OBJ = 0x80310000
 
 class SuperWorld(TS.World):
     def call(self, name):
+        if name == "SETANIM":                                                   # 0x8013DC14 / 0x801154EC: como a troca de animacao
+            self.sim.events.append(("call", name, self.ids.get(self.sim.r[5], hex(self.sim.r[5]))))
+            self.p(self.frame, 2, 0)
+            self.p(self.flags, 1, self.g(self.flags, 1) & ~1)
+            return 0
+        if name in ("MODELFX", "NOOP"):                                         # so o EX2: o efeito de modelo 0x53 e os no-ops
+            self.sim.events.append(("call", name))
+            return 0
         if name == "ALLOC":
             self.sim.events.append(("call", "ALLOC"))
             return EFFECT_OBJ
@@ -610,8 +796,125 @@ class RealDiscs(unittest.TestCase):
     def test_header_keeps_no_game_bytes_but_the_computed_words(self):
         text = U.emit_header(self.files)
         self.assertEqual(len(re.findall(r"static const uint32_t su_block_side", text)), 2)
-        for needle in ("su_expect_anim", "su_expect_rec", "su_expect_shot_anim", "su_patches_side1", "su_patches_side2"):
+        self.assertEqual(len(re.findall(r"static const uint32_t su_block2_side", text)), 2)
+        for needle in ("su_expect_anim", "su_expect_rec", "su_expect_shot_anim", "su_patches_side1", "su_patches_side2",
+                       "su_area2_side1", "su_area2_side2", "su_guards_side1", "su_guards_side2", "SU_EXPECT_ANIMS 7",
+                       "SU_BLOCK2_BASE_SIDE1 0x80046C20u", "SU_BLOCK2_BASE_SIDE2 0x80090620u"):
             self.assertIn(needle, text)
+        self.assertIn("su_expect_anim[7] = {0x340u, 0x34Du, 0x35Cu, 0x34Eu, 0x35Du, 0x35Eu, 0x35Fu}", text)
+
+    def test_header_area_hashes_and_the_plugin_agree_with_the_stock_overlay_words(self):
+        """Os hashes do cabecalho sao os das palavras originais da area morta de cada lado (o plugin calcula o mesmo FNV-1a) e o
+        plugin usa os nomes que o cabecalho gera."""
+        text = (TOOLS.parent / "sagat_super_recipe.h").read_text(encoding="utf-8")
+        for side in (0, 1):
+            rec = U.Recipe(side, self.sp_ids, self.super_ids, self.recs, U.area2_stock(self.files, side))
+            m = re.search(rf"su_area2_side{side + 1} = \{{0x([0-9A-F]+)u, (\d+)u, 0x([0-9A-F]+)u, 0x([0-9A-F]+)u, 0x([0-9A-F]+)u\}}", text)
+            base, nwords, end, head, tail = (int(m.group(1), 16), int(m.group(2)), int(m.group(3), 16), int(m.group(4), 16),
+                                             int(m.group(5), 16))
+            d = side * U.SIDE_DELTA
+            self.assertEqual((base, nwords, end), (rec.base2, len(rec.words2), U.AREA2_END + d))
+            stock = U.area2_stock(self.files, side)
+            self.assertEqual((head, tail), (U.fnv32(stock[:nwords]), U.fnv32(stock[nwords:])))
+            self.assertEqual((end - base) // 4, len(stock))
+        plugin = (TOOLS.parent / "extra_characters.c").read_text(encoding="utf-8")
+        for needle in ("su_area2_side1", "su_area2_side2", "su_block2_side1", "su_block2_side2", "su_guards_side1",
+                       "su_guards_side2", "SU_EXPECT_ANIMS", "su_fnv(", "sagat.supers_guard"):
+            self.assertIn(needle, plugin)
+
+    def test_the_dead_area_of_the_evil_is_dead_on_both_sides(self):
+        """Os dois lados e o executavel: so o despacho [8..15] e a jump table do Evil apontam para a area; nenhum desvio, `j`,
+        `jal` ou `lui`+`addiu` de codigo vivo entra nela. A conferencia pega uma area que invada a rotina de arremesso."""
+        self.assertEqual(U.dead_area_problems(self.files), [])
+        saved = U.AREA2_END
+        try:
+            U.AREA2_END = 0x80047A40                                               # invadiria a rotina de arremesso (0x80047970)
+            self.assertTrue(U.dead_area_problems(self.files))
+        finally:
+            U.AREA2_END = saved
+        self.assertEqual(U.dead_area_problems(self.files), [])
+
+    def test_the_air_tatsumaki_word_is_the_block_of_counter_135c_and_state_6_has_two_writers(self):
+        for side in (0, 1):
+            o = self.files["ryu_ovl2" if side else "ryu_ovl"]
+            d = side * U.SIDE_DELTA
+            base = U.OVL_BASE[side]
+            w = lambda a: struct.unpack_from("<I", o, a + d - base)[0]
+            self.assertEqual(w(U.AIR_SITE), 0x0C0560C3)                                  # jal 0x8015830C (o combinador de comando)
+            self.assertEqual(w(0x80045154), 0x2605135C)                                  # addiu a1,s0,0x135C: o contador do bloco
+            self.assertEqual(w(0x80045164), 0x34020007)                                  # ori v0,zero,7: a prioridade do bloco aereo
+            self.assertEqual(w(0x800451F4), 0x3402001A)                                  # ori v0,zero,0x1A / sb +0x1518: o ar
+            sixes = U.state_loads(o, base, 0x80043250 + d, 0x8004C500 + d, 6)
+            self.assertEqual(sixes, [0x80044B2C + d, 0x800451EC + d])                    # os dois unicos que gravam o estado 6
+            sevens = U.state_loads(o, base, 0x80043250 + d, 0x8004C500 + d, 7)
+            self.assertEqual(sevens, [])                                                 # o 7 nunca e gravado pelo Ryu
+            high = {a - d: v for a, v in U.stores_state(o, base, 0x80043250 + d, 0x8004C500 + d).items()
+                    if v is not None and 8 <= v < 16}
+            self.assertEqual(sorted(high), [0x80044C78, 0x80044D18, 0x80044D80, 0x80044DE8, 0x80044E54, 0x80044EC0, 0x80044FDC])
+            self.assertEqual(sorted(a for a in high if not 0x80044BE0 <= a < 0x80044ED4), [0x80044FDC])   # B5: estado 8 neutralizado
+            for k in range(3):                                                           # lbu v1,2(s0) ; ori v0,zero,0x12 ; bne v1,v0
+                self.assertEqual(w(0x80044BE0 + 4 * k) >> 26, (0x24, 0x0D, 5)[k])
+            # o EX2 usa o mesmo comando para o Raid (214214+K, mascara 0x0640) que o Ryu tem para o Tatsumaki no chao
+            self.assertEqual(w(0x800431E0 + 16), 0x640)
+
+    def test_the_stock_tatsumaki_air_block_is_unreachable_after_the_swap_and_the_ground_one_is_not(self):
+        """Roda a decisao do Ryu (0x80044A60) com a tabela de comando do Tatsumaki casando: no chao o estado vira 6; no ar, com a
+        troca do `jal`, o bloco do 0x135C nunca casa e o estado nao muda."""
+        class SimJ(mips_sim.Sim):
+            def step(self, pc):
+                w = self.fetch(pc)
+                if w >> 26 == 0 and w & 63 == 9:
+                    tgt = self.r[(w >> 21) & 31]
+                    self.r[(w >> 11) & 31 or 31] = pc + 8
+                    self.delay(pc)
+                    if tgt in self.stubs:
+                        self.r[2] = self.stubs[tgt](self) & 0xFFFFFFFF
+                        return pc + 8
+                    return tgt
+                return super().step(pc)
+        for side in (0, 1):
+            d = side * U.SIDE_DELTA
+            for patched in (False, True):
+                for air in (False, True):
+                    mem = TR.stock_mem(side, self.files)
+                    if patched:
+                        rec = U.Recipe(side, self.sp_ids, self.super_ids, self.recs)
+                        rec.sp.apply(mem)
+                    sim = SimJ()
+                    sim.load(U.OVL_BASE[side], mem.read(U.OVL_BASE[side], 0x95F0 + 0))
+                    if patched:
+                        new = [(a, n) for a, n, _o in rec.patches if a == U.AIR_SITE + d]
+                        self.assertEqual(len(new), 1)
+                        sim.poke(U.AIR_SITE + d, 4, new[0][1])
+                    for off, n, v in ((0x68, 4, OTHER), (0x1513, 1, 3 if air else 0), (0x1515, 1, 150), (0x1512, 1, 0x12),
+                                      (0x16, 2, 0xFF00 if air else 0), (2, 1, 0x0C), (0x70, 2, 0)):
+                        sim.poke(FIGHTER + off, n, v)
+                    state = {}
+
+                    def match(s, tag):
+                        # a1 = &contador ; a2 = tabela ; devolve "casou" so para a tabela do 214214+K (0x800431E0 + d)
+                        hit = s.r[6] == 0x800431E0 + d
+                        state.setdefault("tables", []).append((s.r[5] - FIGHTER, s.r[6] - d, hit))
+                        if hit:
+                            s.poke(s.r[7], 1, 1)
+                            return 0x0640
+                        return 0
+                    sim.stubs[0x8015830C] = lambda s: match(s, 0)
+                    for a in (0x8015D718, 0x8015E12C):
+                        sim.stubs[a] = lambda s: 1
+                    sim.call(0x80044A60 + d, [FIGHTER])
+                    tables = [t for t in state["tables"] if t[2]]
+                    if patched and air:
+                        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 0, (side, patched, air))        # o bloco aereo nao casa mais
+                        self.assertNotIn(0x135C, [t[0] for t in tables], (side, patched, air))         # (nem chama o combinador)
+                        self.assertIn(0x1358, [t[0] for t in tables])                                    # o do chao continua sendo testado
+                    elif air:
+                        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 6)                              # no Ryu original o ar casa (estado 6)
+                        self.assertEqual(sim.rd(FIGHTER + 0x1518, 1), 0x1A)
+                        self.assertIn(0x135C, [t[0] for t in tables])
+                    else:
+                        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 6, (side, patched, air))        # no chao o estado 6 (Tiger Raid)
+                        self.assertEqual(sim.rd(FIGHTER + 0x1518, 1), 0)
 
     def test_the_guard_break_entry_keeps_the_unblockable_record(self):
         """A entrada de colisao do id servido da 0x30A tem o registro 0x1A do EX2 (b2 = 0x63: o nibble baixo 3 = indefensavel)."""
@@ -764,10 +1067,11 @@ class RealDiscs(unittest.TestCase):
         sim.poke(0x1F800008, 4, 0x5678)
         if kind == "ex2":
             world = SuperWorld(sim, 0x1E0, 0x1D9, 0x17AB, EX2_CALLS2, EX2_ID2)
-            fields = EX2_FIELDS2
+            fields = EX2_FIELDS3 if name in ("raid", "cyclone") else EX2_FIELDS2
             sim.load(U.EX2_OVL_BASE, files["sag_ovl"])
-            entry = {"gb": U.EX2_GB, "cannon": U.EX2_CANNON}[name]
-            world.p(0x17AF, 1, 0 if name == "gb" else 6 if flag else 5)
+            entry = {"gb": U.EX2_GB, "cannon": U.EX2_CANNON, "raid": U.EX2_RAID, "cyclone": U.EX2_CYCLONE}[name]
+            world.p(0x17AF, 1, {"gb": 0, "raid": 7, "cyclone": 8}.get(name, 6 if flag else 5))
+            world.p(6, 1, 0)                                                      # o +6 (rodada do Cyclone) comeca zerado
             world.p(0x17B0, 1, 2 if name == "gb" else 1)
             world.p(0x16F8, 4, flag)
             world.p(0x16F4, 4, (0x32C if flag else 0x32B))
@@ -778,12 +1082,14 @@ class RealDiscs(unittest.TestCase):
             sim.poke(0x801E667C, 2, 1)
         else:
             world = SuperWorld(sim, 0x1DA, 0x1D5, 0x1513, AL_CALLS2, AL_ID2)
-            fields = AL_FIELDS2
+            fields = AL_FIELDS3 if name in ("raid", "cyclone") else AL_FIELDS2
             rec = U.Recipe(0, self.sp_ids, self.super_ids, self.recs)
             sim.load(rec.sp.base, struct.pack(f"<{len(rec.sp.words)}I", *rec.sp.words))
             sim.load(rec.base, struct.pack(f"<{len(rec.words)}I", *rec.words))
-            entry = {"gb": rec.labels["gb"], "cannon": rec.labels["thunk_hi"]}[name]
-            world.p(0x1517, 1, 2 if name == "gb" else 7 if flag else 5)
+            sim.load(rec.base2, struct.pack(f"<{len(rec.words2)}I", *rec.words2))
+            entry = {"gb": rec.labels["gb"], "cannon": rec.labels["thunk_hi"], "raid": rec.labels["raid"],
+                     "cyclone": rec.labels["cyclone"]}[name]
+            world.p(0x1517, 1, {"gb": 2, "raid": 6, "cyclone": 7}.get(name, 7 if flag else 5))
             world.p(0x1518, 1, 2 if name == "gb" else 1)
             world.p(2, 1, 0x0C)
             world.p(0x1515, 1, 100)
@@ -798,11 +1104,50 @@ class RealDiscs(unittest.TestCase):
                 break
         obj = [sim.rb(EFFECT_OBJ + k) for k in range(0x40)]
         ev = [e for e in TS.normalize(sim.events, fields)]
+        if name in ("raid", "cyclone"):
+            ev = [e for e in ev if e not in (("call", "MODELFX"), ("call", "NOOP"))]    # so do EX2: o efeito de modelo e os no-ops
         if name == "gb":
             ev = [e for e in ev if e not in (("call", "ALLOC"), ("call", "PART"))]     # so de um lado (efeito 0x19 / particulas)
         if kind == "ex2":
             ev = [e for e in ev if e != ("call", "PAY")]                                # o pagamento aparece como a loja da barra
         return ev, obj
+
+    def test_raid_and_cyclone_agree_with_the_ex2_routines_in_the_simulator(self):
+        """O Tiger Raid (EX2 0x8002F8C4) e o Tiger Cyclone (0x8002FC4C) do disco contra a traducao, no mesmo motor simulado:
+        mesmas chamadas ao executavel (e os ids que elas recebem), as mesmas lojas nos campos (subestado, postura, velocidades,
+        gravidade, posicao, grupo de acerto, flags) e o mesmo objeto de flash. So o que nao foi traduzido difere (escala de
+        tempo, efeito de modelo 0x53, no-ops, voz) e o EX2 grava o nivel +0x17B2/+0x17B4 (mascarado: a constante e igual)."""
+        for name, subs, anims in (("raid", {0, 1, 2, 3, 4}, ("RAID", "RAID2")), ("cyclone", set(range(9)), ("CYC0", "CYC1", "CYC2", "CYC3"))):
+            for flags70 in (0x0000, 0x0081):
+                a, oa = self.diff_run("ex2", name, 0, flags70, ticks=900)
+                b, ob = self.diff_run("alpha", name, 0, flags70, ticks=900)
+                label = f"{name} flags {flags70:#x}"
+                self.assertGreater(len(a), 100, label)                              # andou por todos os subestados ate a postura
+                self.assertEqual(a, b, label)
+                self.assertIn(("call", "POSTURE"), a, label)
+                names = {e[2] for e in a if e[0] == "call" and e[1] in ("ANIM", "ANIMAT", "SETANIM")}
+                self.assertEqual(names, set(anims), label)                         # as animacoes pedidas: as servidas, pelos ids
+                self.assertEqual(oa, ob, label)                                    # o objeto do flash: mesmos campos
+                self.assertEqual((ob[0], ob[2], ob[0x3A]), (1, 8, U.RAID_FLASH_BONE if name == "raid" else U.CYCLONE_FLASH_BONE), label)
+                self.assertEqual(sum(1 for e in a if e == ("call", "ALLOC")), 1, label)       # um flash (paga os 50 no efeito)
+
+    def test_raid_keeps_the_ex2_events_and_the_translation_calls_the_same_functions(self):
+        """Nos quadros 1, 3 e 69 do Raid acontecem o flash (+0x3A = 0xE), a voz e o salto; nos demais nada (as jump tables do EX2
+        viraram comparacoes). Confere por quadro, no alpha, quais chamadas cada quadro faz."""
+        b, ob = self.diff_run("alpha", "raid", 0, 0, ticks=900)
+        frame_of = {}
+        cur = None
+        calls_at = {}
+        for e in b:
+            if e[0] == "tick":
+                cur = e[1]
+            elif e[0] == "call":
+                calls_at.setdefault(cur, []).append(e[1:])
+        voices = [t for t, c in calls_at.items() if any(x[0] == "VOICE" for x in c)]
+        flashes = [t for t, c in calls_at.items() if ("ALLOC",) in c]
+        self.assertEqual((len(voices), len(flashes)), (1, 1))
+        self.assertLess(flashes[0], voices[0])                                     # o flash (quadro 1) vem antes da voz (quadro 3)
+        self.assertEqual(sum(1 for t, c in calls_at.items() for x in c if x[0] == "ANIMAT"), 2)   # 0x32E no 69 e no pouso (99)
 
     def test_ex2_routines_and_the_translation_agree_in_the_simulator(self):
         for name, flag in (("gb", 0), ("cannon", 0)):

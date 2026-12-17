@@ -145,6 +145,25 @@ class HitUnits(unittest.TestCase):
         self.assertEqual(H.translate_record(r, H.THROW_REACTIONS)[1:], r[1:])
         self.assertEqual(H.THROW_RECORDS, (0, 1, 2, 0x11))
 
+    def test_launch_speed_rule_11(self):
+        """Regra 11: hi == 1 sem o bit 0x800 vira hi = 0xA e liga o bit; o nibble baixo e o resto ficam."""
+        for lo, flags in ((9, 0x6015), (9, 0x6005), (0, 0x0001)):
+            r = bytearray(self.rec(0, 4))
+            r[3] = 0x10 | lo
+            r[0xC:0xE] = struct.pack("<H", flags)
+            t = H.translate_record(bytes(r))
+            self.assertEqual(t[3], 0xA0 | lo)
+            self.assertEqual(struct.unpack_from("<H", t, 0xC)[0], flags | 0x800)
+            self.assertEqual(t[4:0xC] + t[0xE:], bytes(r)[4:0xC] + bytes(r)[0xE:])
+        r = bytearray(self.rec(0, 4))                            # ja com o bit 0x800, ou hi diferente de 1: nada muda
+        r[3] = 0x19
+        r[0xC:0xE] = struct.pack("<H", 0x6815)
+        self.assertEqual(H.translate_record(bytes(r)), bytes(r))
+        for hi in (0, 2, 0xA, 0xF):
+            r[3] = hi << 4 | 9
+            r[0xC:0xE] = struct.pack("<H", 0x6015)
+            self.assertEqual(H.translate_record(bytes(r)), bytes(r), hi)
+
     def test_other_record_bytes_are_kept(self):
         r = self.rec(0x1C, 0x24)
         t = H.translate_record(r)
@@ -339,22 +358,25 @@ class RealSagat(unittest.TestCase):
         self.assertEqual(jumps[0x32C], 0x32D)                 # volta a postura -> postura (do Sagat)
         self.assertEqual(jumps[info["redirects"][0x104]], 0x105)   # inicio do andar -> id que o Ryu pede
 
-    def _late_indices(self, sag_pac, info):
-        """({registros}, {esferas de ataque}, {esferas de corpo}) que so as entradas dos ids extras novos pedem."""
+    def _late_indices(self, sag_pac, info, rule=8):
+        """({registros}, {esferas de ataque}, {esferas de corpo}) que so as entradas dos ids extras novos da regra 8 (ou, com
+        rule=10, da regra 10: EXTRA_ALIASES_LAST) pedem; a regra 10 descarta tambem o que a regra 8 ja pede."""
         sag = X.split_sections(sag_pac)
         entries = H.entry_table(sag_pac[sag[1][0]:sag[1][1]])
-        extra_src = {int(v, 16) for v in info["animacoes"]["extras"].values()}
+        extras = {int(k, 16): int(v, 16) for k, v in info["animacoes"]["extras"].items()}
+        last = {int(k, 16) for k in info["animacoes"]["extras_ultimos"]}
+        group = {i for i in extras if (i in last) == (rule == 10)}
+        earlier = {i for i in extras if i not in group and (rule == 10 or i in last)}
         mine, rest = [set(), set(), set()], [set(), set(), set()]
         sources = H.sagat_sources(sag_pac, A.MAPPINGS[(0x16, 0x0C)], {int(k, 16): int(v, 16) for k, v in
                                   info["animacoes"]["servido"].items()}, info["redirects"],
-                                  info["animacoes"]["primeiro_extra"],
-                                  {int(k, 16): int(v, 16) for k, v in info["animacoes"]["extras"].items()})
+                                  info["animacoes"]["primeiro_extra"], extras)
         for i, src in sources.items():
-            if src not in entries:
+            if src not in entries or (rule == 8 and i in last):
                 continue
             used = H.used_indices(entries[src])
             for k in range(3):
-                (mine if src in extra_src and i in {int(x, 16) for x in info["animacoes"]["extras"]} else rest)[k].update(used[k])
+                (mine if i in group else rest)[k].update(used[k])
         return tuple(mine[k] - rest[k] for k in range(3))
 
     def _hit_sections(self, pac):
@@ -436,7 +458,8 @@ class RealSagat(unittest.TestCase):
         mine = H.used_indices(H.entry_table(s7)[0x206])
         atk_only = {i for i in mine[1] if i in (6, 7, 8)}
         late = self._late_indices(self.sag, info)[1]
-        others = {v for k, v in g["mapa_esferas_ataque"].items() if k not in atk_only and k not in late}
+        late10 = self._late_indices(self.sag, info, rule=10)[1]                    # regra 10: depois de tudo
+        others = {v for k, v in g["mapa_esferas_ataque"].items() if k not in atk_only and k not in late and k not in late10}
         self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in atk_only), max(others))
         self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in late), max(g["mapa_esferas_ataque"][i] for i in atk_only))
 
@@ -485,7 +508,9 @@ class RealSagat(unittest.TestCase):
             late = H.used_indices(H.entry_table(self.sag[X.split_sections(self.sag)[1][0]:
                                                          X.split_sections(self.sag)[1][1]])[0x206])[0]    # da 0x207
             late_x = self._late_indices(self.sag, info)[0]                         # registros so das entradas dos ids extras
-            others = {v for k, v in golpes["mapa_registros"].items() if k not in thr and k not in late and k not in late_x}
+            late_10 = self._late_indices(self.sag, info, rule=10)[0]               # e os da regra 10 (depois do Cannon)
+            others = {v for k, v in golpes["mapa_registros"].items()
+                      if k not in thr and k not in late and k not in late_x and k not in late_10}
             self.assertGreater(min(golpes["mapa_registros"][i] for i in late), max(slots))   # depois dos de arremesso
             self.assertGreater(min(golpes["mapa_registros"][i] for i in late_x),
                                max(golpes["mapa_registros"][i] for i in late))             # os dos ids extras, por ultimo
@@ -512,6 +537,8 @@ class RealSagat(unittest.TestCase):
             can = golpes["registros_cannon"]
             self.assertEqual(can, {9: 101})
             given = set(golpes["mapa_registros"].values()) | set(golpes["registros_arremesso"].values())
+            late10 = self._late_indices(self.sag, info, rule=10)[0]            # regra 10: depois do Cannon, nao antes
+            given = given - {golpes["mapa_registros"][i] for i in late10}
             self.assertEqual(max(given), 100)
             self.assertGreater(min(can.values()), max(given))
             self.assertEqual(golpes["registros_arremesso"], {0: 87, 1: 88, 2: 89, 0x11: 90})
@@ -526,9 +553,10 @@ class RealSagat(unittest.TestCase):
         nenhum id nem registro que os arremessos citam se desloca."""
         pac, info = self.built[0]
         an = info["animacoes"]
-        self.assertEqual(an["extras"], {"0x359": "0x31E", "0x35A": "0x31F", "0x35B": "0x339"})
+        self.assertEqual({k: v for k, v in an["extras"].items() if k not in an["extras_ultimos"]},
+                         {"0x359": "0x31E", "0x35A": "0x31F", "0x35B": "0x339"})
         self.assertEqual(an["divididos"], {"0x307": "0x358"})
-        self.assertEqual(an["ids"], 0x35C - 0x300)
+        self.assertEqual(an["ids"], 0x360 - 0x300)                                  # + os 4 ids da regra 10 (0x35C..0x35F)
         served = {int(k, 16): int(v, 16) for k, v in an["servido"].items()}
         self.assertEqual([served[c] for c in (0x317, 0x31A, 0x31D, 0x320, 0x338)], [0x345, 0x346, 0x347, 0x348, 0x354])
         self.assertEqual([served[c] for c in (0x326, 0x327, 0x329, 0x32A)], [0x349, 0x34A, 0x34B, 0x34C])
@@ -546,7 +574,8 @@ class RealSagat(unittest.TestCase):
         s6, s7 = self.sag[sag[0][0]:sag[0][1]], self.sag[sag[1][0]:sag[1][1]]
         new, ex2 = H.entry_table(n7), H.entry_table(s7)
         g = info["golpes"]
-        for mine, src in ((0x359, 0x31E), (0x35A, 0x31F), (0x35B, 0x339)):
+        for mine, src in ((0x359, 0x31E), (0x35A, 0x31F), (0x35B, 0x339), (0x35C, 0x32E), (0x35D, 0x330), (0x35E, 0x331),
+                          (0x35F, 0x33A)):
             want = H.rewrite_header(ex2[src], g["mapa_registros"], g["mapa_esferas_ataque"], g["mapa_esferas_corpo"])
             self.assertEqual(new[mine], want, hex(mine))
         late_r, late_a, late_b = self._late_indices(self.sag, info)
@@ -554,13 +583,90 @@ class RealSagat(unittest.TestCase):
         self.assertEqual(sorted(late_r), [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x52, 0x53, 0x54])
         slots = [g["mapa_registros"][i] for i in sorted(late_r)]
         self.assertEqual(slots, sorted(slots))
-        others = {v for k, v in g["mapa_registros"].items() if k not in late_r}
+        fin_r, fin_a, _fin_b = self._late_indices(self.sag, info, rule=10)           # os da regra 10 vem depois (e do Cannon)
+        others = {v for k, v in g["mapa_registros"].items() if k not in late_r and k not in fin_r}
         self.assertGreater(min(slots), max(others))
-        others_a = {v for k, v in g["mapa_esferas_ataque"].items() if k not in late_a}
+        others_a = {v for k, v in g["mapa_esferas_ataque"].items() if k not in late_a and k not in fin_a}
         self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in late_a), max(others_a))
         for src in late_r:                                                     # os registros copiados sao os traduzidos
             self.assertEqual(n6[0xA0 + 32 * g["mapa_registros"][src]:0xA0 + 32 * g["mapa_registros"][src] + 32],
                              H.translate_record(s6[0xA0 + 32 * src:0xA0 + 32 * src + 32]))
+
+    def test_rule_10_ids_and_records_come_after_the_cannon_record_and_nothing_given_moves(self):
+        """Marco 2 dos supers: 0x35C, 0x35D, 0x35E, 0x35F (EX2 0x32E, 0x330, 0x331, 0x33A) repetem o registro de animacao do
+        dono (0x34D do Raid; 0x347 do Tiger Blow) com a entrada de colisao PROPRIA do EX2; os registros e as esferas novos
+        recebem os proximos slots livres depois do registro do Cannon (101). Nada ja distribuido muda."""
+        self.assertEqual(A.EXTRA_ALIASES_LAST[(0x16, 0x0C)], (0x32E, 0x330, 0x331, 0x33A))
+        self.assertEqual(A.EXTRA_ALIASES[(0x16, 0x0C)], (0x31E, 0x31F, 0x339, 0x32E, 0x330, 0x331, 0x33A))
+        for pac, info in self.built:
+            an, g = info["animacoes"], info["golpes"]
+            self.assertEqual(an["extras_ultimos"], {"0x35C": "0x32E", "0x35D": "0x330", "0x35E": "0x331", "0x35F": "0x33A"})
+            served = {int(k, 16): int(v, 16) for k, v in an["servido"].items()}
+            # ids que ja eram servidos: os mesmos de antes da regra 10
+            self.assertEqual([served[c] for c in (0x30A, 0x32D, 0x32F)], [0x340, 0x34D, 0x34E])
+            self.assertEqual([served[c] for c in (0x317, 0x31A, 0x31D, 0x320, 0x338)], [0x345, 0x346, 0x347, 0x348, 0x354])
+            self.assertEqual(an["divididos"], {"0x307": "0x358"})
+            sec0 = pac[struct.unpack_from("<11I", pac)[0]:struct.unpack_from("<11I", pac)[1]]
+            entry = lambda i: F.u32(sec0, 4 * (i - 0x300))
+            self.assertEqual(entry(0x35C), entry(0x34D))                           # o registro de animacao do Raid
+            for i in (0x35D, 0x35E, 0x35F):
+                self.assertEqual(entry(i), entry(0x347), hex(i))                   # o do Tiger Blow (as tres sao apelidos dele)
+            self.assertNotEqual(entry(0x34D), entry(0x347))
+            # registros: os 11 novos de 102 a 112, depois do Cannon (101), e os de antes inalterados
+            fin_r, fin_a, fin_b = self._late_indices(self.sag, info, rule=10)
+            self.assertEqual(sorted(fin_r), [0x41, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x55, 0x56, 0x57])
+            self.assertEqual([g["mapa_registros"][i] for i in sorted(fin_r)], list(range(102, 113)))
+            self.assertEqual(g["registros_cannon"], {9: 101})
+            self.assertEqual(g["registros_arremesso"], {0: 87, 1: 88, 2: 89, 0x11: 90})
+            self.assertEqual([g["mapa_registros"][i] for i in range(0x30, 0x36)], list(range(92, 98)))
+            self.assertEqual([g["mapa_registros"][i] for i in (0x3E, 0x3F, 0x40, 0x44, 0x45)], [78, 79, 80, 81, 82])
+            self.assertEqual(len(fin_a), 18)
+            self.assertEqual(sorted(g["mapa_esferas_ataque"][i] for i in fin_a), list(range(168, 186)))   # depois de tudo
+            others_a = {v for k, v in g["mapa_esferas_ataque"].items() if k not in fin_a}
+            self.assertGreater(min(g["mapa_esferas_ataque"][i] for i in fin_a), max(others_a))
+            self.assertEqual(fin_b, set())
+            # as entradas sao as do EX2 (cabecalho reescrito) e os registros traduzidos (reacao e nivel de dano do alpha)
+            n6, n7 = self._hit_sections(pac)
+            sag = X.split_sections(self.sag)
+            ex2 = H.entry_table(self.sag[sag[1][0]:sag[1][1]])
+            new = H.entry_table(n7)
+            for mine, src in ((0x35C, 0x32E), (0x35D, 0x330), (0x35E, 0x331), (0x35F, 0x33A)):
+                self.assertEqual(new[mine], H.rewrite_header(ex2[src], g["mapa_registros"], g["mapa_esferas_ataque"],
+                                                             g["mapa_esferas_corpo"]), hex(mine))
+            s6 = self.sag[sag[0][0]:sag[0][1]]
+            for r in fin_r:
+                dst = g["mapa_registros"][r]
+                self.assertEqual(n6[0xA0 + 32 * dst:0xA0 + 32 * dst + 32], H.translate_record(s6[0xA0 + 32 * r:0xA0 + 32 * r + 32]))
+                self.assertLessEqual(n6[0xA0 + 32 * dst], 0x52)
+                self.assertLess(n6[0xA0 + 32 * dst + 1], 0x20)
+            # regra 11: so os registros 0x46 e 0x47 do Sagat (hi = 1, sem o bit 0x800) mudam de velocidade de lancamento
+            for r, flags in ((0x46, 0x6815), (0x47, 0x6805)):
+                row = n6[0xA0 + 32 * g["mapa_registros"][r]:0xA0 + 32 * g["mapa_registros"][r] + 32]
+                self.assertEqual((row[3], struct.unpack_from("<H", row, 0xC)[0]), (0xA9, flags), hex(r))
+            changed = [r for r in range(256)
+                       if (s6[0xA0 + 32 * r + 3] >> 4) == 1 and not s6[0xA0 + 32 * r + 0xD] & 8]
+            self.assertEqual(changed, [0x46, 0x47])
+            # b1 do EX2 de 0x20 em diante com traducao: 0x24 (rec 0x45 e 0x48) e 0x29 (rec 0x44)
+            self.assertIn(0x24, g["b1_usado"])
+            self.assertIn(0x29, g["b1_usado"])
+            self.assertTrue(set(g["b1_usado"]) <= set(H.B1_MAP))
+
+    def test_rule_10_allocation_is_after_the_cannon_even_when_an_entry_shares_nothing(self):
+        """A regra 10 e uma regra a parte: sem os ids da regra 10 (EXTRA_ALIASES so com os da regra 8) o conversor da os
+        mesmos indices que dava antes (92..100, 101); os da regra 10 so acrescentam."""
+        key = (0x16, 0x0C)
+        base_extras = A.EXTRA_ALIASES[key][:3]
+        _s0, _p, red, info = A.build_bank(self.ryu, self.sag, A.MAPPINGS[key], A.SPLITS.get(key), base_extras)
+        _s6, _s7, g0 = H.build_hits(self.ryu, self.sag, A.MAPPINGS[key], info, red)
+        _s0, _p, red, info1 = A.build_bank(self.ryu, self.sag, A.MAPPINGS[key], A.SPLITS.get(key), A.EXTRA_ALIASES[key])
+        _s6, _s7, g1 = H.build_hits(self.ryu, self.sag, A.MAPPINGS[key], info1, red)
+        self.assertNotIn("0x35C", info["extras"])
+        for k, v in g0["mapa_registros"].items():
+            self.assertEqual(g1["mapa_registros"][k], v)                          # nenhum indice ja distribuido muda
+        for k, v in g0["mapa_esferas_ataque"].items():
+            self.assertEqual(g1["mapa_esferas_ataque"][k], v)
+        self.assertEqual((g0["registros_cannon"], g0["registros_arremesso"]), (g1["registros_cannon"], g1["registros_arremesso"]))
+        self.assertEqual(set(g1["mapa_registros"]) - set(g0["mapa_registros"]), set(range(0x41, 0x44)) | {0x46, 0x47, 0x48, 0x49, 0x4A, 0x55, 0x56, 0x57})
 
     def test_translated_reactions_and_damage_exist_in_alpha(self):
         pac, info = self.built[0]
