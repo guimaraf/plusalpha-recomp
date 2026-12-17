@@ -12,6 +12,7 @@ sys.path[:0] = [str(TOOLS / "model_view2"), str(TOOLS)]
 
 import ex2_anims as A  # noqa: E402
 import ex2_formats as X  # noqa: E402
+import ex2_hits as H  # noqa: E402
 import ex2_to_alpha as T  # noqa: E402
 import formats as F  # noqa: E402
 
@@ -107,6 +108,79 @@ class Poses(unittest.TestCase):
         self.assertEqual(bank.pose(bytes([5]) * 79), A.POSE_TOKEN | 5)
 
 
+def entry(header, a=(), b=(), c=()):
+    """Entrada sintetica da secao 7: cabecalho de 13 bytes e tres listas de triplas terminadas por 0xFF."""
+    out = bytearray(header)
+    for lst in (a, b, c):
+        for t in lst:
+            out += bytes(t)
+        out.append(0xFF)
+    return bytes(out)
+
+
+class HitUnits(unittest.TestCase):
+    def rec(self, b0, b1):
+        return bytes([b0, b1]) + bytes(range(2, 32))
+
+    def test_reaction_translation(self):
+        for b0 in (0x1C, 0x1D, 0x53, 0x58, 0x61):
+            self.assertEqual(H.translate_record(self.rec(b0, 4))[0], H.HOOK_REACTION, hex(b0))
+        for b0 in (0x00, 0x0E, 0x1B, 0x1E, 0x40, 0x52):
+            self.assertEqual(H.translate_record(self.rec(b0, 4))[0], b0, hex(b0))
+
+    def test_damage_level_translation(self):
+        for b1 in range(0x20):
+            self.assertEqual(H.translate_record(self.rec(0, b1))[1], b1)
+        for b1 in range(0x20, 0x40):
+            self.assertEqual(H.translate_record(self.rec(0, b1))[1], H.B1_MAP[b1])
+            self.assertLess(H.B1_MAP[b1], 0x18)
+        with self.assertRaises(H.HitError):
+            H.translate_record(self.rec(0, 0x40))
+
+    def test_other_record_bytes_are_kept(self):
+        r = self.rec(0x1C, 0x24)
+        t = H.translate_record(r)
+        self.assertEqual(t[2:], r[2:])
+
+    def test_filler_is_the_most_repeated_record(self):
+        fill = bytes([0xFF]) + bytes(31)
+        sec6 = bytearray(H.SEC6_SIZE)
+        for i in range(H.N_SLOTS):
+            sec6[H.REC_OFF + 32 * i:H.REC_OFF + 32 * i + 32] = fill if i not in (3, 7) else bytes([i]) * 32
+        self.assertEqual(H.filler_record(bytes(sec6)), fill)
+
+    def test_free_slots_skip_used_and_non_filler(self):
+        fill = bytes(8)
+        table = bytearray(8 * H.N_SLOTS)
+        table[8 * 2:8 * 3] = bytes([1]) * 8                       # ocupado
+        free = H.free_slots(bytes(table), 8, {5}, fill)
+        self.assertNotIn(2, free)
+        self.assertNotIn(5, free)                                 # referenciado
+        self.assertEqual(free[:4], [0, 1, 3, 4])
+
+    def test_allocation_is_ascending_and_checks_room(self):
+        self.assertEqual(H.allocate({0x30, 0x10, 0x20}, [4, 6, 9, 10], "x"), {0x10: 4, 0x20: 6, 0x30: 9})
+        with self.assertRaises(H.HitError):
+            H.allocate({1, 2, 3}, [7, 8], "x")
+
+    def test_entry_length_and_used_indices(self):
+        e = entry([5, 0xFF, 0xFF, 9, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 4, 0xFF, 0xFF],
+                  a=[(2, 4, 3), (7, 1, 0x41)], b=[], c=[(0, 8, 8)])
+        self.assertEqual(H.entry_length(e + b"\x00\x00", 0), len(e))
+        self.assertEqual(H.used_indices(e), ({5}, {9}, {4}))
+
+    def test_header_rewrite_keeps_lists_and_none(self):
+        e = entry([5, 6, 0xFF, 9, 0xFF, 11, 0xFF, 0xFF, 0xFF, 4, 0xFF, 0xFF, 0xFF],
+                  a=[(2, 4, 3), (7, 1, 0x41)], b=[(0, 20, 1)], c=[(0, 8, 8)])
+        new = H.rewrite_header(e, {5: 50, 6: 60}, {9: 90, 11: 110}, {4: 40})
+        self.assertEqual(new[:13], bytes([50, 60, 0xFF, 90, 0xFF, 110, 0xFF, 0xFF, 0xFF, 40, 0xFF, 0xFF, 0xFF]))
+        self.assertEqual(new[13:], e[13:])
+
+    def test_b1_map_rows_are_alpha_rows(self):
+        self.assertEqual(sorted(H.B1_MAP), list(range(0x20, 0x40)))
+        self.assertTrue(all(0 <= v < 0x18 for v in H.B1_MAP.values()))
+
+
 A_DISC, E_DISC = T.DISC_A, T.DISC_E
 
 
@@ -133,7 +207,7 @@ class RealSagat(unittest.TestCase):
         offs = F.sections(self.ryu)
         pac, _ = self.built[0]
         table = struct.unpack_from("<11I", pac)
-        for s in (2, 4, 5, 6, 7, 8):
+        for s in (2, 4, 5, 8):
             self.assertEqual(pac[table[s]:table[s] + offs[s + 1] - offs[s]], self.ryu[offs[s]:offs[s + 1]], s)
         self.assertEqual(table[0], offs[0])                       # animacoes no mesmo lugar do slot
         self.assertEqual(table[9], table[3])
@@ -202,6 +276,97 @@ class RealSagat(unittest.TestCase):
         jumps = {a["id"]: a["target"] for a in anims.values() if a["target"] is not None}
         self.assertEqual(jumps[0x32C], 0x32D)                 # volta a postura -> postura (do Sagat)
         self.assertEqual(jumps[info["redirects"][0x104]], 0x105)   # inicio do andar -> id que o Ryu pede
+
+    def _hit_sections(self, pac):
+        table = struct.unpack_from("<11I", pac)
+        return pac[table[6]:table[7]], pac[table[7]:table[8]]
+
+    def test_b1_map_matches_the_exes(self):
+        self.assertEqual(H.compute_b1_map(self.exe_a, self.exe_e), H.B1_MAP)
+
+    def test_hit_sections_keep_the_slots_indices(self):
+        offs = F.sections(self.ryu)
+        r6, r7 = self.ryu[offs[6]:offs[7]], self.ryu[offs[7]:offs[8]]
+        sag = X.split_sections(self.sag)
+        s6 = self.sag[sag[0][0]:sag[0][1]]
+        for pac, _ in self.built:
+            n6, n7 = self._hit_sections(pac)
+            self.assertEqual(len(n6), H.SEC6_SIZE)
+            self.assertEqual(n6[:H.REC_OFF], s6[:H.REC_OFF])                       # esferas do corpo: as do Sagat
+            self.assertEqual(n6[0xA0 + 32 * 0x1A:0xA0 + 32 * 0x1D], r6[0xA0 + 32 * 0x1A:0xA0 + 32 * 0x1D])
+            ur, ua, ub = set(), set(), set()
+            for e in H.entry_table(r7).values():
+                a, b, c = H.used_indices(e)
+                ur |= a
+                ua |= b
+                ub |= c
+            for i in ur:
+                self.assertEqual(n6[0xA0 + 32 * i:0xA0 + 32 * i + 32], r6[0xA0 + 32 * i:0xA0 + 32 * i + 32], i)
+            for i in ua:
+                self.assertEqual(n6[0x20A0 + 8 * i:0x20A0 + 8 * i + 8], r6[0x20A0 + 8 * i:0x20A0 + 8 * i + 8], i)
+            for i in ub:
+                self.assertEqual(n6[0x28A0 + 8 * i:0x28A0 + 8 * i + 8], r6[0x28A0 + 8 * i:0x28A0 + 8 * i + 8], i)
+
+    def test_hit_entries_are_sagats(self):
+        offs = F.sections(self.ryu)
+        r6, r7 = self.ryu[offs[6]:offs[7]], self.ryu[offs[7]:offs[8]]
+        sag = X.split_sections(self.sag)
+        s6, s7 = self.sag[sag[0][0]:sag[0][1]], self.sag[sag[1][0]:sag[1][1]]
+        pac, info = self.built[0]
+        n6, n7 = self._hit_sections(pac)
+        new, old, sagat = H.entry_table(n7), H.entry_table(r7), H.entry_table(s7)
+        sources = H.sagat_sources(self.sag, A.MAPPINGS[(0x16, 0x0C)], {int(k, 16): int(v, 16) for k, v in
+                                  info["animacoes"]["servido"].items()}, info["redirects"], info["animacoes"]["primeiro_extra"])
+        self.assertIn(0x200, sources)                                         # soco fraco comum -> 0x30B
+        self.assertEqual(sources[0x200], 0x30B)
+        self.assertNotIn(0x207, sources)                                      # 0x207 -> 0x206 comum do alpha
+        self.assertEqual(new[0x207], old[0x207])
+        self.assertTrue(any(i >= info["animacoes"]["primeiro_extra"] for i in sources))
+        for i in range(0x400):
+            if i not in sources:
+                self.assertEqual(new.get(i), old.get(i), hex(i))              # o resto e do Ryu
+            elif sources[i] not in sagat:
+                self.assertNotIn(i, new, hex(i))                              # sem entrada no Sagat
+            else:
+                e, g = new[i], sagat[sources[i]]
+                self.assertEqual(e[13:], g[13:], hex(i))                      # listas iguais
+                for k in range(13):
+                    if g[k] == 0xFF:
+                        self.assertEqual(e[k], 0xFF)
+                    elif k < 3:
+                        self.assertEqual(n6[0xA0 + 32 * e[k]:0xA0 + 32 * e[k] + 32],
+                                         H.translate_record(s6[0xA0 + 32 * g[k]:0xA0 + 32 * g[k] + 32]))
+                    else:
+                        base = 0x20A0 if k < 9 else 0x28A0
+                        self.assertEqual(n6[base + 8 * e[k]:base + 8 * e[k] + 8], s6[base + 8 * g[k]:base + 8 * g[k] + 8])
+        self.assertEqual(sorted(info["golpes"]["ids_do_ex2"]), sorted(i for i in sources if sources[i] in sagat))
+
+    def test_hit_entries_share_equal_bytes_in_id_order(self):
+        pac, _ = self.built[0]
+        _, n7 = self._hit_sections(pac)
+        table = struct.unpack_from("<1024I", n7)
+        seen = {}
+        last = H.TABLE_BYTES
+        for i, o in enumerate(table):
+            if not o:
+                continue
+            data = n7[o:o + H.entry_length(n7, o)]
+            if data in seen:
+                self.assertEqual(seen[data], o)
+            else:
+                self.assertEqual(o, last)                                    # entradas novas em ordem crescente
+                seen[data] = o
+                last = o + len(data)
+        self.assertEqual(-(-last // 4) * 4, len(n7))                       # so o alinhamento da secao
+
+    def test_translated_reactions_and_damage_exist_in_alpha(self):
+        pac, info = self.built[0]
+        n6, _ = self._hit_sections(pac)
+        for dst in info["golpes"]["mapa_registros"].values():
+            r = n6[0xA0 + 32 * dst:0xA0 + 32 * dst + 32]
+            self.assertLessEqual(r[0], 0x52)
+            self.assertNotIn(r[0], H.NEW_REACTIONS)
+            self.assertLess(r[1], 0x20)
 
 
 if __name__ == "__main__":

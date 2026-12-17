@@ -296,7 +296,18 @@ Levantamento por leitura de código nos dois jogos, mais uma sessão ao vivo na 
 | 3 | Tiger Shot, Tiger Blow, Tiger Cannon, Tiger Raid sobre os estados do Ryu | animações, números do EX2 e constantes de quadro |
 | 4 | Ground Tiger Shot, Tiger Crush, Tiger Fake, Tiger Cyclone, Ground Tiger Cannon (Tiger Storm só se sobrar espaço) | rotinas novas na variante do overlay |
 
-Pendente: o usuário confirmar a reação do Hadou-Ken para os tiros na fase 1.
+Reação dos tiros: a do Hadou-Ken (`0x08`), padrão aplicado na fase 1; pode ser revista na fase 3.
+
+#### Fase 1 (colisores e dano), implementada (2026-12-16)
+
+Só dados no PAC convertido: `tools/model_view2/ex2_hits.py` (referência, documenta as regras), o bloco "hit data" de `ex2_fighter.c` (o mesmo em C; mesmos bytes nas três roupas, `162.112` bytes cada) e a chamada em `ex2_to_alpha.build()` (`info["golpes"]`). Nenhum código do jogo mudou. Os especiais continuam os do Ryu.
+
+- **Seção 6 mesclada:** a do Ryu inteira, menos os `0xA0` bytes iniciais (20 esferas do corpo), que são do Sagat. Nenhum índice do Ryu muda (a bola do Hadou-Ken usa os registros `0x1A..0x1C` por índice fixo no EXE).
+- **Slots livres do Ryu:** registro livre = igual ao registro de preenchimento (o que mais se repete, 198 cópias) e não referenciado por entrada do Ryu; esfera livre = 8 bytes zero e não referenciada (198 registros, 176 esferas de ataque e 246 de corpo livres). Cada índice do Sagat citado pelas entradas novas recebe o primeiro slot livre, em ordem crescente, por tipo, sem deduplicar. Usados: **29 registros** (`0x33..0x3F` e `0x47..0x56`), **70 esferas de ataque** e **11 de corpo extras**; sobram 169, 106 e 235.
+- **Tradução do registro:** b0 em `{0x1C, 0x1D}` ou `> 0x52` vira `0x08` (3 registros copiados: Tiger Shot `0x28`, Ground Tiger Shot `0x2B` e o `0x4C` do Tiger Storm). b1 `0x00..0x1F` fica; b1 `>= 0x20` vira a linha `0x00..0x17` do α com menor soma de |dano EX2 − dano α| nos 32 ranks (`B1_MAP`, calculado das tabelas de dano `0x801D83E8` e `0x801B53D0` e conferido por teste). Usados nesta fase: `0x22→0x01`, `0x24→0x02`, `0x25→0x02`, `0x29→0x03`, `0x2A→0x04`, `0x2B→0x04`, `0x2E→0x05`, `0x30→0x06`; o mapa completo `0x20..0x3F` está em `ex2_hits.B1_MAP`. Observação: as linhas `0x00..0x07` das duas tabelas diferem um pouco (atordoamento e dano dos ranks altos, no máximo 2); ficam como estão, conforme a regra.
+- **Seção 7 nova (74 ids com entrada, 62 entradas distintas, `0x153C` bytes na seção, contra `0x1530` do Ryu):** 14 ids do Ryu passam a ter a entrada do Sagat da animação exibida (`0x200`←`0x30B`, `0x201`←`0x30E`, `0x20B`←`0x312`, `0x20E`←`0x315`, `0x315`←`0x313`, `0x316`←`0x314`, `0x317`←`0x316`, `0x319`←`0x30C`, `0x31A`←`0x30D`, `0x31B`←`0x30F`, `0x31C`←`0x310`, `0x31E`←`0x311`, `0x32C`←`0x300`, `0x32D`←`0x301`) e 13 ids extras do banco 3 recebem a entrada do id canônico (`0x340..0x348`, `0x34D..0x34F`, `0x352`). `0x207` (→ `0x206` comum do α, animação que não é do Sagat) e os especiais ficam com a entrada do Ryu. Sem entrada no Sagat, o id fica sem entrada: andar (`0x104..0x107`), arremessos (`0x31F`, `0x320`, `0x322`, `0x323`; o Ryu também não tem entrada para eles) e vitória (`0x324`) já não tinham entrada no Ryu, e 18 ids extras. Entradas iguais compartilham o deslocamento; tabela de `0x1000` bytes e depois as entradas em ordem crescente de id, sem alinhamento (como a do Ryu).
+- **Memória:** parte residente `0x172E0` (antes `0x172D4`); as conferências de `A_RESIDENT_MAX` e da área de desenho continuam no código e passam.
+- **Testes:** `tools/tests/test_ex2_to_alpha.py` (unidade: tradução de b0/b1, alocação, reescrita do cabeçalho; disco real: índices do Ryu intactos, listas e índices das entradas novas iguais aos do Sagat, mapa de b1 recalculado dos EXEs).
 
 ## Fatos úteis sobre o EX2
 

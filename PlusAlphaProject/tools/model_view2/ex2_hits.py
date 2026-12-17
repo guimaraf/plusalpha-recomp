@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Colisores, registros de golpe e esferas de um lutador do EX2 no slot de um lutador do alpha (referencia do plugin
+Extra Characters, fase 1 da etapa 5: golpes normais e arremessos; os especiais continuam os do slot).
+
+Formato (igual nos dois jogos, confirmado no codigo):
+- Secao 6 do alpha = secao 0 do EX2, 0x30A0 bytes: +0 20 esferas do corpo padrao (8 bytes), +0xA0 256 registros de
+  golpe de 32 bytes, +0x20A0 256 esferas de ataque (8 bytes: u8 osso, u8 raio, s16 x, y, z), +0x28A0 256 esferas de
+  corpo extras (8 bytes).
+- Secao 7 do alpha = secao 1 do EX2: 1024 u32 (deslocamento da entrada a partir da secao, 0 = sem entrada) indexados
+  pelo id completo da animacao. Entrada = 13 bytes de cabecalho e tres listas de triplas {inicio, duracao, mascara},
+  cada uma terminada por 0xFF. Cabecalho[0..2] = registros de golpe, [3..8] = esferas de ataque, [9..12] = esferas de
+  corpo extras (0xFF = nenhum). Lista A: bits 0..5 da mascara escolhem cabecalho[3 + i], bits 6..7 o registro
+  cabecalho[mascara >> 6]. Lista B: bits 0..3 escolhem cabecalho[9 + i]. Lista C: grupos do corpo (copiada como esta).
+- O jogo procura a entrada pelo id gravado em +0x1D6, que e o que o codigo do slot pede (o gancho de animacao troca a
+  animacao sem trocar esse id).
+
+Regras da conversao:
+1. Secao 6 mesclada, preservando o slot: base = a do slot; so os 0xA0 bytes iniciais (esferas do corpo) vem do EX2.
+   Os indices do slot nao mudam (a bola do Hadou-Ken usa os registros 0x1A..0x1C por indice fixo no EXE).
+2. Livres: registro livre = igual ao registro de preenchimento (o que mais se repete na tabela do slot) e que nenhuma
+   entrada do slot referencia; esfera livre = 8 bytes zero e nao referenciada.
+3. Cada indice do EX2 referenciado pelas entradas novas (regra 5) recebe um slot livre, em ordem crescente de indice
+   do EX2, por tipo, no primeiro livre crescente. Sem deduplicar. Faltou slot: erro.
+4. Registro copiado: b0 (reacao) em {0x1C, 0x1D} ou > 0x52 vira 0x08 (a do Hadou-Ken; o alpha so tem ate 0x52). b1
+   (nivel de dano) 0x00..0x1F fica; b1 >= 0x20 (linhas que so o EX2 tem) vira a linha 0x00..0x17 do alpha com menor
+   soma de |dano EX2 - dano alpha| nos 32 ranks (empate: menor indice): B1_MAP, calculado das duas tabelas de dano
+   (linhas de 34 bytes: u16 atordoamento + 32 u8) e conferido nos testes.
+5. Secao 7 nova, id por id: id cuja animacao exibida e do EX2 (mapeamento com origem >= 0x300; so quando o id
+   servido e o proprio id, ou, nos ids de bancos comuns, quando o desvio leva a uma animacao do EX2) -> entrada do EX2
+   da origem, com o cabecalho reescrito; sem entrada la, o id fica sem entrada. Ids extras do banco 3 -> entrada do EX2
+   do id canonico, se existir. O resto -> entrada do slot. Entradas de bytes iguais compartilham o deslocamento;
+   tabela de 0x1000 bytes e depois as entradas, em ordem crescente de id, sem alinhamento (como a do slot).
+6. A secao 8 continua a do slot. O conversor e generico: o que e do Sagat esta so em ex2_anims.MAPPINGS.
+"""
+import struct
+
+import ex2_formats as X
+import formats as F
+
+SEC6_SIZE = 0x30A0
+BODY_OFF, REC_OFF, ATK_OFF, XBODY_OFF = 0, 0xA0, 0x20A0, 0x28A0
+N_SLOTS = 256
+REC_SIZE, SPHERE_SIZE = 32, 8
+TABLE_BYTES = 0x1000
+NONE = 0xFF
+
+HOOK_REACTION = 0x08                              # reacao do Hadou-Ken
+MAX_REACTION = 0x52                               # a maior que o alpha tem
+NEW_REACTIONS = (0x1C, 0x1D)                      # do EX2, fora do alpha (alem das > 0x52)
+
+# EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
+DMG_ROW = 34
+DMG_ALPHA = (0x801B53D0, 0x80101000, 0x18)        # endereco, carga do EXE, linhas
+DMG_EX2 = (0x801D83E8, 0x80130000)
+EXE_HEADER = 0x800
+B1_MAP = {
+    0x20: 0x00, 0x21: 0x01, 0x22: 0x01, 0x23: 0x01, 0x24: 0x02, 0x25: 0x02, 0x26: 0x03, 0x27: 0x03,
+    0x28: 0x03, 0x29: 0x03, 0x2A: 0x04, 0x2B: 0x04, 0x2C: 0x04, 0x2D: 0x04, 0x2E: 0x05, 0x2F: 0x05,
+    0x30: 0x06, 0x31: 0x06, 0x32: 0x00, 0x33: 0x09, 0x34: 0x0A, 0x35: 0x0C, 0x36: 0x0D, 0x37: 0x0E,
+    0x38: 0x11, 0x39: 0x12, 0x3A: 0x14, 0x3B: 0x15, 0x3C: 0x16, 0x3D: 0x17, 0x3E: 0x17, 0x3F: 0x17,
+}
+
+
+class HitError(ValueError):
+    pass
+
+
+def compute_b1_map(exe_a, exe_e):
+    """Recalcula B1_MAP a partir dos dois EXEs (para conferir a constante)."""
+    def rows(exe, load, base, count):
+        o = base - load + EXE_HEADER
+        return [exe[o + DMG_ROW * i + 2:o + DMG_ROW * (i + 1)] for i in range(count)]
+
+    alpha = rows(exe_a, DMG_ALPHA[1], DMG_ALPHA[0], DMG_ALPHA[2])
+    ex2 = rows(exe_e, DMG_EX2[1], DMG_EX2[0], 0x40)
+    out = {}
+    for b1 in range(0x20, 0x40):
+        best = min(range(len(alpha)), key=lambda a: (sum(abs(x - y) for x, y in zip(ex2[b1], alpha[a])), a))
+        out[b1] = best
+    return out
+
+
+def translate_record(rec):
+    """Registro de golpe do EX2 -> alpha (regra 4)."""
+    r = bytearray(rec)
+    if r[0] in NEW_REACTIONS or r[0] > MAX_REACTION:
+        r[0] = HOOK_REACTION
+    if r[1] >= 0x20:
+        if r[1] not in B1_MAP:
+            raise HitError(f"nivel de dano 0x{r[1]:02X} fora de 0x00..0x3F")
+        r[1] = B1_MAP[r[1]]
+    return bytes(r)
+
+
+def entry_length(s7, off):
+    """Tamanho de uma entrada da secao 7: 13 bytes de cabecalho e tres listas terminadas por 0xFF."""
+    p = off + 13
+    for _ in range(3):
+        while s7[p] != NONE:
+            p += 3
+        p += 1
+    return p - off
+
+
+def entry_table(s7):
+    t = struct.unpack_from("<1024I", s7)
+    return {i: s7[o:o + entry_length(s7, o)] for i, o in enumerate(t) if o}
+
+
+def used_indices(entry):
+    """({registros}, {esferas de ataque}, {esferas de corpo extras}) citados no cabecalho de uma entrada."""
+    h = entry[:13]
+    return ({x for x in h[0:3] if x != NONE}, {x for x in h[3:9] if x != NONE}, {x for x in h[9:13] if x != NONE})
+
+
+def free_slots(table, size, used, free_bytes):
+    """Indices livres (em ordem): conteudo igual a `free_bytes` e fora de `used`."""
+    return [i for i in range(N_SLOTS) if i not in used and table[i * size:(i + 1) * size] == free_bytes]
+
+
+def filler_record(sec6):
+    """Registro de preenchimento: o que mais se repete (empate: o de menor indice)."""
+    recs = [sec6[REC_OFF + REC_SIZE * i:REC_OFF + REC_SIZE * (i + 1)] for i in range(N_SLOTS)]
+    count = {}
+    for r in recs:
+        count[r] = count.get(r, 0) + 1
+    return max(recs, key=lambda r: (count[r], -recs.index(r)))
+
+
+def allocate(needed, free, what):
+    """{indice do EX2: indice livre do slot}, em ordem crescente de ambos."""
+    if len(needed) > len(free):
+        raise HitError(f"{what}: {len(needed)} indices do EX2 para {len(free)} livres")
+    return dict(zip(sorted(needed), free))
+
+
+def rewrite_header(entry, rec_map, atk_map, body_map):
+    h = bytearray(entry[:13])
+    for k in range(13):
+        if h[k] == NONE:
+            continue
+        h[k] = (rec_map if k < 3 else atk_map if k < 9 else body_map)[h[k]]
+    return bytes(h) + entry[13:]
+
+
+def sagat_sources(ex2_pac, mapping, served, redirects, first_extra):
+    """{id do slot ou extra: id da animacao do EX2 cuja entrada ele recebe}, so onde a animacao exibida e do EX2."""
+    ex2_anims = {a["id"]: a for a in X.decode_anims(ex2_pac)}
+
+    def canon(i):
+        while ex2_anims[i]["same"] is not None:
+            i = ex2_anims[i]["same"]
+        return i
+
+    out = {}
+    for want, src in mapping.items():
+        if src < 0x300:
+            continue                                      # anima do slot ou comum do alpha: entrada do slot
+        if want >= 0x300:
+            if served.get(canon(src)) == want:
+                out[want] = src
+        elif redirects.get(want, 0) >= 0x300:
+            out[want] = src
+    for c, sid in served.items():
+        if sid >= first_extra:
+            out[sid] = c
+    return out
+
+
+def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
+    """(secao 6, secao 7, info): dados de golpe do EX2 sobre os do slot. `anim_info` e `redirects` vem de
+    ex2_anims.build_bank."""
+    so = F.sections(slot_pac)
+    s6, s7 = slot_pac[so[6]:so[7]], slot_pac[so[7]:so[8]]
+    ex2 = X.split_sections(ex2_pac)
+    if ex2[0] is None or ex2[1] is None:
+        raise HitError("PAC do EX2 sem secoes 0 e 1")
+    e6, e7 = ex2_pac[ex2[0][0]:ex2[0][1]], ex2_pac[ex2[1][0]:ex2[1][1]]
+    if len(s6) != SEC6_SIZE or len(e6) != SEC6_SIZE:
+        raise HitError(f"secao de dados de golpe com 0x{len(s6):X} e 0x{len(e6):X} bytes (esperado 0x{SEC6_SIZE:X})")
+    slot_entries, ex2_entries = entry_table(s7), entry_table(e7)
+    served = {int(k, 16): int(v, 16) for k, v in anim_info["servido"].items()}
+    sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"])
+    chosen = {i: ex2_entries[src] for i, src in sources.items() if src in ex2_entries}
+
+    used_r, used_a, used_b = set(), set(), set()
+    for e in slot_entries.values():
+        r, a, b = used_indices(e)
+        used_r |= r
+        used_a |= a
+        used_b |= b
+    need_r, need_a, need_b = set(), set(), set()
+    for e in chosen.values():
+        r, a, b = used_indices(e)
+        need_r |= r
+        need_a |= a
+        need_b |= b
+    fill = filler_record(s6)
+    zero = bytes(SPHERE_SIZE)
+    rec_t, atk_t, body_t = s6[REC_OFF:ATK_OFF], s6[ATK_OFF:XBODY_OFF], s6[XBODY_OFF:]
+    rec_map = allocate(need_r, free_slots(rec_t, REC_SIZE, used_r, fill), "registros de golpe")
+    atk_map = allocate(need_a, free_slots(atk_t, SPHERE_SIZE, used_a, zero), "esferas de ataque")
+    body_map = allocate(need_b, free_slots(body_t, SPHERE_SIZE, used_b, zero), "esferas de corpo extras")
+
+    sec6 = bytearray(s6)
+    sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]
+    b1_used = {}
+    for src, dst in rec_map.items():
+        rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
+        sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = translate_record(rec)
+        if rec[1] >= 0x20:
+            b1_used[rec[1]] = B1_MAP[rec[1]]
+    for src, dst in atk_map.items():
+        sec6[ATK_OFF + SPHERE_SIZE * dst:ATK_OFF + SPHERE_SIZE * (dst + 1)] = \
+            e6[ATK_OFF + SPHERE_SIZE * src:ATK_OFF + SPHERE_SIZE * (src + 1)]
+    for src, dst in body_map.items():
+        sec6[XBODY_OFF + SPHERE_SIZE * dst:XBODY_OFF + SPHERE_SIZE * (dst + 1)] = \
+            e6[XBODY_OFF + SPHERE_SIZE * src:XBODY_OFF + SPHERE_SIZE * (src + 1)]
+
+    final = {}
+    for i in range(0x400):
+        if i in sources:
+            if i in chosen:
+                final[i] = rewrite_header(chosen[i], rec_map, atk_map, body_map)
+        elif i in slot_entries:
+            final[i] = slot_entries[i]
+    table, body, where = [0] * 0x400, bytearray(), {}
+    for i in sorted(final):
+        off = where.get(final[i])
+        if off is None:
+            off = where[final[i]] = TABLE_BYTES + len(body)
+            body += final[i]
+        table[i] = off
+    sec7 = struct.pack("<1024I", *table) + bytes(body)
+    info = {
+        "registros": len(rec_map), "esferas_ataque": len(atk_map), "esferas_corpo": len(body_map),
+        "mapa_registros": dict(rec_map), "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
+        "ids_do_ex2": sorted(chosen), "ids_do_ex2_sem_entrada": sorted(set(sources) - set(chosen)),
+        "ids_extras": sorted(i for i in chosen if i >= anim_info["primeiro_extra"]),
+        "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),
+        "reacoes_trocadas": sum(1 for s in rec_map if e6[REC_OFF + REC_SIZE * s] in NEW_REACTIONS
+                                or e6[REC_OFF + REC_SIZE * s] > MAX_REACTION),
+    }
+    return bytes(sec6), sec7, info

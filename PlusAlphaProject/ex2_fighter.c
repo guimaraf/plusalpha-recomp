@@ -590,7 +590,8 @@ static uint32_t slot_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank,
  * pose set and the redirects. See ex2_anims.build_bank. */
 static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot_bank,
                       const uint8_t* ex2, uint32_t ex2_size, uint32_t ex2_bank,
-                      const uint16_t (*map)[2], uint32_t nmap, Buf* sec0, PoseSet* poses, Ex2Pac* out) {
+                      const uint16_t (*map)[2], uint32_t nmap, Buf* sec0, PoseSet* poses, Ex2Pac* out,
+                      uint16_t src_of[0x400]) {
     uint32_t slot_off[A_MAX_ANIMS], ex2_off[A_MAX_ANIMS], nslot = 0, nex2 = 0;
     int16_t slot_same[A_MAX_ANIMS], ex2_canon[A_MAX_ANIMS];
     for (;; ++nslot) {
@@ -642,6 +643,17 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         out->redir_from[out->nredir] = map[k][0];
         out->redir_to[out->nredir++] = (uint16_t)to;
     }
+
+    /* hit data (ex2_hits.py, sagat_sources): slot ids that show an EX2 animation take that animation's entry
+     * (full EX2 id); the extra ids take the entry of their canonical animation */
+    memset(src_of, 0, 0x400 * sizeof(uint16_t));
+    for (uint32_t k = 0; k < nmap; ++k) {
+        if (map[k][1] < 0x300) continue;
+        if (map[k][0] < 0x300) src_of[map[k][0]] = map[k][1];
+        else if (served[ex2_canon[map[k][1] - 0x300]] == map[k][0]) src_of[map[k][0]] = map[k][1];
+    }
+    for (uint32_t i = 0; i < nex2; ++i)
+        if (ex2_canon[i] == (int16_t)i && served[i] >= first_extra) src_of[served[i]] = (uint16_t)(0x300 + i);
 
     /* records: EX2 ones by canonical id, then the slot's own that stay */
     const uint32_t nids = extra - 0x300;
@@ -698,6 +710,182 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     }
     for (uint32_t i = 0; i < A_MAX_ANIMS; ++i) free(rec[i].p);
     free(body.p);
+    return ok;
+}
+
+/* ------------------------------------------------------------------ hit data (sections 6 and 7) */
+
+/* Same rules as tools/model_view2/ex2_hits.py, which documents them. */
+#define H_SEC6_SIZE   0x30A0u
+#define H_REC_OFF     0xA0u
+#define H_ATK_OFF     0x20A0u
+#define H_XBODY_OFF   0x28A0u
+#define H_SLOTS       256u
+#define H_REC_SIZE    32u
+#define H_SPHERE_SIZE 8u
+#define H_TABLE_BYTES 0x1000u
+#define H_IDS         0x400u
+#define H_NONE        0xFFu
+
+/* EX2 damage level 0x20..0x3F -> alpha damage row (see B1_MAP in ex2_hits.py) */
+static const uint8_t k_b1_map[32] = {
+    0x00, 0x01, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x04, 0x05, 0x05,
+    0x06, 0x06, 0x00, 0x09, 0x0A, 0x0C, 0x0D, 0x0E, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x17, 0x17,
+};
+
+typedef struct EntryTable {
+    uint32_t off[H_IDS], len[H_IDS];    /* len 0 = no entry */
+} EntryTable;
+
+/* Entry = 13 header bytes and three 0xFF-terminated lists of 3-byte triples. */
+static int entry_table(const uint8_t* s, uint32_t size, EntryTable* t) {
+    memset(t, 0, sizeof(*t));
+    if (size < H_TABLE_BYTES) return 0;
+    for (uint32_t i = 0; i < H_IDS; ++i) {
+        const uint32_t o = rd32(s + 4 * i);
+        if (!o) continue;
+        if (o < H_TABLE_BYTES || o + 13 > size) return 0;
+        uint32_t p = o + 13;
+        for (int l = 0; l < 3; ++l) {
+            while (p < size && s[p] != H_NONE) p += 3;
+            if (p >= size) return 0;
+            ++p;
+        }
+        t->off[i] = o;
+        t->len[i] = p - o;
+    }
+    return 1;
+}
+
+static void mark_used(const uint8_t* e, uint8_t r[H_SLOTS], uint8_t a[H_SLOTS], uint8_t b[H_SLOTS]) {
+    for (int k = 0; k < 13; ++k)
+        if (e[k] != H_NONE) (k < 3 ? r : k < 9 ? a : b)[e[k]] = 1;
+}
+
+/* map[ex2 index] = slot index, free slots in ascending order; 0 when it does not fit */
+static int hit_allocate(const uint8_t need[H_SLOTS], const uint8_t* table, uint32_t size, const uint8_t used[H_SLOTS],
+                        const uint8_t* free_bytes, uint16_t map[H_SLOTS], uint32_t* count) {
+    uint32_t next = 0;
+    *count = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        if (!need[i]) continue;
+        while (next < H_SLOTS && (used[next] || memcmp(table + next * size, free_bytes, size) != 0)) ++next;
+        if (next >= H_SLOTS) return 0;
+        map[i] = (uint16_t)next++;
+        ++*count;
+    }
+    return 1;
+}
+
+static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_t* ex2, uint32_t ex2_size,
+                      const uint16_t src_of[H_IDS], Buf* sec6, Buf* sec7) {
+    uint32_t a0, a1, b0, b1;
+    if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
+    const uint8_t* s6 = slot_pac + so[6];
+    const uint8_t* s7 = slot_pac + so[7];
+    const uint8_t* e6 = ex2 + a0;
+    const uint8_t* e7 = ex2 + b0;
+    if (so[7] - so[6] != H_SEC6_SIZE || a1 - a0 != H_SEC6_SIZE) return 0;
+    EntryTable* te = (EntryTable*)malloc(2 * sizeof(EntryTable));
+    Buf body = {0}, tmp = {0};
+    int ok = te != NULL;
+    uint16_t rec_map[H_SLOTS], atk_map[H_SLOTS], body_map[H_SLOTS];
+    uint8_t used[3][H_SLOTS], need[3][H_SLOTS], chosen[H_IDS];
+    if (ok) ok = entry_table(s7, so[8] - so[7], &te[0]) && entry_table(e7, b1 - b0, &te[1]);
+    if (!ok) { free(te); return 0; }
+    memset(used, 0, sizeof(used));
+    memset(need, 0, sizeof(need));
+    memset(chosen, 0, sizeof(chosen));
+    for (uint32_t i = 0; i < H_IDS; ++i)
+        if (te[0].len[i]) mark_used(s7 + te[0].off[i], used[0], used[1], used[2]);
+    for (uint32_t i = 0; i < H_IDS; ++i) {
+        if (!src_of[i] || src_of[i] >= H_IDS || !te[1].len[src_of[i]]) continue;
+        chosen[i] = 1;
+        mark_used(e7 + te[1].off[src_of[i]], need[0], need[1], need[2]);
+    }
+    /* filler record: the most repeated one (first index wins a tie) */
+    const uint8_t* fill = s6 + H_REC_OFF;
+    uint32_t best = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        uint32_t n = 0;
+        for (uint32_t j = 0; j < H_SLOTS; ++j)
+            if (!memcmp(s6 + H_REC_OFF + i * H_REC_SIZE, s6 + H_REC_OFF + j * H_REC_SIZE, H_REC_SIZE)) ++n;
+        if (n > best) { best = n; fill = s6 + H_REC_OFF + i * H_REC_SIZE; }
+    }
+    static const uint8_t zero[H_SPHERE_SIZE];
+    uint32_t nrec, natk, nbody;
+    if (!hit_allocate(need[0], s6 + H_REC_OFF, H_REC_SIZE, used[0], fill, rec_map, &nrec) ||
+        !hit_allocate(need[1], s6 + H_ATK_OFF, H_SPHERE_SIZE, used[1], zero, atk_map, &natk) ||
+        !hit_allocate(need[2], s6 + H_XBODY_OFF, H_SPHERE_SIZE, used[2], zero, body_map, &nbody)) {
+        free(te);
+        return 0;
+    }
+
+    /* section 6: the slot's, with the EX2 body spheres and the copied records and spheres */
+    buf_put(sec6, s6, H_SEC6_SIZE);
+    if (sec6->fail) { free(te); return 0; }
+    memcpy(sec6->p, e6, H_REC_OFF);
+    int bad = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        if (need[0][i]) {
+            uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
+            memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
+            if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
+            if (d[1] >= 0x40u) bad = 1;
+            else if (d[1] >= 0x20u) d[1] = k_b1_map[d[1] - 0x20u];
+        }
+        if (need[1][i]) memcpy(sec6->p + H_ATK_OFF + atk_map[i] * H_SPHERE_SIZE, e6 + H_ATK_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
+        if (need[2][i]) memcpy(sec6->p + H_XBODY_OFF + body_map[i] * H_SPHERE_SIZE, e6 + H_XBODY_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
+    }
+
+    if (bad) { free(te); return 0; }
+
+    /* section 7: table, then the entries in id order; equal bytes share an offset */
+    uint32_t table[H_IDS], first[H_IDS], nfirst = 0;
+    for (uint32_t i = 0; ok && i < H_IDS; ++i) {
+        table[i] = 0;
+        const uint8_t* e = NULL;
+        uint32_t len = 0;
+        tmp.n = 0;
+        if (src_of[i]) {
+            if (!chosen[i]) continue;
+            const uint32_t s = src_of[i];
+            e = e7 + te[1].off[s];
+            len = te[1].len[s];
+            uint8_t h[13];
+            memcpy(h, e, 13);
+            for (int k = 0; k < 13; ++k)
+                if (h[k] != H_NONE) h[k] = (uint8_t)(k < 3 ? rec_map[h[k]] : k < 9 ? atk_map[h[k]] : body_map[h[k]]);
+            buf_put(&tmp, h, 13);
+            buf_put(&tmp, e + 13, len - 13);
+            e = tmp.p;
+        } else if (te[0].len[i]) {
+            e = s7 + te[0].off[i];
+            len = te[0].len[i];
+        } else {
+            continue;
+        }
+        if (tmp.fail) { ok = 0; break; }
+        uint32_t at = 0, found = 0;
+        for (uint32_t k = 0; k < nfirst; ++k) {
+            const uint32_t o = first[k] & 0xFFFFFu, l = first[k] >> 20;
+            if (l == len && !memcmp(body.p + o, e, len)) { at = o; found = 1; break; }
+        }
+        if (!found) {
+            if (body.n >= 0xFFFFFu || len >= 0x1000u || nfirst >= H_IDS) { ok = 0; break; }
+            at = body.n;
+            first[nfirst++] = at | len << 20;
+            buf_put(&body, e, len);
+        }
+        table[i] = H_TABLE_BYTES + at;
+    }
+    ok = ok && !body.fail && !tmp.fail;
+    for (uint32_t i = 0; ok && i < H_IDS; ++i) buf_u32(sec7, table[i]);
+    if (ok) buf_put(sec7, body.p, body.n);
+    ok = ok && !sec7->fail;
+    free(body.p);
+    free(tmp.p);
+    free(te);
     return ok;
 }
 
@@ -989,7 +1177,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     uint32_t exe_size, pac_size, kao_size;
     Mesh mesh;
     Part parts[A_PARTS];
-    Buf body = {0}, mesh_bytes = {0}, final = {0}, bank0 = {0};
+    Buf body = {0}, mesh_bytes = {0}, final = {0}, bank0 = {0}, hit6 = {0}, hit7 = {0};
     SkinList skin = {0};
     PoseSet poses;
     int with_bank = 0;
@@ -1117,9 +1305,11 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (k_mappings[m].ex2 != ex2_id || k_mappings[m].slot != slot->id) continue;
         uint32_t b0, b1;
         if (!ex2_section(pac, pac_size, 3, &b0, &b1)) FAIL("anim bank");
+        uint16_t src_of[0x400];
         if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
-                        k_mappings[m].n, &bank0, &poses, out))
+                        k_mappings[m].n, &bank0, &poses, out, src_of))
             FAIL("anim bank");
+        if (!build_hits(slot->pac, so, pac, pac_size, src_of, &hit6, &hit7)) FAIL("hit data");
         with_bank = 1;
     }
 
@@ -1143,6 +1333,8 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         table[s] = head + body.n;
         if (s == 1) buf_put(&body, mesh_bytes.p, mesh_bytes.n);
         else if (s == 0 && with_bank) buf_put(&body, bank0.p, bank0.n);
+        else if (s == 6 && with_bank) buf_put(&body, hit6.p, hit6.n);
+        else if (s == 7 && with_bank) buf_put(&body, hit7.p, hit7.n);
         else buf_put(&body, slot->pac + so[s], so[s + 1] - so[s]);
         buf_pad4(&body);
     }
@@ -1195,6 +1387,8 @@ done:
     free(skin.v);
     free(skin.part);
     free(bank0.p);
+    free(hit6.p);
+    free(hit7.p);
     free(poses.bytes.p);
     free(poses.off);
     free(poses.hash);
