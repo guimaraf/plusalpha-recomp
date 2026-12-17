@@ -25,8 +25,9 @@ Regras da conversao:
    (nivel de dano) 0x00..0x1F fica; b1 >= 0x20 (linhas que so o EX2 tem) vira a linha 0x00..0x17 do alpha com menor
    soma de |dano EX2 - dano alpha| nos 32 ranks (empate: menor indice): B1_MAP, calculado das duas tabelas de dano
    (linhas de 34 bytes: u16 atordoamento + 32 u8) e conferido nos testes.
-5. Secao 7 nova, id por id: id cuja animacao exibida e do EX2 (mapeamento com origem >= 0x300; so quando o id
-   servido e o proprio id, ou, nos ids de bancos comuns, quando o desvio leva a uma animacao do EX2) -> entrada do EX2
+5. Secao 7 nova, id por id: id cuja animacao exibida e do EX2 (mapeamento com origem >= 0x300, dono do registro ou
+   apelido de outro id; ou, nos ids de bancos comuns, quando o desvio leva a uma animacao do EX2; ou id de banco comum
+   mapeado para uma animacao comum que o EX2 tem na secao 7, ex.: 0x207 -> 0x206) -> entrada do EX2
    da origem, com o cabecalho reescrito; sem entrada la, o id fica sem entrada. Ids extras do banco 3 -> entrada do EX2
    do id canonico, se existir. O resto -> entrada do slot. Entradas de bytes iguais compartilham o deslocamento;
    tabela de 0x1000 bytes e depois as entradas, em ordem crescente de id, sem alinhamento (como a do slot).
@@ -167,13 +168,18 @@ def sagat_sources(ex2_pac, mapping, served, redirects, first_extra):
             i = ex2_anims[i]["same"]
         return i
 
+    ex2_sec7 = X.split_sections(ex2_pac)[1]
+    common = entry_table(ex2_pac[ex2_sec7[0]:ex2_sec7[1]]) if ex2_sec7 else {}
     out = {}
     for want, src in mapping.items():
         if src < 0x300:
-            continue                                      # anima do slot ou comum do alpha: entrada do slot
-        if want >= 0x300:
-            if served.get(canon(src)) == want:
+            # id do slot que mostra uma animacao comum (as do alpha e as do EX2 tem os mesmos registros de quadro):
+            # entrada do EX2 dessa animacao, se ele a tem; senao fica a do slot
+            if want < 0x300 and src in common:
                 out[want] = src
+            continue
+        if want >= 0x300:
+            out[want] = src                                   # dono do registro ou apelido: a mesma entrada do EX2
         elif redirects.get(want, 0) >= 0x300:
             out[want] = src
     for c, sid in served.items():
@@ -197,6 +203,10 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     served = {int(k, 16): int(v, 16) for k, v in anim_info["servido"].items()}
     sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"])
     chosen = {i: ex2_entries[src] for i, src in sources.items() if src in ex2_entries}
+    # entradas de animacoes comuns (id do slot < 0x300 -> animacao comum do EX2): seus registros e esferas novos
+    # recebem indices livres DEPOIS de tudo o mais, para que nenhum indice ja distribuido (nem os registros de
+    # arremesso que o codigo novo cita por numero) mude de lugar
+    common = {i for i in chosen if sources[i] < 0x300}
 
     used_r, used_a, used_b = set(), set(), set()
     for e in slot_entries.values():
@@ -205,11 +215,17 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
         used_a |= a
         used_b |= b
     need_r, need_a, need_b = set(), set(), set()
-    for e in chosen.values():
+    more_r, more_a, more_b = set(), set(), set()
+    for i, e in chosen.items():
         r, a, b = used_indices(e)
-        need_r |= r
-        need_a |= a
-        need_b |= b
+        if i in common:
+            more_r |= r
+            more_a |= a
+            more_b |= b
+        else:
+            need_r |= r
+            need_a |= a
+            need_b |= b
     fill = filler_record(s6)
     zero = bytes(SPHERE_SIZE)
     rec_t, atk_t, body_t = s6[REC_OFF:ATK_OFF], s6[ATK_OFF:XBODY_OFF], s6[XBODY_OFF:]
@@ -219,8 +235,14 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     throw_extra = allocate(set(THROW_RECORDS) - set(rec_map), [i for i in free_r if i not in taken],
                            "registros dos arremessos")
     throw_map = {t: rec_map.get(t, throw_extra.get(t)) for t in THROW_RECORDS}
-    atk_map = allocate(need_a, free_slots(atk_t, SPHERE_SIZE, used_a, zero), "esferas de ataque")
-    body_map = allocate(need_b, free_slots(body_t, SPHERE_SIZE, used_b, zero), "esferas de corpo extras")
+    free_a, free_b = free_slots(atk_t, SPHERE_SIZE, used_a, zero), free_slots(body_t, SPHERE_SIZE, used_b, zero)
+    atk_map = allocate(need_a, free_a, "esferas de ataque")
+    body_map = allocate(need_b, free_b, "esferas de corpo extras")
+    for known, more, free, what in ((rec_map, more_r - set(throw_extra), free_r, "registros de golpe"),
+                                    (atk_map, more_a, free_a, "esferas de ataque"),
+                                    (body_map, more_b, free_b, "esferas de corpo extras")):
+        busy = set(known.values()) | (set(throw_extra.values()) if known is rec_map else set())
+        known.update(allocate(more - set(known), [i for i in free if i not in busy], what))
 
     sec6 = bytearray(s6)
     sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]

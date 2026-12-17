@@ -329,7 +329,7 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
     mapping = A.MAPPINGS.get((ex2_id, slot_id))
     poses, redirects, anim_info, hit_info = [], {}, None, None
     if mapping is not None:
-        sec[0], poses, redirects, anim_info = A.build_bank(slot_pac, ex2_pac, mapping)
+        sec[0], poses, redirects, anim_info = A.build_bank(slot_pac, ex2_pac, mapping, A.SPLITS.get((ex2_id, slot_id)))
         sec[6], sec[7], hit_info = H.build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects)
     tim = costume_tim(sec[F.COSTUMES[0]], kao, costume)
     skel = skeleton_raw(exe_e, ex2_id, len(bones))

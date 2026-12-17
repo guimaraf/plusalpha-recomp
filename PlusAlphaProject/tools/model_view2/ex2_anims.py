@@ -16,6 +16,7 @@ O banco do Sagat no formato do alpha (79 a 88 bytes por pose) nao cabe na janela
 - Ids de outros bancos (comuns) que o slot usa e o lutador do EX2 nao: o gancho da troca de animacao (0x8011562C e
   0x80115870) desvia o id pedido para outro (`redirects`), sem mudar o id gravado em +0x1D6, que o codigo do slot
   compara. Os saltos (0x08000002) gravam o id que o codigo do slot espera; o gancho resolve de novo.
+- Animacoes que o jogo reinicia no meio (SPLITS): o registro vira dois, o primeiro salta para um id extra novo.
 - Conversao de pose: os dois jogos guardam os angulos com a mesma precisao (X e Y em passos de 2, Z em passos de 4, 4096
   por volta); o EX2 so comprime (mascara de ossos e diferencas). A pose do alpha e o estado absoluto, sem perda.
 """
@@ -41,7 +42,18 @@ MAPPINGS = {
         0x31F: 0x323, 0x320: 0x324,                             # arremesso de soco: quem arremessa, quem cai
         0x322: 0x325, 0x323: 0x328,                             # arremesso de chute
         0x324: 0x306,                                           # vitoria
+        0x327: 0x307, 0x328: 0x307,                             # vitoria: a do Sagat e laco; o 0x328 e apelido do 0x327
     },
+}
+
+# Animacoes do EX2 que o jogo reinicia no meio: (EX2, slot) -> {animacao canonica do EX2: quadro do recomeco}.
+# No EX2 (OVL/PL16_1.OVL, rotina 0x80031830) a vitoria da luta 0x307 chama, ao terminar, 0x8013DEC8(f, 0x307, 0x73); o
+# 3o argumento (a2 -> s5) e o indice do quadro: a rotina acumula os quadros 0..s5 e continua dali (o cabecalho do
+# registro, u16 = ultimo indice de quadro, tem de ser >= s5). O laco visivel e so a parte final. O registro servido fica
+# com os quadros [0:quadro] e salta para um id extra novo (depois de todos os extras), que leva [quadro:] e o terminador
+# original; o primeiro quadro dele e absoluto (posicao em s16).
+SPLITS = {
+    (0x16, 0x0C): {0x307: 0x73},
 }
 
 
@@ -118,8 +130,10 @@ def _ex2_frames(d, bank, off):
         p += 8
 
 
-def build_bank(slot_pac, ex2_pac, mapping):
-    """(secao 0, poses, redirects, info). redirects: {id pedido: id servido} para ids fora do banco 3."""
+def build_bank(slot_pac, ex2_pac, mapping, splits=None):
+    """(secao 0, poses, redirects, info). redirects: {id pedido: id servido} para ids fora do banco 3.
+    splits: {animacao canonica do EX2: quadro do recomeco} (ver SPLITS)."""
+    splits = splits or {}
     slot_bank = F.sections(slot_pac)[0]
     slot_anims = F.decode_anims(slot_pac)
     ex2_sec = X.split_sections(ex2_pac)[3]
@@ -136,16 +150,31 @@ def build_bank(slot_pac, ex2_pac, mapping):
     slot_ids = [a["id"] for a in slot_anims]
     first_extra = slot_ids[-1] + 1
     # id do banco 3 servido para cada animacao do EX2 (canonica)
-    served = {}
+    served, alias_of = {}, {}                      # alias_of: id do slot que e apelido -> id servido (dono do registro)
     for want, src in mapping.items():
         if src >= 0x300 and want >= 0x300:
-            served.setdefault(canon(src), want)
+            c = canon(src)
+            if c not in served:
+                served[c] = want
+            else:
+                alias_of[want] = served[c]
+    aliased = {canon(mapping[w]) for w in alias_of}
     extra = first_extra
+    reserved = {}                                  # id extra mantido para uma animacao com apelido: so repete o registro dono
     for i in sorted(ex2_anims):
         c = canon(i)
         if c not in served:
             served[c] = extra
             extra += 1
+        elif c in aliased and c not in reserved:
+            reserved[c] = extra                    # preserva os ids extras que as demais animacoes ja tinham
+            extra += 1
+    split_id = {}                                  # animacao dividida -> id novo da parte final, depois de todos os extras
+    for c in sorted(splits):
+        if c not in served or c not in ex2_anims or ex2_anims[c]["same"] is not None:
+            raise AnimError(f"divisao de 0x{c:X}: animacao canonica do EX2 nao servida")
+        split_id[c] = extra
+        extra += 1
     if extra > 0x3FF:
         raise AnimError("ids extras demais")
     # id que os saltos gravam: o que o codigo do slot pede, quando ha
@@ -176,10 +205,21 @@ def build_bank(slot_pac, ex2_pac, mapping):
         if a["end"] == "jump":
             t = canon(a["target"])
             target = asked.get(t, served[t])
-        records[served[c]] = bank.record(hdr, word2, flags, frames, a["end"], target)
+        if c in splits:
+            k = splits[c]
+            if hdr != len(frames) - 1 or not 0 < k < len(frames):
+                raise AnimError(f"divisao de 0x{c:X}: quadro 0x{k:X} fora de 1..0x{len(frames) - 1:X}")
+            tail = list(frames[k:])
+            base = [sum(a["frames"][j][key][n] for j in range(k + 1)) for key in ("root", "pos") for n in range(3)]
+            moved = dict(a["frames"][k], root=base[:3], pos=base[3:])      # estado absoluto do quadro k
+            tail[0] = (tail[0][0], tail[0][1], encode_pose(moved, True, a["move"]))
+            records[served[c]] = bank.record(k - 1, word2, flags, frames[:k], "jump", split_id[c])
+            records[split_id[c]] = bank.record(len(tail) - 1, word2, flags, tail, a["end"], target)
+        else:
+            records[served[c]] = bank.record(hdr, word2, flags, frames, a["end"], target)
     for a in slot_anims:
         i = a["id"]
-        if i in records or a["same"] is not None:
+        if i in records or i in alias_of or a["same"] is not None:
             continue
         off = F.u32(slot_pac, slot_bank + 4 * (i - 0x300))
         hdr, word2, flags = _raw_flags(slot_pac, slot_bank + off)
@@ -198,18 +238,25 @@ def build_bank(slot_pac, ex2_pac, mapping):
         if i in records:
             where[i] = index_bytes + len(body)
             body += records[i]
-    table = []
-    for i in ids:
+    forward = dict(alias_of)                        # id sem registro proprio -> id cujo registro ele repete
+    forward.update({r: served[c] for c, r in reserved.items()})
+
+    def entry(i):
         if i in where:
-            table.append(where[i])
-            continue
-        a = next(x for x in slot_anims if x["id"] == i)    # repetida no slot: mesma entrada da original
-        table.append(where[a["same"]])
+            return where[i]
+        if i in forward:
+            return entry(forward[i])
+        a = next(x for x in slot_anims if x["id"] == i)    # repetida no slot: mesma entrada FINAL da original
+        return entry(a["same"])
+
+    table = [entry(i) for i in ids]
     stage = index_bytes + len(body)
     sec0 = struct.pack(f"<{len(ids)}I", *table) + struct.pack("<I", INDEX_END) + bytes(body) + bytes(STAGE_BYTES)
     info = {"ids": len(ids), "primeiro_extra": first_extra, "poses": len(bank.poses),
             "bytes_poses": sum(map(len, bank.poses)), "secao0": len(sec0), "stage": stage,
-            "servido": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(served.items())}}
+            "servido": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(served.items())},
+            "apelidos": {f"0x{w:X}": f"0x{s:X}" for w, s in sorted(alias_of.items())},
+            "divididos": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(split_id.items())}}
     return sec0, bank.poses, redirects, info
 
 

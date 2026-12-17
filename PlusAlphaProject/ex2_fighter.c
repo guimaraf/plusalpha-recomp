@@ -397,7 +397,15 @@ static const uint16_t k_map_sagat_ryu[][2] = {
     {0x20B, 0x312}, {0x315, 0x313}, {0x316, 0x314}, {0x20E, 0x315}, {0x317, 0x316},
     {0x31F, 0x323}, {0x320, 0x324},
     {0x322, 0x325}, {0x323, 0x328},
-    {0x324, 0x306},
+    {0x324, 0x306},                 /* victory */
+    {0x327, 0x307}, {0x328, 0x307}, /* victory: the Sagat one is a loop; 0x328 is an alias of 0x327 */
+};
+
+/* EX2 animations the game restarts in the middle (SPLITS in ex2_anims.py): {canonical EX2 animation, restart
+ * frame}, ascending. The record served keeps the frames before it and jumps to a new extra id (after every other
+ * extra) that holds the rest with the original terminator. */
+static const uint16_t k_split_sagat_ryu[][2] = {
+    {0x307, 0x73},
 };
 
 /* EX2 animations (0x326, 0x327, 0x329, 0x32A) and hit records (0, 1, 2, 0x11) the Sagat throws cite by number
@@ -409,11 +417,13 @@ static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
     uint32_t n;
+    const uint16_t (*splits)[2];
+    uint32_t nsplits;
     const uint16_t* throw_anims;
     const uint8_t* throw_recs;
 } k_mappings[] = {
-    {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_throw_anims_sagat,
-     k_throw_recs_sagat},
+    {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_split_sagat_ryu,
+     sizeof(k_split_sagat_ryu) / sizeof(k_split_sagat_ryu[0]), k_throw_anims_sagat, k_throw_recs_sagat},
 };
 
 typedef struct PoseSet {
@@ -598,7 +608,8 @@ static uint32_t slot_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank,
  * pose set and the redirects. See ex2_anims.build_bank. */
 static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot_bank,
                       const uint8_t* ex2, uint32_t ex2_size, uint32_t ex2_bank,
-                      const uint16_t (*map)[2], uint32_t nmap, const uint16_t* throw_anims, Buf* sec0,
+                      const uint16_t (*map)[2], uint32_t nmap, const uint16_t (*splits)[2], uint32_t nsplits,
+                      const uint16_t* throw_anims, Buf* sec0,
                       PoseSet* poses, Ex2Pac* out, uint16_t src_of[0x400]) {
     uint32_t slot_off[A_MAX_ANIMS], ex2_off[A_MAX_ANIMS], nslot = 0, nex2 = 0;
     int16_t slot_same[A_MAX_ANIMS], ex2_canon[A_MAX_ANIMS];
@@ -626,12 +637,22 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
 
     /* bank 3 id served for each canonical EX2 animation */
     uint16_t served[A_MAX_ANIMS], asked[A_MAX_ANIMS];
+    /* forward[id - 0x300]: slot ids with no record of their own that repeat another id's record: aliases (a second
+     * slot id mapped to an EX2 animation already served) and the extra id kept for an animation with aliases */
+    uint16_t forward[A_MAX_ANIMS];
+    uint8_t aliased[A_MAX_ANIMS], reserved[A_MAX_ANIMS];
     memset(served, 0, sizeof(served));
     memset(asked, 0, sizeof(asked));
+    memset(forward, 0, sizeof(forward));
+    memset(aliased, 0, sizeof(aliased));
+    memset(reserved, 0, sizeof(reserved));
     for (uint32_t k = 0; k < nmap; ++k) {
         if (map[k][1] < 0x300) continue;
         const uint32_t c = (uint32_t)ex2_canon[map[k][1] - 0x300];
-        if (map[k][0] >= 0x300 && !served[c]) served[c] = map[k][0];
+        if (map[k][0] >= 0x300) {
+            if (!served[c]) served[c] = map[k][0];
+            else if (map[k][0] - 0x300u < A_MAX_ANIMS) { forward[map[k][0] - 0x300u] = served[c]; aliased[c] = 1; }
+        }
         if (!asked[c]) asked[c] = map[k][0];
     }
     const uint32_t first_extra = 0x300 + nslot;
@@ -639,6 +660,22 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     for (uint32_t i = 0; i < nex2; ++i) {
         const uint32_t c = (uint32_t)ex2_canon[i];
         if (!served[c]) served[c] = (uint16_t)extra++;
+        else if (aliased[c] && !reserved[c]) {   /* keeps the extra ids the other animations already had */
+            reserved[c] = 1;
+            if (extra - 0x300u < A_MAX_ANIMS) forward[extra - 0x300u] = served[c];
+            ++extra;
+        }
+    }
+    uint16_t split_id[A_MAX_ANIMS], split_at[A_MAX_ANIMS];   /* by canonical EX2 animation; 0 = not split */
+    memset(split_id, 0, sizeof(split_id));
+    memset(split_at, 0, sizeof(split_at));
+    for (uint32_t k = 0; k < nsplits; ++k) {     /* new ids after ALL the extras: nothing already served moves */
+        const uint32_t c = splits[k][0] - 0x300u;
+        if (splits[k][0] < 0x300 || c >= nex2 || ex2_canon[c] != (int16_t)c || !served[c] || !splits[k][1] ||
+            split_id[c] || (k && splits[k][0] <= splits[k - 1][0]))
+            return 0;
+        split_id[c] = (uint16_t)extra++;
+        split_at[c] = splits[k][1];
     }
     if (extra > 0x3FF || extra - 0x300 > A_MAX_ANIMS) return 0;
     for (uint32_t k = 0; k < 4; ++k) {           /* animations the throw code cites (ex2_anims.served) */
@@ -660,9 +697,12 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
      * (full EX2 id); the extra ids take the entry of their canonical animation */
     memset(src_of, 0, 0x400 * sizeof(uint16_t));
     for (uint32_t k = 0; k < nmap; ++k) {
-        if (map[k][1] < 0x300) continue;
-        if (map[k][0] < 0x300) src_of[map[k][0]] = map[k][1];
-        else if (served[ex2_canon[map[k][1] - 0x300]] == map[k][0]) src_of[map[k][0]] = map[k][1];
+        if (map[k][1] < 0x300) {             /* slot id showing a common animation: the EX2 entry of that animation,
+                                              * when it has one (build_hits falls back to the slot's otherwise) */
+            if (map[k][0] < 0x300) src_of[map[k][0]] = map[k][1];
+            continue;
+        }
+        src_of[map[k][0]] = map[k][1];       /* owner or alias: the entry of the EX2 animation */
     }
     for (uint32_t i = 0; i < nex2; ++i)
         if (ex2_canon[i] == (int16_t)i && served[i] >= first_extra) src_of[served[i]] = (uint16_t)(0x300 + i);
@@ -688,11 +728,43 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         }
         const uint32_t s = served[c] - 0x300;
         if (s >= nids) { ok = 0; break; }
-        ok = put_record(&rec[s], poses, ex2 + r, fr, n, end, target);
-        have[s] = 1;
+        if (split_id[c]) {
+            const uint32_t k = split_at[c], tail = split_id[c] - 0x300u;
+            if (rd16(ex2 + r) != n - 1 || k >= n || tail >= nids) { ok = 0; break; }
+            /* frame k becomes the first of the new record: its position (root and position, when the animation
+             * moves) is the sum of frames 0..k, in s16, and the bones are already absolute */
+            const int move = (int)(rd32(ex2 + r + 4) & 1u);
+            const uint32_t nv = move ? 6u : 3u;
+            int sum[6] = {0, 0, 0, 0, 0, 0};
+            for (uint32_t j = 0; j <= k; ++j)
+                for (uint32_t v = 0; v < nv; ++v)
+                    sum[v] += j ? (int)(int8_t)fr[j].pose[v] : (int)(int16_t)(fr[j].pose[2 * v] << 8 | fr[j].pose[2 * v + 1]);
+            uint8_t first_pose[88];
+            for (uint32_t v = 0; v < nv; ++v) {
+                if (sum[v] < -32768 || sum[v] > 32767) { ok = 0; break; }
+                first_pose[2 * v] = (uint8_t)((uint32_t)sum[v] >> 8);
+                first_pose[2 * v + 1] = (uint8_t)sum[v];
+            }
+            if (!ok) break;
+            memcpy(first_pose + 2 * nv, fr[k].pose + nv, 76);
+            fr[k].len = (uint8_t)(2 * nv + 76);
+            memcpy(fr[k].pose, first_pose, fr[k].len);
+            uint8_t head[8], rest[8];
+            memcpy(head, ex2 + r, 8);
+            memcpy(rest, ex2 + r, 8);
+            head[0] = (uint8_t)(k - 1); head[1] = (uint8_t)((k - 1) >> 8);
+            rest[0] = (uint8_t)(n - k - 1); rest[1] = (uint8_t)((n - k - 1) >> 8);
+            ok = put_record(&rec[s], poses, head, fr, k, 2, split_id[c]) &&
+                 put_record(&rec[tail], poses, rest, fr + k, n - k, end, target);
+            have[s] = 1;
+            have[tail] = 1;
+        } else {
+            ok = put_record(&rec[s], poses, ex2 + r, fr, n, end, target);
+            have[s] = 1;
+        }
     }
     for (uint32_t i = 0; ok && i < nslot; ++i) {
-        if (have[i] || slot_same[i] >= 0) continue;
+        if (have[i] || forward[i] || slot_same[i] >= 0) continue;
         uint32_t end = 0, target = 0;
         const uint32_t n = slot_anim_frames(slot_pac, slot_size, slot_bank, slot_off[i], fr, &end, &target);
         if (!n) { ok = 0; break; }
@@ -706,10 +778,16 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     for (uint32_t i = 0; ok && i < nids; ++i)
         if (have[i]) { where[i] = index_bytes + body.n; buf_put(&body, rec[i].p, rec[i].n); }
     for (uint32_t i = 0; ok && i < nids; ++i) {
-        uint32_t w;
-        if (have[i]) w = where[i];
-        else if (i < nslot && slot_same[i] >= 0 && have[slot_same[i]]) w = where[slot_same[i]];
-        else { ok = 0; break; }
+        uint32_t j = i, w = 0, hops = 0;         /* follows the FINAL entry of the id it repeats */
+        for (;; ++hops) {
+            if (hops > nids) { ok = 0; break; }
+            if (have[j]) { w = where[j]; break; }
+            if (forward[j]) j = (uint32_t)forward[j] - 0x300u;
+            else if (j < nslot && slot_same[j] >= 0) j = (uint32_t)slot_same[j];
+            else { ok = 0; break; }
+            if (j >= nids) { ok = 0; break; }
+        }
+        if (!ok) break;
         buf_u32(sec0, w);
     }
     if (ok) {
@@ -792,6 +870,24 @@ static int hit_allocate(const uint8_t need[H_SLOTS], const uint8_t* table, uint3
     return 1;
 }
 
+/* Slots that nothing else asked for, after the ones already given: `more` minus `have` take the next free slots,
+ * ascending, skipping `taken` (which grows). The entries of common animations use it, so that nothing allocated for
+ * the others moves (ex2_hits.build_hits). */
+static int hit_allocate_more(const uint8_t more[H_SLOTS], const uint8_t have[H_SLOTS], const uint8_t* table,
+                             uint32_t size, const uint8_t used[H_SLOTS], const uint8_t* free_bytes,
+                             uint8_t taken[H_SLOTS], uint16_t map[H_SLOTS]) {
+    uint32_t next = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        if (!more[i] || have[i]) continue;
+        while (next < H_SLOTS && (used[next] || taken[next] || memcmp(table + next * size, free_bytes, size) != 0))
+            ++next;
+        if (next >= H_SLOTS) return 0;
+        map[i] = (uint16_t)next;
+        taken[next++] = 1;
+    }
+    return 1;
+}
+
 static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_t* ex2, uint32_t ex2_size,
                       const uint16_t src_of[H_IDS], const uint8_t* throw_recs, Ex2Pac* out, Buf* sec6, Buf* sec7) {
     uint32_t a0, a1, b0, b1;
@@ -805,18 +901,20 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     Buf body = {0}, tmp = {0};
     int ok = te != NULL;
     uint16_t rec_map[H_SLOTS], atk_map[H_SLOTS], body_map[H_SLOTS];
-    uint8_t used[3][H_SLOTS], need[3][H_SLOTS], chosen[H_IDS];
+    uint8_t used[3][H_SLOTS], need[3][H_SLOTS], more[3][H_SLOTS], chosen[H_IDS];
     if (ok) ok = entry_table(s7, so[8] - so[7], &te[0]) && entry_table(e7, b1 - b0, &te[1]);
     if (!ok) { free(te); return 0; }
     memset(used, 0, sizeof(used));
     memset(need, 0, sizeof(need));
+    memset(more, 0, sizeof(more));
     memset(chosen, 0, sizeof(chosen));
     for (uint32_t i = 0; i < H_IDS; ++i)
         if (te[0].len[i]) mark_used(s7 + te[0].off[i], used[0], used[1], used[2]);
     for (uint32_t i = 0; i < H_IDS; ++i) {
         if (!src_of[i] || src_of[i] >= H_IDS || !te[1].len[src_of[i]]) continue;
         chosen[i] = 1;
-        mark_used(e7 + te[1].off[src_of[i]], need[0], need[1], need[2]);
+        if (src_of[i] < 0x300) mark_used(e7 + te[1].off[src_of[i]], more[0], more[1], more[2]);   /* common animation */
+        else mark_used(e7 + te[1].off[src_of[i]], need[0], need[1], need[2]);
     }
     /* filler record: the most repeated one (first index wins a tie) */
     const uint8_t* fill = s6 + H_REC_OFF;
@@ -856,6 +954,24 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         taken[nextf++] = 1;
     }
     for (uint32_t k = 0; k < 4; ++k) out->throw_rec[k] = (uint8_t)rec_map[throw_recs[k]];
+    /* entries of common animations (0x207 -> 0x206): what only they need goes after everything else */
+    uint8_t have_r[H_SLOTS], taken_a[H_SLOTS], taken_b[H_SLOTS];
+    memset(taken_a, 0, sizeof(taken_a));
+    memset(taken_b, 0, sizeof(taken_b));
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        have_r[i] = (uint8_t)(need[0][i] || extra[i]);
+        if (need[1][i]) taken_a[atk_map[i]] = 1;
+        if (need[2][i]) taken_b[body_map[i]] = 1;
+    }
+    if (!hit_allocate_more(more[0], have_r, s6 + H_REC_OFF, H_REC_SIZE, used[0], fill, taken, rec_map) ||
+        !hit_allocate_more(more[1], need[1], s6 + H_ATK_OFF, H_SPHERE_SIZE, used[1], zero, taken_a, atk_map) ||
+        !hit_allocate_more(more[2], need[2], s6 + H_XBODY_OFF, H_SPHERE_SIZE, used[2], zero, taken_b, body_map)) {
+        free(te);
+        return 0;
+    }
+    for (uint32_t i = 0; i < H_SLOTS; ++i)
+        for (int k = 0; k < 3; ++k)
+            if (more[k][i]) need[k][i] = 1;
 
     /* section 6: the slot's, with the EX2 body spheres and the copied records and spheres */
     buf_put(sec6, s6, H_SEC6_SIZE);
@@ -884,7 +1000,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         const uint8_t* e = NULL;
         uint32_t len = 0;
         tmp.n = 0;
-        if (src_of[i]) {
+        if (src_of[i] && (chosen[i] || src_of[i] >= 0x300)) {      /* a common animation without an EX2 entry: the slot's */
             if (!chosen[i]) continue;
             const uint32_t s = src_of[i];
             e = e7 + te[1].off[s];
@@ -1344,7 +1460,8 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (!ex2_section(pac, pac_size, 3, &b0, &b1)) FAIL("anim bank");
         uint16_t src_of[0x400];
         if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
-                        k_mappings[m].n, k_mappings[m].throw_anims, &bank0, &poses, out, src_of))
+                        k_mappings[m].n, k_mappings[m].splits, k_mappings[m].nsplits, k_mappings[m].throw_anims,
+                        &bank0, &poses, out, src_of))
             FAIL("anim bank");
         if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, out, &hit6, &hit7))
             FAIL("hit data");
