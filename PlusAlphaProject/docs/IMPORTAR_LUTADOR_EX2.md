@@ -262,6 +262,42 @@ Arquivos: `tools/model_view2/ex2_anims.py` (referência, documenta o formato), a
    Os colisores vêm da tabela equivalente do EX2 (formato ainda não levantado), convertida para os índices de quadro das animações do Sagat. Também falta conferir se a cambalhota do Tiger Blow está toda nas rotações da animação ou se parte vem do código.
 3. Voz (etapa 6).
 
+## Etapa 5: golpes do Sagat (levantamento, 2026-12-16)
+
+Levantamento por leitura de código nos dois jogos, mais uma sessão ao vivo na build de análise do EX2. Nada implementado ainda. Detalhes (fora do Git): `.tmp/claude/sagat/moves/alpha/especiais_ryu.md` e `.tmp/claude/sagat/moves/ex2/golpes_sagat_ex2.md` (com `tabelas.txt` e os disassemblies `ovl16.txt` e `exe_e.txt`). Rótulos: [código] lido no código, [hip] hipótese.
+
+### Mesmo formato nos dois jogos
+
+- **Colisores por animação** [código]: a seção 1 do `P16X.PAC` corresponde à seção 7 do α. É uma tabela de 1024 u32 indexada pelo id da animação; cada entrada tem 13 bytes de cabeçalho e três listas `{início, duração, máscara}` em índice de quadro, terminadas por `0xFF`. Lista A = esferas de ataque (bits 0..5 escolhem `cabeçalho[3+i]`, bits 6..7 o registro de golpe `cabeçalho[máscara>>6]`); B = esferas de corpo extras; C = grupos do corpo a desligar. Carga `0x80140D5C` (EX2) = `0x80120E44` (α).
+- **Dados de golpe** [código]: a seção 0 do Sagat corresponde à seção 6 do α (`0x30A0` bytes nos dois): 20 esferas do corpo, 256 registros de golpe de 32 bytes em `+0xA0`, 256 esferas de ataque de 8 bytes (`u8 osso, u8 raio, s16 x, y, z`) em `+0x20A0` e 256 esferas de corpo extras em `+0x28A0`. Registro: b0 = reação do defensor, b1 = nível de dano (índice numa tabela do EXE), b3 & 0xF = velocidade do empurrão, b6 = ângulo, u16 `+0xA` alcance, u16 `+0xC` flags.
+- **A tabela de dano difere** (EX2 `0x801D83E8`, α `0x801B53D0`): o b1 precisa ser traduzido. O α só tem reações até `0x52`; o Sagat usa `0x1C` (Tiger Shot), `0x1D` (Ground Tiger Shot) e `0x58` (Tiger Storm), que não existem no α.
+- **Comandos** [código]: `{u16 tipo, u16 n, passos[n], máscara de botões}`, mesmo combinador nos dois jogos. Direções `0x2000` frente, `0x4000` baixo, `0x8000` trás; botões `0x0980` socos, `0x0640` chutes; força: bits `0xC00` = fraco, `0x300` = médio, o resto = forte; animação = base + força.
+
+### Sagat no EX2 (overlay `OVL/PL16_1.OVL`, carga `0x8002C000`)
+
+- Estados e manipuladores (tabela `0x8002C3E0`): 1 Tiger Shot e 2 Ground Tiger Shot (`0x8002EE80`, alto/baixo por `+0x16F8`/`+0x16FC`), 3 Tiger Blow (`0x8002F0EC`), 4 Tiger Crush (`0x8002F40C`), 5 e 6 Tiger Cannon e Ground Tiger Cannon (`0x8002F688`), 7 Tiger Raid (`0x8002F8C4`), 8 Tiger Cyclone (`0x8002FC4C`), 9 Tiger Storm (`0x800301C4`), 10 Tiger Fake (`0x80030C64`). Tabelas de comando a partir de `0x8002C074`.
+- **Tiger Shot**: objeto tipo `0x20` criado no quadro 6; velocidades 224/320/384 (÷16 por quadro); altura y = −408 (alto) e −245 (baixo), observadas.
+- **Tiger Blow**: trajetória toda no código (as animações não têm deslocamento do corpo). Deslize inicial, salto no quadro 11, vx 20/21/22, vy 29/37/45 para cima, gravidade 2; altura máxima 225/361/529 (bate com as gravações). **A cambalhota do forte é a `0x339`**, emendada pelo código no quadro 16 da `0x31F`.
+- **Tiger Crush**: vx 25/27/29, subida por roteiro, ápice −280; duas janelas de acerto.
+- **Supers**: Tiger Cannon e Ground Tiger Cannon criam o objeto tipo `0x21` no quadro 7; Raid tem 3+3 acertos, Cyclone 2+2+3+3, Storm 3+1. Custo de barra e endereço da barra **não confirmados**.
+
+### Ryu no α (overlay `PL0C_1.OVL`, carga `0x80043000`; lado 2 em `OVL2/PL0C_2.OVL`, relocado +`0x49A00`)
+
+- `+0x1524` aponta a tabela do overlay: entrada 1 (`0x80044A60`) decide o golpe (`0x8015830C` com a tabela de comando, depois `0x8015E12C(f, 0x13)`); entrada 2 (`0x80045440`) despacha os especiais por `0x800433C4[+0x1517]`; força em `+0x1518`, barra em `+0x1515` (50 por nível).
+- Hadou-Ken: estado 0, animação `0x301 + força`, projétil no quadro 6 (`0x8014E3C4`, tipo 0, tabela `0x801B2990`); Shoryu-Ken: estado 1, trajetória em `0x80043100` (16 bytes por força); Shinku-Hadou-Ken: estado 5; Shinku-Tatsumaki: estado 6/7. Muitas constantes de quadro são imediatas no código.
+- Área livre do overlay do Ryu: `0x8004C5F0`–`0x8004E800` no lado 1 (não conferido se nada mais a usa).
+
+### Plano (proposto ao usuário, 2026-12-16)
+
+| Fase | O quê | Como |
+|---|---|---|
+| 1 | Colisores, dano e empurrão dos normais e arremessos | só dados no PAC: seções 0 e 1 do Sagat no lugar das 6 e 7 do Ryu, chaveadas pelos ids do Ryu; tradução de b1; nas reações que faltam no α, a do Hadou-Ken |
+| 2 | Overlay modificado rodando compilado (nativo) | variante gerada na build a partir da receita; destrava também a Evil Sakura |
+| 3 | Tiger Shot, Tiger Blow, Tiger Cannon, Tiger Raid sobre os estados do Ryu | animações, números do EX2 e constantes de quadro |
+| 4 | Ground Tiger Shot, Tiger Crush, Tiger Fake, Tiger Cyclone, Ground Tiger Cannon (Tiger Storm só se sobrar espaço) | rotinas novas na variante do overlay |
+
+Pendente: o usuário confirmar a reação do Hadou-Ken para os tiros na fase 1.
+
 ## Fatos úteis sobre o EX2
 
 - **Código do EX2 recompilado:** o código C gerado do port do EX2 cobre só o executável (a partir de `0x80130000`), e o arquivo de símbolos tem um único nome. Os golpes ficam nos overlays `OVL/PLxx_1.OVL`, carregados em `0x8002C000`, fora desse código.

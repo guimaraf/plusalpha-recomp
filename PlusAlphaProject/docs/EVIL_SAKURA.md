@@ -151,6 +151,14 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 - As cópias só podem ter como destino a área livre depois do overlay ou os trechos de `es_pac_free` do PAC do lado.
 - Contadores (`{"cmd":"mod_counters"}` na porta de debug): `evil_sakura.selected`, `colors_applied`, `colors_guard`, `teleport_applied`, `teleport_guard` e `teleport_no_source` (os três últimos cobrem também o Hadouken no ar, aplicado no mesmo passo).
 
+## Trabalho futuro
+
+- **Hadouken do Akuma (pedido do usuário, 2026-12-16):** acrescentar à Evil Sakura o Hadouken do Akuma em que ele faz uma meia-lua completa para trás, concentra e depois lança. A ideia é aproveitar tudo do Akuma: comando, animações, código do golpe, projétil, efeitos, colisores e números, pelo mesmo caminho do teleporte (código do overlay do Akuma levado para a janela da Sakura e animações no banco dela). A confirmar antes:
+  - o nome e o comando exatos na Command List do Akuma (`0x801B7CCC`) e as animações dele na gravação do Model View (`local/model_view/clips/`);
+  - se o comando não conflita com os golpes que a Sakura já tem;
+  - o espaço: a receita do teleporte já usa cerca de 6,6 KB dos `0x3800` livres da janela do overlay;
+  - a versão compilada: segundo a filosofia do projeto, o código alterado deve rodar nativo (ver "Interpretador" em Limites).
+
 ## Limites
 
 - **Interpretador:** o overlay da Sakura alterado deixa de casar com a versão compilada e roda no interpretador enquanto a Evil Sakura está em jogo. A Sakura normal e os outros lutadores não mudam. Medida de 2026-12-15: numa sessão com a Evil Sakura no lado 1, 43 PCs do overlay dela foram interpretados, com 3.576.683 instruções, cerca de 52% de todas as instruções interpretadas da sessão (contagem desde o boot, menus incluídos). Com o mod desligado, nenhum PC de overlay é interpretado. A próxima etapa planejada é compilar também a versão alterada do overlay como variante, para a Evil Sakura rodar nativa; isso está anotado em `features.md` (arquivo local).
