@@ -24,7 +24,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 | 1 | Comparar as animações dos lutadores repetidos com as do α e herdar os nomes | feita (2026-12-16) |
 | 2 | Gravar no EX2 as ações de todos os lutadores, para nomear as animações novas | gravador pronto (`record_moves2.py`) e validado no Sagat e no Ryu (2026-12-16); falta gravar os demais lutadores |
 | 3 | Classificar as animações do lutador escolhido: o que vem do α, o que é novo, o que fica de fora (Excel, nível 3) | a fazer |
-| 4 | Converter modelo, textura e animações para o formato do α | modelo, textura e esqueleto do Sagat no jogo, com os golpes do Ryu (2026-12-16); faltam as animações |
+| 4 | Converter modelo, textura e animações para o formato do α | modelo, textura e esqueleto do Sagat no jogo (2026-12-16); banco de animações do Sagat convertido e ligado à postura, ao andar, aos normais, aos arremessos e à vitória (2026-12-16, aprovado no teste manual) |
 | 5 | Golpes: montar sobre o código do lutador do slot, com os números do EX2 | a fazer |
 | 6 | Vozes e sons | a fazer |
 
@@ -232,10 +232,35 @@ Dois defeitos encontrados no caminho, ambos no código do jogo, não no runtime:
 - Rotas no monitor 1 (`relatorios/sagat/v3/`): Sagat (P1) contra Ryu (P2): o P1 fica com os comprimentos do Sagat (osso 2: 48) e o P2 com os do Ryu (39); Sagat contra Sagat, roupas 1 e 2; Evil Sakura (P1) contra Sagat (P2): cores e teleporte da Evil Sakura e o Sagat ao mesmo tempo; Sakura e Ryu sem Select: nenhum contador do mod e o Ryu normal. Saves intactos em todas.
 - Contadores (`mod_counters`): `sagat.selected`, `sagat.built`, `sagat.pac_applied`, `sagat.skeleton_applied`; em falha, `sagat.build_failed` (o Ryu fica normal e a variante deixa de ser oferecida) e `sagat.write_failed`.
 
+### Animações (2026-12-16)
+
+Arquivos: `tools/model_view2/ex2_anims.py` (referência, documenta o formato), a parte "animation bank" de `ex2_fighter.c` (o mesmo em C, conferido byte a byte com o Python nas três roupas) e os ganchos em `extra_characters.c`.
+
+- **Por que as poses ficam fora da RAM:** no formato do α cada pose tem de 79 a 88 bytes; o banco do Sagat ocuparia `0x253E1` bytes mesmo sem as animações não usadas, contra `0x1CE10` do Ryu, e a janela do lutador só tinha ~1 KB livre. A conversão em si não perde nada: os dois jogos guardam os ângulos com a mesma precisão (X e Y em passos de 2, Z em passos de 4); o EX2 só comprime.
+- **Seção 0 do PAC:** só o índice, os registros e os quadros (`0x692C` bytes). O u32 de cada quadro é `0x04000000 | índice` numa tabela de 3.080 poses (`0x3BB28` bytes) que fica no plugin. O jogo só testa o bit 27 desse u32 (terminadores), e nenhum deslocamento real chega ao bit 26. A parte residente do PAC caiu de `0x2D7B8` para `0x172D4`.
+- **Leitores de pose:** só quatro pontos leem bytes de pose, todos no módulo de animação e com o lutador em `s0` (levantado por leitura do código): `0x80115A5C` e `0x80115BD8` (ponteiro em `a3`, em `0x801157A4`) e `0x80116334` e `0x801168F4` (ponteiro em `s1`, em `0x8011618C` e `0x80116764`). Os quatro montam o ponteiro como `tabela[byte de banco de +0x1D6] + u32 do quadro em +0x1F8`; por isso o gancho lê o token no próprio registro de quadro (que precisa estar no banco do Sagat de algum lado), e não pela diferença para a base: num id comum desviado a base é a do banco comum (o primeiro teste manual mostrou o andar e o soco e o chute fracos com poses de lixo por causa disso). O gancho copia a pose do token para uma área de `0x60` bytes no fim da seção 0 do lado e aponta o registrador para ela. O leitor decide entre posição em s16 e em s8 por `+0x1DA == -1`, que só acontece no quadro 0, e a tabela já guarda o quadro 0 em s16 e os demais em s8. Contadores: `sagat.poses_served`, `sagat.pose_missing`.
+- **Índice do banco 3:** os ids do Ryu (`0x300`–`0x338`) recebem a animação do Sagat que faz a mesma ação (tabela `MAPPINGS`, tirada das gravações dos dois jogos com as mesmas chaves) ou continuam com a do Ryu (os especiais, até a etapa 5). As outras animações do Sagat ficam em ids extras (`0x339` em diante).
+- **Ids dos bancos comuns:** o Ryu usa animações comuns para alguns golpes (soco fraco `0x200`, chute fraco `0x201`, soco forte agachado `0x207`, soco fraco e chute médio no ar `0x20B` e `0x20E`) e para o andar (`0x104`–`0x107`); o Sagat tem os dele. O gancho da troca de animação (`0x8011562C` em `0x80115574` e `0x80115870` em `0x801157A4`) troca o banco e o índice quando a tabela de bancos é a do Sagat, sem mudar o id gravado em `+0x1D6`, que o código do Ryu compara. Um adversário arremessado lê a tabela de quem arremessa; por isso o gancho segue a tabela, não o lutador. Os saltos (`0x08000002`) gravam o id que o Ryu pede, e o gancho resolve de novo. Contador: `sagat.anim_redirects`.
+- **O que ainda é do Ryu:** a tabela por animação da seção 7 (quais regiões de golpe e de corpo ficam ativas em cada quadro, `{início, duração, máscara}` em índices de quadro), as constantes de quadro do overlay do Ryu e a consulta `0x801160D0` (número de quadros pelo id, que para os ids desviados ainda lê a animação comum). Os normais do Sagat têm quase o mesmo número de quadros dos do Ryu (13↔14, 25↔31, 31↔30, 43↔43 nos aéreos); andar e arremessos diferem bastante (no Ryu são interpolados).
+
 ### Próximos passos
 
-1. Animações do Sagat: postura, andar, golpes normais e poses de vitória dele no banco do Ryu (etapa 3 e o resto da 4), com o orçamento de memória da tabela acima.
-2. Golpes (etapa 5) e voz (etapa 6).
+1. Teste manual (2026-12-16): andar para a frente e para trás e todos os golpes normais (em pé, agachado e no ar) com as animações do Sagat, aprovado pelo usuário depois da correção do gancho de pose. Os especiais continuam os do Ryu.
+2. Golpes (etapa 5): os do próprio Sagat, cada um com comando, animação, trajetória, colisores e dano do EX2, não os do Ryu com outra cara:
+
+   | Golpe | Comando | Animação | Observação |
+   |---|---|---|---|
+   | Tiger Shot | 236 + soco | `0x317` | magia alta |
+   | Ground Tiger Shot | 236 + chute | `0x31A` | magia baixa; o Ryu não tem esse comando |
+   | Tiger Blow | 623 + soco | `0x31D` (forte acrescenta `0x339`) | sobe mais reto que o Shoryu-Ken e termina com uma cambalhota para trás (observação do usuário); a trajetória vem do EX2 |
+   | Tiger Crush (Tiger Knee) | 623 + chute | `0x320` | o Ryu não tem |
+   | Tiger Fake | 421 + soco | `0x338` | o Ryu não tem |
+   | Tiger Cannon / Ground Tiger Cannon | 236236 + soco / chute | `0x32B` / `0x32C` | |
+   | Tiger Cyclone / Tiger Raid | 214214 + soco / chute | `0x32F` / `0x32D` | |
+   | Tiger Storm (nível 3) | 236236 + 3 socos | `0x332` / `0x336` | só se sobrar espaço |
+
+   Os colisores vêm da tabela equivalente do EX2 (formato ainda não levantado), convertida para os índices de quadro das animações do Sagat. Também falta conferir se a cambalhota do Tiger Blow está toda nas rotações da animação ou se parte vem do código.
+3. Voz (etapa 6).
 
 ## Fatos úteis sobre o EX2
 

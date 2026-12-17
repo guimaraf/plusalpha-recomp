@@ -59,6 +59,15 @@
 #define XC_WORD_DRAW     0x27BDFFD8u
 #define XC_SITE_OBJECT   0x80167E58u /* fighter object loop: lbu v0,(s0) reads the slot's active byte */
 #define XC_WORD_OBJECT   0x92020000u
+#define XC_SITE_ANIM_A   0x8011562Cu /* addu v0,v0,v1 in the animation switch (0x80115574): v0 = index * 4, */
+#define XC_SITE_ANIM_B   0x80115870u /* v1 = bank; s0 = fighter, bank table in s2 (A) or s4 (B, 0x801157A4) */
+#define XC_WORD_ANIM     0x00431021u
+#define XC_SITE_POSE_1   0x80115A5Cu /* lh v1,0x1DA(s0): pose pointer in a3 (0x801157A4, position only) */
+#define XC_SITE_POSE_2   0x80115BD8u /* same, interpolated: position and bones */
+#define XC_WORD_POSE_A3  0x860301DAu
+#define XC_SITE_POSE_3   0x80116334u /* lbu v0,0x1D5(s0): pose pointer in s1 (0x8011618C) */
+#define XC_SITE_POSE_4   0x801168F4u /* same in 0x80116764, interpolated */
+#define XC_WORD_POSE_S1  0x920201D5u
 #define XC_OBJECTS       0x801D2040u /* 4 slots of 0x514: +0 active, +2 type, +0x10 fighter */
 #define XC_OBJECT_STEP   0x514u
 #define XC_BONES         0x1FCu      /* fighter + this: one 0xC0-byte record per bone */
@@ -252,6 +261,7 @@ static void evil_sakura_pac2(struct CPUState* cpu, uint32_t address) {
 
 static int sagat_slot(Ex2Slot* slot) {
     memset(slot, 0, sizeof(*slot));
+    slot->id = XC_RYU;
     if (!es_load_sources()) return 0;
     slot->pac = s_src[ES_SRC_RYU_PAC];
     slot->pac_size = es_src_size[ES_SRC_RYU_PAC];
@@ -501,6 +511,73 @@ static void sagat_object(struct CPUState* cpu, uint32_t address) {
     psx_mod_counter_add("sagat.headband_removed", 1);
 }
 
+/* --- animations: bank lookup and poses ------------------------------------ */
+
+/* Section 0 (bank 3) address of a live Sagat PAC on `side`, or 0. */
+static uint32_t sagat_bank(uint32_t side, const Ex2Pac** pac) {
+    if (!s_sagat_side[side]) return 0;
+    const int live = sagat_pac_live(side);
+    if (!live || !s_sagat[live - 1].npose) return 0;
+    uint32_t sec0;
+    memcpy(&sec0, s_sagat[live - 1].data, 4);
+    *pac = &s_sagat[live - 1];
+    return es_pac_base[side] + sec0;
+}
+
+/* The animation switch resolved a bank (v1) and an index (v0 = index * 4)
+ * from the id it just stored at +0x1D6. When the bank table is Sagat's, ids
+ * of the common banks that Ryu's code uses and Sagat replaces (his own walk,
+ * far punches and kicks, jump attacks) are served from another id; +0x1D6
+ * keeps the id Ryu's code compares. A thrown opponent reads the thrower's
+ * table, so this follows the table, not the fighter. */
+static void sagat_anim_lookup(struct CPUState* cpu, uint32_t address) {
+    const uint32_t table = cpu->gpr[address == XC_SITE_ANIM_A ? 18 : 20];
+    const uint32_t id = psx_mod_read_half(cpu->gpr[16] + 0x1D6);
+    for (uint32_t side = 0; side < 2; ++side) {
+        const Ex2Pac* pac = NULL;
+        const uint32_t bank = sagat_bank(side, &pac);
+        if (!bank || psx_mod_read_word(table + 12) != bank) continue;
+        for (uint32_t i = 0; i < pac->nredir; ++i) {
+            if (pac->redir_from[i] != id) continue;
+            const uint32_t to = pac->redir_to[i];
+            cpu->gpr[3] = psx_mod_read_word(table + 4 * (to >> 8));
+            cpu->gpr[2] = (to & 0xFFu) << 2;
+            psx_mod_counter_add("sagat.anim_redirects", 1);
+            return;
+        }
+        return;
+    }
+}
+
+/* A pose is about to be read through a3 or s1. All four readers build that
+ * pointer as table[bank byte of +0x1D6] + the pose word of the frame at
+ * +0x1F8, so for an id served from another bank (a redirected common id) the
+ * base is not Sagat's bank: the token is taken from the frame record itself,
+ * when that record lies in a Sagat bank. His poses live here; the one asked
+ * for is copied to the stage in his PAC and the reader pointed there. The
+ * reader consumes it right away, so one stage per side does. */
+static void sagat_pose(struct CPUState* cpu, uint32_t address) {
+    const int reg = address == XC_SITE_POSE_1 || address == XC_SITE_POSE_2 ? 7 : 17;
+    const uint32_t frame = psx_mod_read_word(cpu->gpr[16] + 0x1F8);
+    for (uint32_t side = 0; side < 2; ++side) {
+        const Ex2Pac* pac = NULL;
+        const uint32_t bank = sagat_bank(side, &pac);
+        if (!bank || frame < bank || frame >= es_pac_base[side] + pac->stage) continue;   /* records only */
+        const uint32_t word = psx_mod_read_word(frame + 4);
+        if ((word & 0xFFFF0000u) != EX2_POSE_TOKEN) continue;
+        const uint32_t ix = word & 0xFFFFu;
+        if (ix >= pac->npose) {
+            psx_mod_counter_add("sagat.pose_missing", 1);
+            return;
+        }
+        const uint32_t stage = es_pac_base[side] + pac->stage;
+        psx_mod_host_write_ram(stage, pac->poses + pac->pose_off[ix], pac->pose_off[ix + 1] - pac->pose_off[ix]);
+        cpu->gpr[reg] = stage;
+        psx_mod_counter_add("sagat.poses_served", 1);
+        return;
+    }
+}
+
 /* --- teleport: fighter overlay, right after the read ---------------------- */
 
 static int es_load_sources(void) {
@@ -626,4 +703,10 @@ PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_SKELETON, XC_WORD_SKELETON, sagat_skeleton);
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_DRAW, XC_WORD_DRAW, sagat_draw);
     (void)psx_mod_register_instruction_plugin(id, XC_SITE_OBJECT, XC_WORD_OBJECT, sagat_object);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_ANIM_A, XC_WORD_ANIM, sagat_anim_lookup);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_ANIM_B, XC_WORD_ANIM, sagat_anim_lookup);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_1, XC_WORD_POSE_A3, sagat_pose);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_2, XC_WORD_POSE_A3, sagat_pose);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_3, XC_WORD_POSE_S1, sagat_pose);
+    (void)psx_mod_register_instruction_plugin(id, XC_SITE_POSE_4, XC_WORD_POSE_S1, sagat_pose);
 }

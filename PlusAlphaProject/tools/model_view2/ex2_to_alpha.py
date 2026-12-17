@@ -38,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
+import ex2_anims as A  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import formats as F  # noqa: E402
 
@@ -324,6 +325,10 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
     sec[1], packets = encode_parts(parts)
     if packets > PACKET_ROOM:
         raise ConvertError(f"pacotes da malha com {packets} bytes (limite {PACKET_ROOM})")
+    mapping = A.MAPPINGS.get((ex2_id, slot_id))
+    poses, redirects, anim_info = [], {}, None
+    if mapping is not None:
+        sec[0], poses, redirects, anim_info = A.build_bank(slot_pac, ex2_pac, mapping)
     tim = costume_tim(sec[F.COSTUMES[0]], kao, costume)
     skel = skeleton_raw(exe_e, ex2_id, len(bones))
     table, body, pos = [0] * F.SECTIONS, bytearray(), 4 * F.SECTIONS
@@ -347,7 +352,9 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
     work = offs[6] - offs[3]                  # o jogo usa a secao 3, ja enviada a VRAM, como area de desenho
     if table[3] + work > RESIDENT_MAX:
         raise ConvertError(f"area de desenho ate 0x{table[3] + work:X} (limite 0x{RESIDENT_MAX:X})")
-    info = {"tamanho": len(pac), "residente": resident, "pacotes": packets, "esqueleto": skel_off, "malha": len(sec[1]),
+    if anim_info is not None:
+        anim_info["stage"] += table[0]           # area da pose, a partir do inicio do PAC
+    info = {"animacoes": anim_info, "poses": poses, "redirects": redirects, "tamanho": len(pac), "residente": resident, "pacotes": packets, "esqueleto": skel_off, "malha": len(sec[1]),
             "poligonos": sum(len(p) for p in parts), **stats}
     return pac, info
 
@@ -390,6 +397,8 @@ def main():
     pac, info = build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, args.costume)
     check_mesh(pac)
     for k, v in info.items():
+        if k in ("poses", "redirects", "animacoes"):
+            continue
         print(f"{k}: {hex(v) if isinstance(v, int) and k != 'poligonos' and k != 'pele' and k != 'desvirados' else v}")
     print(f"PAC do slot: 0x{len(slot_pac):X}")
     if args.out:

@@ -379,6 +379,328 @@ static int stance_pose(const uint8_t* pac, uint32_t size, int rot[A_ANIM_BONES][
     return 1;
 }
 
+/* ------------------------------------------------------------------ animation bank (ex2_anims.py) */
+
+#define A_TERM_STOP 0x08000000u
+#define A_INDEX_END 0x08000000u
+#define A_MAX_ANIMS 0x100u
+#define A_MAX_FRAMES 1024u
+
+/* Slot id asked by the slot's code -> EX2 animation doing the same action.
+ * Same order as MAPPINGS in ex2_anims.py (the order decides the bytes). */
+static const uint16_t k_map_sagat_ryu[][2] = {
+    {0x32D, 0x301}, {0x32C, 0x300},
+    {0x104, 0x302}, {0x105, 0x303}, {0x106, 0x304}, {0x107, 0x305},
+    {0x200, 0x30B}, {0x319, 0x30C}, {0x31A, 0x30D},
+    {0x201, 0x30E}, {0x31B, 0x30F}, {0x31C, 0x310},
+    {0x207, 0x206}, {0x31E, 0x311},
+    {0x20B, 0x312}, {0x315, 0x313}, {0x316, 0x314}, {0x20E, 0x315}, {0x317, 0x316},
+    {0x31F, 0x323}, {0x320, 0x324},
+    {0x322, 0x325}, {0x323, 0x328},
+    {0x324, 0x306},
+};
+
+static const struct {
+    uint32_t ex2, slot;
+    const uint16_t (*pairs)[2];
+    uint32_t n;
+} k_mappings[] = {
+    {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0])},
+};
+
+typedef struct PoseSet {
+    Buf bytes;
+    uint32_t* off;          /* n + 1 */
+    uint32_t n, cap;
+    uint32_t* hash;         /* open addressing: index + 1, 0 = empty */
+    uint32_t hcap;
+} PoseSet;
+
+static uint32_t pose_hash(const uint8_t* p, uint32_t n) {
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+/* Token of the pose (added when new); 0 on failure. */
+static uint32_t pose_token(PoseSet* s, const uint8_t* p, uint32_t n) {
+    if (!s->hcap) {
+        s->hcap = 1u << 14;
+        s->hash = (uint32_t*)calloc(s->hcap, sizeof(uint32_t));
+        s->off = (uint32_t*)malloc(sizeof(uint32_t) * 1024);
+        s->cap = 1023;
+        if (!s->hash || !s->off) return 0;
+        s->off[0] = 0;
+    }
+    uint32_t h = pose_hash(p, n) & (s->hcap - 1);
+    while (s->hash[h]) {
+        const uint32_t i = s->hash[h] - 1, len = s->off[i + 1] - s->off[i];
+        if (len == n && memcmp(s->bytes.p + s->off[i], p, n) == 0) return EX2_POSE_TOKEN | i;
+        h = (h + 1) & (s->hcap - 1);
+    }
+    if (s->n >= 0x10000u || s->n + 1 >= s->hcap / 2) return 0;
+    if (s->n + 1 > s->cap) {
+        uint32_t* o = (uint32_t*)realloc(s->off, sizeof(uint32_t) * (2 * s->cap + 2));
+        if (!o) return 0;
+        s->off = o;
+        s->cap = 2 * s->cap + 1;
+    }
+    buf_put(&s->bytes, p, n);
+    if (s->bytes.fail) return 0;
+    s->hash[h] = s->n + 1;
+    s->off[s->n + 1] = s->bytes.n;
+    return EX2_POSE_TOKEN | s->n++;
+}
+
+typedef struct AnimFrame {
+    uint16_t dur;
+    uint8_t hands;
+    uint8_t pose[88];
+    uint8_t len;
+} AnimFrame;
+
+/* One record: header, frames with pose tokens, terminator (and jump id). */
+static int put_record(Buf* b, PoseSet* s, const uint8_t hdr[8], const AnimFrame* f, uint32_t n,
+                      uint32_t end, uint32_t target) {
+    buf_put(b, hdr, 8);
+    for (uint32_t k = 0; k < n; ++k) {
+        const uint32_t t = pose_token(s, f[k].pose, f[k].len);
+        if (!t) return 0;
+        buf_u16(b, f[k].dur);
+        uint8_t x[2] = {f[k].hands, 0};
+        buf_put(b, x, 2);
+        buf_u32(b, t);
+    }
+    buf_u32(b, 0);
+    buf_u32(b, A_TERM_STOP | end);
+    if (end == 2) { buf_u32(b, 0); buf_u32(b, target); }
+    return !b->fail;
+}
+
+static int put_s(uint8_t* o, int first, int v) {
+    if (first) {
+        if (v < -32768 || v > 32767) return 0;
+        o[0] = (uint8_t)((uint32_t)v >> 8); o[1] = (uint8_t)v;
+    } else {
+        if (v < -128 || v > 127) return 0;
+        o[0] = (uint8_t)v;
+    }
+    return 1;
+}
+
+/* EX2 animation -> alpha frames (absolute bones, same precision).
+ * Returns the frame count, 0 on a malformed record. */
+static uint32_t ex2_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank, int64_t off, AnimFrame* out,
+                                uint32_t* end, uint32_t* target) {
+    const int64_t rec = (int64_t)bank + off;
+    if (rec < 0 || rec + 8 > size) return 0;
+    const uint32_t flags = rd32(d + rec + 4);
+    const int move = (int)(flags & 1u);
+    int state[A_ANIM_BONES * 3];
+    memset(state, 0, sizeof(state));
+    uint32_t n = 0, p = (uint32_t)rec + 8;
+    for (;;) {
+        if (p + 8 > size) return 0;
+        const uint8_t dur = d[p], hands = d[p + 1], m2 = d[p + 2], m3 = d[p + 3];
+        const uint32_t ptr = rd32(d + p + 4);
+        if (ptr & 0x08000000u) {
+            *end = ptr & 3u;
+            if (*end == 3) return 0;
+            *target = *end == 2 && p + 16 <= size ? rd32(d + p + 12) : 0;
+            return n;
+        }
+        if (n >= A_MAX_FRAMES) return 0;
+        const uint32_t mask = (uint32_t)m3 << 24 | (uint32_t)m2 << 16 | ptr >> 16;
+        const int first = n == 0;
+        uint32_t q = bank + (ptr & 0x0FFFFFFFu);
+        if (q < bank || q + 12 > size) return 0;
+        int tri[2][3] = {{0, 0, 0}, {0, 0, 0}};
+        for (int t = move ? 0 : 1; t < 2; ++t)
+            for (int c = 0; c < 3; ++c) {
+                if (first) { tri[t][c] = (int16_t)(d[q] << 8 | d[q + 1]); q += 2; }
+                else { tri[t][c] = (int8_t)d[q]; q += 1; }
+            }
+        for (uint32_t i = 0; i < A_ANIM_BONES; ++i) {
+            if (q + 4 > size) return 0;
+            if (((mask >> (31 - i)) & 1u) && !first) {
+                if (d[q] & 0x80) {
+                    const uint32_t v = (uint32_t)d[q] << 8 | d[q + 1];
+                    q += 2;
+                    state[3 * i] = (state[3 * i] + (int)((v >> 10) & 31) * 2 - 32) & 0xFFF;
+                    state[3 * i + 1] = (state[3 * i + 1] + (int)((v >> 5) & 31) * 2 - 32) & 0xFFF;
+                    state[3 * i + 2] = (state[3 * i + 2] + (int)(v & 31) * 4 - 64) & 0xFFF;
+                } else {
+                    q += 1;
+                }
+            } else {
+                const uint8_t h = d[q], a = d[q + 1], b = d[q + 2], c = d[q + 3];
+                state[3 * i] = (((h >> 5) << 8) | a) << 1;
+                state[3 * i + 1] = ((((h >> 2) & 7) << 8) | b) << 1;
+                state[3 * i + 2] = (((h & 3) << 8) | c) << 2;
+                q += 4;
+            }
+        }
+        AnimFrame* f = &out[n];
+        f->dur = dur;
+        f->hands = hands;
+        uint8_t* o = f->pose;
+        const int w = first ? 2 : 1;
+        for (int t = move ? 0 : 1; t < 2; ++t)
+            for (int c = 0; c < 3; ++c, o += w)
+                if (!put_s(o, first, tri[t][c])) return 0;
+        for (uint32_t i = 0; i < A_ANIM_BONES; ++i, o += 4) {
+            const int x = state[3 * i] >> 1, y = state[3 * i + 1] >> 1, z = state[3 * i + 2] >> 2;
+            o[0] = (uint8_t)((x >> 8) << 5 | (y >> 8) << 2 | z >> 8);
+            o[1] = (uint8_t)x; o[2] = (uint8_t)y; o[3] = (uint8_t)z;
+        }
+        f->len = (uint8_t)(o - f->pose);
+        ++n;
+        p += 8;
+    }
+}
+
+/* Slot animation (alpha) at `off`: frames copied as they are. */
+static uint32_t slot_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank, uint32_t off, AnimFrame* out,
+                                 uint32_t* end, uint32_t* target) {
+    const uint32_t rec = bank + off;
+    if (rec + 8 > size) return 0;
+    const int move = (int)(rd32(d + rec + 4) & 1u);
+    uint32_t n = 0, p = rec + 8;
+    for (;;) {
+        if (p + 8 > size) return 0;
+        const uint32_t ptr = rd32(d + p + 4);
+        if (ptr >= A_TERM_STOP && ptr <= A_TERM_STOP + 2) {
+            *end = ptr - A_TERM_STOP;
+            *target = *end == 2 && p + 16 <= size ? rd32(d + p + 12) : 0;
+            return n;
+        }
+        if (n >= A_MAX_FRAMES) return 0;
+        const uint32_t len = (n == 0 ? (move ? 12u : 6u) : (move ? 6u : 3u)) + 76u;
+        if (bank + ptr + len > size) return 0;
+        out[n].dur = rd16(d + p);
+        out[n].hands = d[p + 2];
+        memcpy(out[n].pose, d + bank + ptr, len);
+        out[n].len = (uint8_t)len;
+        ++n;
+        p += 8;
+    }
+}
+
+/* Section 0 of the new PAC (index, records, frames, pose stage) plus the
+ * pose set and the redirects. See ex2_anims.build_bank. */
+static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot_bank,
+                      const uint8_t* ex2, uint32_t ex2_size, uint32_t ex2_bank,
+                      const uint16_t (*map)[2], uint32_t nmap, Buf* sec0, PoseSet* poses, Ex2Pac* out) {
+    uint32_t slot_off[A_MAX_ANIMS], ex2_off[A_MAX_ANIMS], nslot = 0, nex2 = 0;
+    int16_t slot_same[A_MAX_ANIMS], ex2_canon[A_MAX_ANIMS];
+    for (;; ++nslot) {
+        if (nslot >= A_MAX_ANIMS || slot_bank + 4 * nslot + 4 > slot_size) return 0;
+        const uint32_t o = rd32(slot_pac + slot_bank + 4 * nslot);
+        if (o == A_INDEX_END) break;
+        slot_off[nslot] = o;
+        slot_same[nslot] = -1;
+        for (uint32_t j = 0; j < nslot; ++j)
+            if (slot_off[j] == o && slot_same[j] < 0) { slot_same[nslot] = (int16_t)j; break; }
+    }
+    for (;; ++nex2) {
+        if (nex2 >= A_MAX_ANIMS || ex2_bank + 4 * nex2 + 4 > ex2_size) return 0;
+        const uint32_t o = rd32(ex2 + ex2_bank + 4 * nex2);
+        if ((o & 0x08000000u) && o < 0x10000000u) break;
+        ex2_off[nex2] = o;
+        ex2_canon[nex2] = (int16_t)nex2;
+        for (uint32_t j = 0; j < nex2; ++j)
+            if (ex2_off[j] == o) { ex2_canon[nex2] = ex2_canon[j]; break; }
+    }
+    if (!nslot || !nex2) return 0;
+    for (uint32_t k = 0; k < nmap; ++k)
+        if (map[k][1] >= 0x300 && map[k][1] - 0x300u >= nex2) return 0;
+
+    /* bank 3 id served for each canonical EX2 animation */
+    uint16_t served[A_MAX_ANIMS], asked[A_MAX_ANIMS];
+    memset(served, 0, sizeof(served));
+    memset(asked, 0, sizeof(asked));
+    for (uint32_t k = 0; k < nmap; ++k) {
+        if (map[k][1] < 0x300) continue;
+        const uint32_t c = (uint32_t)ex2_canon[map[k][1] - 0x300];
+        if (map[k][0] >= 0x300 && !served[c]) served[c] = map[k][0];
+        if (!asked[c]) asked[c] = map[k][0];
+    }
+    const uint32_t first_extra = 0x300 + nslot;
+    uint32_t extra = first_extra;
+    for (uint32_t i = 0; i < nex2; ++i) {
+        const uint32_t c = (uint32_t)ex2_canon[i];
+        if (!served[c]) served[c] = (uint16_t)extra++;
+    }
+    if (extra > 0x3FF || extra - 0x300 > A_MAX_ANIMS) return 0;
+    out->nredir = 0;
+    for (uint32_t k = 0; k < nmap; ++k) {
+        uint32_t to;
+        if (map[k][0] < 0x300) to = map[k][1] >= 0x300 ? served[ex2_canon[map[k][1] - 0x300]] : map[k][1];
+        else if (map[k][1] < 0x300) to = map[k][1];
+        else continue;
+        if (out->nredir >= 32) return 0;
+        out->redir_from[out->nredir] = map[k][0];
+        out->redir_to[out->nredir++] = (uint16_t)to;
+    }
+
+    /* records: EX2 ones by canonical id, then the slot's own that stay */
+    const uint32_t nids = extra - 0x300;
+    Buf rec[A_MAX_ANIMS];
+    uint8_t have[A_MAX_ANIMS];
+    memset(rec, 0, sizeof(rec));
+    memset(have, 0, sizeof(have));
+    AnimFrame* fr = (AnimFrame*)malloc(sizeof(AnimFrame) * A_MAX_FRAMES);
+    int ok = fr != NULL;
+    for (uint32_t c = 0; ok && c < nex2; ++c) {
+        if (ex2_canon[c] != (int16_t)c) continue;
+        uint32_t end = 0, target = 0;
+        const uint32_t n = ex2_anim_frames(ex2, ex2_size, ex2_bank, (int64_t)(int32_t)ex2_off[c], fr, &end, &target);
+        const int64_t r = (int64_t)ex2_bank + (int32_t)ex2_off[c];
+        if (!n) { ok = 0; break; }
+        if (end == 2) {
+            if (target < 0x300 || target - 0x300 >= nex2) { ok = 0; break; }
+            const uint32_t t = (uint32_t)ex2_canon[target - 0x300];
+            target = asked[t] ? asked[t] : served[t];
+        }
+        const uint32_t s = served[c] - 0x300;
+        if (s >= nids) { ok = 0; break; }
+        ok = put_record(&rec[s], poses, ex2 + r, fr, n, end, target);
+        have[s] = 1;
+    }
+    for (uint32_t i = 0; ok && i < nslot; ++i) {
+        if (have[i] || slot_same[i] >= 0) continue;
+        uint32_t end = 0, target = 0;
+        const uint32_t n = slot_anim_frames(slot_pac, slot_size, slot_bank, slot_off[i], fr, &end, &target);
+        if (!n) { ok = 0; break; }
+        ok = put_record(&rec[i], poses, slot_pac + slot_bank + slot_off[i], fr, n, end, target);
+        have[i] = 1;
+    }
+    free(fr);
+    uint32_t where[A_MAX_ANIMS];
+    Buf body = {0};
+    const uint32_t index_bytes = 4 * (nids + 1);
+    for (uint32_t i = 0; ok && i < nids; ++i)
+        if (have[i]) { where[i] = index_bytes + body.n; buf_put(&body, rec[i].p, rec[i].n); }
+    for (uint32_t i = 0; ok && i < nids; ++i) {
+        uint32_t w;
+        if (have[i]) w = where[i];
+        else if (i < nslot && slot_same[i] >= 0 && have[slot_same[i]]) w = where[slot_same[i]];
+        else { ok = 0; break; }
+        buf_u32(sec0, w);
+    }
+    if (ok) {
+        static const uint8_t zero[EX2_STAGE_BYTES];
+        buf_u32(sec0, A_INDEX_END);
+        buf_put(sec0, body.p, body.n);
+        out->stage = sec0->n;               /* from the section start; the caller adds its offset */
+        buf_put(sec0, zero, EX2_STAGE_BYTES);
+        ok = !sec0->fail && !body.fail;
+    }
+    for (uint32_t i = 0; i < A_MAX_ANIMS; ++i) free(rec[i].p);
+    free(body.p);
+    return ok;
+}
+
 /* ------------------------------------------------------------------ conversion */
 
 static void face_normal(const Poly* p, double o[3]) {
@@ -654,6 +976,8 @@ static const uint8_t* exe_ptr(const uint8_t* exe, uint32_t size, uint32_t addr, 
 void ex2_pac_free(Ex2Pac* pac) {
     free(pac->data);
     free(pac->skin);
+    free(pac->poses);
+    free(pac->pose_off);
     memset(pac, 0, sizeof(*pac));
 }
 
@@ -665,8 +989,11 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     uint32_t exe_size, pac_size, kao_size;
     Mesh mesh;
     Part parts[A_PARTS];
-    Buf body = {0}, mesh_bytes = {0}, final = {0};
+    Buf body = {0}, mesh_bytes = {0}, final = {0}, bank0 = {0};
     SkinList skin = {0};
+    PoseSet poses;
+    int with_bank = 0;
+    memset(&poses, 0, sizeof(poses));
     int ok = 1, result = 0;
     memset(&mesh, 0, sizeof(mesh));
     memset(parts, 0, sizeof(parts));
@@ -785,6 +1112,17 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     for (uint32_t i = 0; i < A_SECTIONS; ++i)
         if (so[i] >= so[i + 1]) FAIL("slot pac");
 
+    /* animation bank: only for a known (EX2 fighter, slot) pair */
+    for (uint32_t m = 0; m < sizeof(k_mappings) / sizeof(k_mappings[0]); ++m) {
+        if (k_mappings[m].ex2 != ex2_id || k_mappings[m].slot != slot->id) continue;
+        uint32_t b0, b1;
+        if (!ex2_section(pac, pac_size, 3, &b0, &b1)) FAIL("anim bank");
+        if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
+                        k_mappings[m].n, &bank0, &poses, out))
+            FAIL("anim bank");
+        with_bank = 1;
+    }
+
     /* costume TIM: slot header, KAO page and the costume's 16 palettes */
     const uint8_t* tpl = slot->pac + so[3];
     const uint32_t clut_len = rd32(tpl + 8), img = 8 + clut_len;
@@ -804,6 +1142,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         const uint32_t s = k_resident[i];
         table[s] = head + body.n;
         if (s == 1) buf_put(&body, mesh_bytes.p, mesh_bytes.n);
+        else if (s == 0 && with_bank) buf_put(&body, bank0.p, bank0.n);
         else buf_put(&body, slot->pac + so[s], so[s + 1] - so[s]);
         buf_pad4(&body);
     }
@@ -832,6 +1171,14 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         skin.v[i].pos += table[1];
         skin.v[i].norm += table[1];
     }
+    if (with_bank) {
+        out->stage += table[0];
+        out->poses = poses.bytes.p;
+        out->pose_off = poses.off;
+        out->npose = poses.n;
+        poses.bytes.p = NULL;
+        poses.off = NULL;
+    }
     out->data = final.p;
     out->size = final.n;
     out->skin = skin.v;
@@ -847,6 +1194,10 @@ done:
     free(final.p);
     free(skin.v);
     free(skin.part);
+    free(bank0.p);
+    free(poses.bytes.p);
+    free(poses.off);
+    free(poses.hash);
     if (!result) { uint32_t keep = out->polygons; memset(out, 0, sizeof(*out)); out->polygons = keep; }
     return result;
 }

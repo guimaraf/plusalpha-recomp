@@ -10,6 +10,8 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TOOLS / "model_view2"), str(TOOLS)]
 
+import ex2_anims as A  # noqa: E402
+import ex2_formats as X  # noqa: E402
 import ex2_to_alpha as T  # noqa: E402
 import formats as F  # noqa: E402
 
@@ -84,6 +86,27 @@ class EncodeParts(unittest.TestCase):
         self.assertEqual(packets, 4 * 20 + 64 + 80 + 2 * 104)
 
 
+class Poses(unittest.TestCase):
+    def test_angles_round_trip(self):
+        rot = [v for i in range(19) for v in ((2 * i * 37) % 4096, (4094 - 6 * i) % 4096, (4 * i * 51) % 4096)]
+        self.assertEqual(F.decode_angles(A.encode_angles(rot), 0), rot)
+
+    def test_first_frame_is_wider(self):
+        f = {"root": [1, -2, 3], "pos": [300, -1, 0], "rot": [0] * 57}
+        self.assertEqual(len(A.encode_pose(f, True, True)), 12 + 76)
+        self.assertEqual(len(A.encode_pose(f, True, False)), 6 + 76)
+        with self.assertRaises(A.AnimError):
+            A.encode_pose(f, False, False)                     # 300 nao cabe na diferenca de 1 byte
+
+    def test_pose_token_is_never_a_terminator(self):
+        bank = A.Bank()
+        for i in range(100):
+            t = bank.pose(bytes([i]) * 79)
+            self.assertFalse(t & 0x08000000)
+            self.assertEqual(t & 0xFC000000, A.POSE_TOKEN)
+        self.assertEqual(bank.pose(bytes([5]) * 79), A.POSE_TOKEN | 5)
+
+
 A_DISC, E_DISC = T.DISC_A, T.DISC_E
 
 
@@ -110,7 +133,7 @@ class RealSagat(unittest.TestCase):
         offs = F.sections(self.ryu)
         pac, _ = self.built[0]
         table = struct.unpack_from("<11I", pac)
-        for s in (0, 2, 4, 5, 6, 7, 8):
+        for s in (2, 4, 5, 6, 7, 8):
             self.assertEqual(pac[table[s]:table[s] + offs[s + 1] - offs[s]], self.ryu[offs[s]:offs[s + 1]], s)
         self.assertEqual(table[0], offs[0])                       # animacoes no mesmo lugar do slot
         self.assertEqual(table[9], table[3])
@@ -132,6 +155,53 @@ class RealSagat(unittest.TestCase):
         t3 = struct.unpack_from("<11I", a)[3]
         self.assertTrue(diff)
         self.assertTrue(all(t3 + 20 <= i < t3 + 20 + 512 for i in diff))
+
+    def _anims(self):
+        pac, info = self.built[0]
+        table = struct.unpack_from("<11I", pac)
+        return {a["id"]: a for a in A.decode_tokens(pac[table[0]:table[1]], info["poses"])}, info
+
+    def test_sagat_animations_are_lossless(self):
+        anims, info = self._anims()
+        sag = {a["id"]: a for a in X.decode_anims(self.sag)}
+        for ex2_id, served in info["animacoes"]["servido"].items():
+            a, s = anims[int(served, 16)], sag[int(ex2_id, 16)]
+            self.assertEqual(len(a["frames"]), len(s["frames"]), served)
+            for k, ((dur, hands, data), f) in enumerate(zip(a["frames"], s["frames"])):
+                self.assertEqual(data, A.encode_pose(f, k == 0, s["move"]))
+                self.assertEqual(hands, f["h"][0] << 4 | f["h"][1])
+                move = 6 if s["move"] else 0
+                skip = (move + 6) if k == 0 else (move // 2 + 3)
+                self.assertEqual(F.decode_angles(data, skip), f["rot"])
+
+    def test_ryu_actions_get_sagats_animation(self):
+        anims, info = self._anims()
+        sag = {a["id"]: a for a in X.decode_anims(self.sag)}
+        for want, src in A.MAPPINGS[(0x16, 0x0C)].items():
+            served = want if want >= 0x300 else info["redirects"][want]
+            if served < 0x300:
+                continue                                      # outra animacao comum
+            self.assertEqual(len(anims[served]["frames"]), len(sag[src]["frames"]) if sag[src]["same"] is None
+                             else len(sag[sag[src]["same"]]["frames"]), hex(want))
+
+    def test_kept_ryu_animations_are_byte_identical(self):
+        anims, info = self._anims()
+        bank = F.sections(self.ryu)[0]
+        mapped = set(A.MAPPINGS[(0x16, 0x0C)])
+        for a in F.decode_anims(self.ryu):
+            if a["id"] in mapped or a["same"] is not None:
+                continue
+            off = F.u32(self.ryu, bank + 4 * (a["id"] - 0x300))
+            mine = anims[a["id"]]
+            for k, (_d, _h, data) in enumerate(mine["frames"]):
+                self.assertEqual(data, A.slot_pose_bytes(self.ryu, bank, off, k, a["move"]))
+
+    def test_stage_is_resident_and_jumps_ask_ryu_ids(self):
+        anims, info = self._anims()
+        self.assertLess(info["animacoes"]["stage"] + A.STAGE_BYTES, info["residente"])
+        jumps = {a["id"]: a["target"] for a in anims.values() if a["target"] is not None}
+        self.assertEqual(jumps[0x32C], 0x32D)                 # volta a postura -> postura (do Sagat)
+        self.assertEqual(jumps[info["redirects"][0x104]], 0x105)   # inicio do andar -> id que o Ryu pede
 
 
 if __name__ == "__main__":

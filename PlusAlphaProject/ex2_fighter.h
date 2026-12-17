@@ -19,6 +19,7 @@ typedef struct Ex2Slot {
     uint8_t parent[32];     /* slot skeleton parents (alpha EXE), 0xFF = root */
     uint8_t bone_part[32];  /* alpha bone -> mesh part table, 0xFF = none */
     uint32_t bones;
+    uint32_t id;            /* slot fighter id in the alpha (picks the animation mapping) */
 } Ex2Slot;
 
 /* A joint-skin vertex whose original bone (src) is not the bone of the part
@@ -40,7 +41,22 @@ typedef struct Ex2Pac {
     uint32_t polygons;
     Ex2SkinVertex* skin;    /* malloc'ed */
     uint32_t nskin;
+    /* Animation bank (tools/model_view2/ex2_anims.py). Section 0 keeps only
+     * records and frames; each frame's pose word is EX2_POSE_TOKEN | index into
+     * `poses`. Before the game reads a pose the plugin copies it to `stage`
+     * (offset from the PAC start) and points the reader there. */
+    uint32_t stage;
+    uint8_t* poses;         /* malloc'ed: every pose, alpha format, back to back */
+    uint32_t* pose_off;     /* malloc'ed: npose + 1 offsets into `poses` */
+    uint32_t npose;
+    /* ids outside bank 3 the slot asks for and the EX2 fighter replaces:
+     * served instead, without changing the id the game stores */
+    uint16_t redir_from[32], redir_to[32];
+    uint32_t nredir;
 } Ex2Pac;
+
+#define EX2_POSE_TOKEN  0x04000000u
+#define EX2_STAGE_BYTES 0x60u
 
 /* Find a file ("PL/P16X.PAC") on the donor disc. Returns 1 and the span. */
 int ex2_find_file(const Ex2Disc* disc, const char* path, const uint8_t** data, uint32_t* size);
