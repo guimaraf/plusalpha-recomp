@@ -544,17 +544,18 @@ static void sagat_skeleton(struct CPUState* cpu, uint32_t address) {
     psx_mod_counter_add("sagat.skeleton_applied", 1);
 }
 
-/* Ryu's headband: a fighter object of type 1, whose handler (entry 11 of the
- * overlay table, 0x80049500 on side 1) runs the tails' chain and draws them.
- * Sagat has none: his slot is switched off before the loop (0x80167E34) reads
- * it, so the overlay stays as compiled and nothing is drawn. Fighters without
- * a chain have entry 11 = 0 and never fill such a slot. */
+/* Ryu's cloth: two fighter objects whose handlers move a chain and draw it.
+ * Type 0 is the belt's tail (entry 10 of the overlay table, 0x8004922C on
+ * side 1), type 1 the headband's tails (entry 11, 0x80049500). Sagat has
+ * neither: his slots are switched off before the loop (0x80167E34) reads
+ * them, so the overlay stays as compiled and nothing is drawn. */
 static void sagat_object(struct CPUState* cpu, uint32_t address) {
     const uint32_t slot = cpu->gpr[16];
     (void)address;
     if (slot - XC_OBJECTS >= 4 * XC_OBJECT_STEP || (slot - XC_OBJECTS) % XC_OBJECT_STEP ||
-        !psx_mod_read_byte(slot) || !psx_mod_read_byte(slot + 2))
+        !psx_mod_read_byte(slot))
         return;
+    const uint8_t type = psx_mod_read_byte(slot + 2);
     const uint32_t fighter = psx_mod_read_word(slot + 0x10);
     const uint32_t offset = fighter - ES_PLAYER;
     const uint32_t side = offset / ES_PLAYER_STEP;
@@ -562,7 +563,7 @@ static void sagat_object(struct CPUState* cpu, uint32_t address) {
         psx_mod_read_byte(fighter + 2) != XC_RYU)
         return;
     psx_mod_write_byte(slot, 0);
-    psx_mod_counter_add("sagat.headband_removed", 1);
+    psx_mod_counter_add(type ? "sagat.headband_removed" : "sagat.belt_removed", 1);
 }
 
 /* --- animations: bank lookup and poses ------------------------------------ */
