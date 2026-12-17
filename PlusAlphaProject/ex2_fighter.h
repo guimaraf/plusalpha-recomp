@@ -89,4 +89,24 @@ int ex2_find_file(const Ex2Disc* disc, const char* path, const uint8_t** data, u
 int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const Ex2Slot* slot,
                   Ex2Pac* out, const char** reason);
 
+/* The voice of EX2 fighter `ex2_id` (docs/IMPORTAR_LUTADOR_EX2.md, stage 6): his sound bank as the alpha's loader reads
+ * it (`PLSND/PxxS.PAC`: u32 8, u32 offset of the body, VAB header, VAB body) and the lines his code plays, taken from the EX2
+ * executable (voice lines: `0x801D7CF8 + 4 * id` -> 4 bytes each {program, tone, note, volume}, ended by 0xFF; pain lines:
+ * `0x801D7E24 + 16 * id`, four of them: light, medium, heavy, knockout). `bank` points into the disc image. Fails (0 and a
+ * short reason) when anything is not what the plugin was built for: the bank must fit the loader's scratch buffer. */
+#define EX2_VOICE_LINES_MAX 0x20u
+#define EX2_BANK_MAX        0x1E800u   /* 61 sectors: the largest bank the alpha reads into 0x8008CA00 */
+#define EX2_VH_MAX          0xFF0u     /* the alpha's VAB header buffer holds 0x1020 bytes at most */
+
+typedef struct Ex2Voice {
+    const uint8_t* bank;
+    uint32_t bank_size;
+    uint32_t vh_size;                   /* bytes of the VAB header (offset of the body - 8) */
+    uint8_t line[EX2_VOICE_LINES_MAX][4];
+    uint32_t nlines;
+    uint8_t pain[4][4];
+} Ex2Voice;
+
+int ex2_voice(const Ex2Disc* disc, uint32_t ex2_id, Ex2Voice* out, const char** reason);
+
 void ex2_pac_free(Ex2Pac* pac);

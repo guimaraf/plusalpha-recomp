@@ -13,7 +13,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
   - Slots que ficam para o futuro: Blanka, Vega, Vulcano Rosso, Shadow e outros.
 - **Sem a mecânica Excel.** O EX2 tem animações e código para ela; nada disso é importado, o que também economiza espaço.
 - **Super de nível 3:** só se sobrar espaço, como bônus.
-- **Voz:** no começo fica a do lutador do slot (Ryu, no caso do Sagat). As vozes próprias entram depois que as animações estiverem acertadas.
+- **Voz:** no começo ficou a do lutador do slot (Ryu, no caso do Sagat); as vozes próprias do Sagat entraram na etapa 6 (2026-12-17): banco de som e linhas do EX2, só no lado dele.
 - **Um mod só, "Extra Characters"** (decisão de 2026-12-16): em vez de um mod por lutador, o mod da Evil Sakura passa a se chamar Extra Characters e reúne todos os lutadores extras (Evil Sakura, Sagat e os próximos). A descrição no launcher lista os lutadores incluídos e como escolher cada um, no mesmo estilo da descrição atual da Evil Sakura. Um único interruptor no launcher.
 - **Ordem:** primeiro mapear todas as animações do EX2 (nomes, como no [Model View](MODEL_VIEW.md) do α); depois importar.
 
@@ -26,7 +26,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 | 3 | Classificar as animações do lutador escolhido: o que vem do α, o que é novo, o que fica de fora (Excel, nível 3) | a fazer |
 | 4 | Converter modelo, textura e animações para o formato do α | modelo, textura e esqueleto do Sagat no jogo (2026-12-16); banco de animações do Sagat convertido e ligado à postura, ao andar, aos normais, aos arremessos e à vitória (2026-12-16, aprovado no teste manual); poses de vitória `0x327`/`0x328`/`0x32A` do Ryu trocadas pela `0x307` do Sagat (2026-12-16; em 2026-12-17 o laço passou a ser só a parte final e o soco forte agachado ganhou o colisor do Sagat; aguardando teste manual) |
 | 5 | Golpes: montar sobre o código do lutador do slot, com os números do EX2 | fase 1 (colisores e dano) e arremessos (soco e chute) implementados em 2026-12-16; especiais (Tiger Shot, Ground Tiger Shot, Tiger Blow, Tiger Crush, Tiger Fake) implementados e aprovados no teste manual em 2026-12-17; a fazer: golpe que quebra a defesa (Guard Break), supers |
-| 6 | Vozes e sons | a fazer |
+| 6 | Vozes e sons | vozes do Sagat implementadas e conferidas estaticamente (2026-12-17); falta a conferência no jogo (ver a seção da etapa 6) |
 
 ## Etapa 1: comparação com o α
 
@@ -262,7 +262,7 @@ Arquivos: `tools/model_view2/ex2_anims.py` (referência, documenta o formato), a
    | Tiger Storm (nível 3) | 236236 + 3 socos | `0x332` / `0x336` | só se sobrar espaço |
 
    Os colisores vêm da tabela equivalente do EX2 (formato ainda não levantado), convertida para os índices de quadro das animações do Sagat. Também falta conferir se a cambalhota do Tiger Blow está toda nas rotações da animação ou se parte vem do código.
-3. Voz (etapa 6).
+3. Voz (etapa 6): feita em 2026-12-17, ver a seção própria.
 
 ## Etapa 5: golpes do Sagat (levantamento, 2026-12-16)
 
@@ -354,7 +354,7 @@ Campos do lutador: `+0x1D9`→`+0x1D5` (flags da animação), `+0x1E0`→`+0x1DA
 1. **Camera dos arremessos** (`0x801530B8` com tabelas do overlay: no soco e no começo do chute quando o byte de modo `0x801E6671` é 4, e na batida final do chute quando não é 6): sem equivalente, o α tem outro sistema de câmera. Não traduzida.
 2. **Escala de tempo `+0x15C2`** (as joelhadas aceleram de 130% a 200% conforme os botões, e o fim volta a 100%): o α não tem o campo, e o avanço de quadro dele (`0x8011618C`) não escala. As joelhadas rodam sempre a 100%; a contagem de botões e o número de joelhadas seguem o EX2. É a diferença que mais pode ser sentida no chute.
 3. **Reação do soco:** o EX2 usa a `0x56` (desliza e deita sem teste de chão); o α, a `0x45`, que testa o toque no chão, toca a poeira e o tremor e aplica o dano **no toque** (`0x8015C054`), e depois toca a animação comum `0x13`. Por isso o soco não chama dano, poeira nem tremor por conta própria no quadro `0x44` (o EX2 chamava): sairiam em dobro. A queda depois da batida fica a da `0x45`.
-4. **Vozes e sons:** as vozes do Sagat não existem no banco do slot; o soco e o chute usam os índices de voz do Ryu no α (6 na pega, 8 no arremesso, os que o Ryu usa) e o som das joelhadas usa o índice 7, o mesmo do EX2 por posição. Cosmético; as tabelas de sons do α e do EX2 têm bancos diferentes.
+4. **Vozes e sons:** na etapa 5 o soco e o chute usavam índices do Ryu; desde a etapa 6 usam os do Sagat no banco do EX2 (pega `0xA`, arremessa 9, joelhada `0xB`/`0xA`). O som das joelhadas segue o índice 7 do banco global, o mesmo do EX2 por posição.
 5. O subestado é o `+5` nos dois golpes (o Ryu usa o `+6` no chute).
 
 **Verificação.** `python tools/sagat_throw_recipe.py check` (alvos de desvio e de chamada, atraso de carga do R3000A, área e PAC, nada alterado fora do bloco e da tabela, idempotência, roteiros contra o EX2, equivalência das chamadas, constantes de quadro, nenhum acesso da receita ao vetor do motor `+0x1370`..`+0x13BC`, registros salvos e quadro de pilha coerentes, nenhuma referência do executável ou do overlay à área nova); `python tools/sagat_throw_recipe.py header` regenera `sagat_throw_recipe.h`; `python tools/sagat_throw_recipe.py list` mostra posições e tamanhos. Testes: `tools/tests/test_sagat_throw_recipe.py` (unidade sem disco; com os dois discos: `check`, cabeçalho em dia, registros e ids, alinhamento da tradução com o EX2) e `test_ex2_to_alpha.py` (alocação dos registros dos arremessos). Paridade C × Python do PAC (`cmp_test` com `ex2_fighter.c`): zero diferenças nas três roupas, e os mesmos slots e ids. **Ainda não rodado no jogo:** o teste manual (soco e chute do Sagat, lados 1 e 2, contra vários adversários) decide o ajuste fino (principalmente os itens 2 e 3 acima).
@@ -368,7 +368,7 @@ Mesmo mecanismo dos arremessos: `tools/sagat_special_recipe.py` traduz, instruç
 - **Animações e colisores:** ids extras já servidos (Shot `0x345`, Ground `0x346`, Blow fraco `0x347`, Crush `0x348`, Fake `0x354`); o Blow médio, o forte e a cambalhota ganharam ids novos `0x359`, `0x35A`, `0x35B` (EX2 `0x31E`, `0x31F`, `0x339`), alocados depois de todos, com 9 registros (slots 92..100) e 15 esferas novos, também depois de tudo (`ex2_anims.EXTRA_ALIASES`, `ex2_hits` regra 8); nenhum índice citado pelos arremessos mudou. A cambalhota entra com `0x801157A4(f, 0x35B, 0x10)` no quadro 16 do forte.
 - **Bola:** o mesmo objeto do Hadou-Ken (tipo 0, `0x8014E3C4`), com o ponteiro `obj+0x10B8` trocado por linhas próprias (velocidade 224/320/384, registros `0x1A..0x1C` do Ryu). Colisão: halfword `0x80044654` do overlay do lado = −104 (alto, y −408) ou +59 (baixo, −245). Desenho no punho do Sagat (calculado pelo esqueleto no quadro de soltura: −367 alto, −230 baixo; o mesmo método dá −305,6 para o Ryu, onde o Hadou-Ken aparece em −304): `obj+0xAE` = 41 / 15, gravado na criação. Para a bola não nascer no peito (média das mãos, regravada a cada quadro em `0x8004B798`) nem passar 1 quadro em −304 no lançamento (`0x8004B5F0`), essas duas gravações do código da bola recebem `nop` no lado do Sagat (com guarda); essa rotina passa a rodar no interpretador quando a bola é do Sagat. O sprite ainda é o do Hadou-Ken (tarefa futura).
 - **Sempuu-Kyaku desligado:** no modo 0x12 o Ryu troca o chute médio em pé (estado 4) pelo estado 0x12 com → (`0x800446A4..0x800446B0`). No lado do Sagat o estado 0x12 vira cópia do 4 (`0x800432AC` → `0x800447F8`, `0x800432D4` → `0x31B`, `0x80043320` → `0x0A040000`): →+MK dá o chute médio normal. O Ryu não tem outro golpe de comando no α.
-- **Diferenças em relação ao EX2:** `+0x151A/+0x151C` do Blow = `0x0E` (constante do Shoryu do α; o EX2 usa 9 em outra escala); vozes pelos índices do Ryu; o som `0x2A` do Shot foi omitido; `+0x15C2` (sempre 100 nos especiais) não faz falta.
+- **Diferenças em relação ao EX2:** `+0x151A/+0x151C` do Blow = `0x0E` (constante do Shoryu do α; o EX2 usa 9 em outra escala); vozes: as do Sagat (Shot 4, Blow 0, Crush 2, Fake `0xE`); o som `0x2A` do Shot foi omitido; `+0x15C2` (sempre 100 nos especiais) não faz falta.
 - **Ainda do Ryu no lado do Sagat:** supers (próxima etapa, com o espaço morto do Evil Ryu `0x80046C1C..0x8004796F` reservado), o contra-ataque (estado 2) e o golpe que quebra a defesa (Guard Break, próximo item).
 - **Verificação:** `python tools/sagat_special_recipe.py check`; `header`; testes `tools/tests/test_sagat_special_recipe.py` (diferencial EX2 × tradução no simulador `tools/tests/mips_sim.py`, Sempuu-Kyaku, altura da bola quadro a quadro nos dois lados) e `test_ex2_to_alpha.py`. Paridade C × Python do PAC nas 3 roupas (161.476 bytes).
 
@@ -387,8 +387,110 @@ Mesmo mecanismo dos arremessos e dos especiais: `tools/sagat_super_recipe.py` tr
 - **Defeitos do primeiro teste e correção (2026-12-17):**
   1. *Com um Tiger Shot na tela o Cannon saía (animação, flash e voz, 50 de barra) mas a bola era invisível e sem colisão; no EX2 os dois coexistem (Shot e logo depois Cannon = 2 hits) e o Cannon sai sempre que houver barra.* Causa: a regra da dupla do Hadou-Ken do Ryu (`0x80045068..0x80045154`, copiada em `ball_slot`): se a outra bola do lado está viva e o bit 7 de `obj+3` está desligado (nada o liga), recusa. O Cannon chamava `ball_slot`, que recusava, e a rotina pulava a criação (`beqz v0, cn_end`) depois de já ter animado, mostrado o flash e pago a barra. O EX2 não tem a regra: slots fixos por tipo (Shot no 1º, Cannon no 2º). Correção: o `cannon` chama `0x80123CA8(lado)` direto (primeiro objeto livre, A ou B). Para os dois sentidos ficarem como no EX2, `ball_slot` (decisão de 236+K e criação do Shot) só recusa quando a OUTRA bola viva é um Tiger Shot (a linha de parâmetros `obj+0x10B8` cai dentro de `LINES_SHOT`; o Cannon tem a própria linha `LINES_CANNON`; nada mais lê essa distinção, o handler da bola só usa a linha para velocidade, vida e registro). A decisão do Hadou-Ken do Ryu (236+P, estado 0) faz a mesma conta em `0x80045100` (`beqz v0,0x80045158`, palavra `0x10400015`); no lado do Sagat vira `j gate` (rotina nova no bloco dos supers, que chama `ball_slot` e volta a `0x80045108` ou `0x80045158`; o atraso `addiu a1,s0,0x135c` roda como antes). Resultado: Shot vivo + Cannon sai; Cannon vivo + Shot sai; dois Shots, não. Dois Cannons de uma vez (um por slot) passam a ser possíveis, ao contrário do EX2 (raro, aceito). A diferença aceita antes ("o Cannon divide o slot com o Tiger Shot") deixou de existir.
   2. *O Tiger Shot alto passava por cima das magias dos outros personagens; no EX2 não acerta agachado mas colide com projéteis.* Causa: o objeto `0x20/0x21` do EX2 tem duas esferas: a de acerto no corpo (centro `+0x12/+0x16/+0x1A`, raio `+0xC2` = `0x20`) e a de choque com outra bola (centro `+0xCE/+0xD0/+0xD2`, raio `+0xD4`: `0x30` no Shot e `0x50` no Cannon; `+0xD0` = y do corpo + `0x20` nas variantes altas e = y do corpo nas baixas, `0x800329B8..0x800329DC`). No alpha as duas colisões leem o mesmo y (`+0x16`) e o mesmo raio (`+0x10C0`); subir o Shot para −408 o afastou da bola do Ryu (−304) além do alcance. Correção, sem tocar em acerto e desenho: o código do Sagat grava dois bytes por bola nas sobras do stride do objeto (`+0x10C2` = deslocamento y do choque, s8: `+0x20` nas altas e no Cannon, 0 no Shot baixo; `+0x10C3` = raio de choque: `0x30` Shot, `0x50` Cannon; nada no EXE nem no overlay do Ryu lê esses dois bytes) e o plugin tem dois ganchos de instrução em torno da passagem bola × bola (`0x80122900`, o `jal 0x80122404`, palavra `0x0C048901`, e `0x80122908`, o `lui a0,0x1F80` seguinte, `0x3C041F80`; `[recompiler] mod_instruction_sites` em `game.toml`). O primeiro soma o deslocamento ao `+0x16` e troca `+0x10C0` pelo raio de choque; o segundo devolve os valores exatos (y módulo 2^16, raio guardado). Só atinge as duas bolas dos lados em que o Sagat foi escolhido, vivas, com o bit 1 de `+0x10C1` e `+0x10C3` != 0; bolas do Ryu e de outros lutadores ficam intactas e nada fica alterado fora da janela (`sagat_ball_shock.h`; contador `sagat.ball_shock`). O Shot baixo continua precisando do gancho só pelo raio (dy = 0; `0x30` em vez de `0x20`). Cálculo esperado contra o Hadou-Ken do Ryu (−304): Shot alto 72 de distância vertical < `0x30` + `0x20` = 80 (colide); Cannon 88 < `0x50` + `0x20` = 112. Se o choque ficar alto demais, os valores são dois parâmetros da receita (`SHOCK` em `sagat_special_recipe.py`).
-- **Diferenças em relação ao EX2 (aceitas):** efeito simples `0x19` (raios amarelos do GB; a tabela do alpha só vai até `0x18`) e efeito `0x2A` (faíscas) omitidos, as partículas do Ryu fazem o papel; flag `+0x70 & 0x10000`, `+0x17E6` e `0x801AB688` (campos só do EX2) omitidos; deslocamento (30,30,0) e a fita de 5 segmentos do efeito `0x10` (o rastro do alpha parte do osso); escala `+0x15C2` (no Raid o EX2 roda os quadros 1..12 a 200%: no alpha o início do golpe é mais lento); som `0x2A` do Cannon; efeito de modelo `0x80031AA8(0x53)` do quadro 69 do Raid (aparência não estudada); sprites (o Ryu); vozes pelos índices do Ryu (GB `0x10`, Cannon `0xB`, Raid `0xD` no quadro 3, Cyclone `9` no quadro 1: provisórias, até a etapa de vozes); `+0x151A/+0x151C` do Cannon = 7 (constante do Shinku-Hado; o EX2 usa 14) e do Raid (1) e do Cyclone (8) iguais aos do EX2; raio crescente da bola no acerto; reação `0x11` do GB é a do alpha; o comando do Cyclone (236236+K em vez de 214214+P do EX2) e o Tatsumaki aéreo do Ryu desligado no Sagat; contador de rodadas do Cyclone no rascunho (não no `+6`).
+- **Diferenças em relação ao EX2 (aceitas):** efeito simples `0x19` (raios amarelos do GB; a tabela do alpha só vai até `0x18`) e efeito `0x2A` (faíscas) omitidos, as partículas do Ryu fazem o papel; flag `+0x70 & 0x10000`, `+0x17E6` e `0x801AB688` (campos só do EX2) omitidos; deslocamento (30,30,0) e a fita de 5 segmentos do efeito `0x10` (o rastro do alpha parte do osso); escala `+0x15C2` (no Raid o EX2 roda os quadros 1..12 a 200%: no alpha o início do golpe é mais lento); som `0x2A` do Cannon; efeito de modelo `0x80031AA8(0x53)` do quadro 69 do Raid (aparência não estudada); sprites (o Ryu); vozes: as do Sagat desde a etapa 6 (GB `0xC`, Cannon 5, Raid 6 no quadro 3, Cyclone 4 no quadro 1); `+0x151A/+0x151C` do Cannon = 7 (constante do Shinku-Hado; o EX2 usa 14) e do Raid (1) e do Cyclone (8) iguais aos do EX2; raio crescente da bola no acerto; reação `0x11` do GB é a do alpha; o comando do Cyclone (236236+K em vez de 214214+P do EX2) e o Tatsumaki aéreo do Ryu desligado no Sagat; contador de rodadas do Cyclone no rascunho (não no `+6`).
 - **Verificação:** `python tools/sagat_super_recipe.py check` (alvos de desvio e chamada, atraso de carga, os dois blocos e a área morta do Evil nos dois lados, guardas por palavra e por hash, idempotência, nenhuma referência do EXE/overlay à área nova do bloco 1, nenhum acesso ao vetor do motor, pilha, tabelas 236236+K e 214214+K contra o EX2 e o Ryu, os dados do Raid e do Cyclone byte a byte contra o EX2, as jump tables eliminadas e os no-ops, os estados 6/7/8..15 do Ryu, a palavra do Tatsumaki aéreo, linhas e altura do objeto `0x21`, rastro/osso 18); `header` regenera o `.h`; `list`. Testes `tools/tests/test_sagat_super_recipe.py` (Cannon com o slot real e Shot vivo, `gate`, bytes de choque; diferencial EX2 × tradução no `mips_sim` para o GB, o Cannon, **o Raid e o Cyclone** (as mesmas chamadas, ids, lojas nos campos e objeto do flash, até a postura, 3 rodadas); `gb_pay` contra o `0x801AB804` do disco; a bola do Cannon no handler do Ryu nos dois lados; decisão `sdecide` com a máscara e sem teste de bola, o Cyclone antes da decisão do Ryu (disparou: `RYU_DECIDE` não roda; não disparou: roda com a0 = lutador); a decisão do Ryu com o bloco aéreo desligado; a guarda por hash da área morta), `test_ex2_to_alpha.py` (registro 101 e a regra 10) e `test_ex2_fighter_parity.py` (compila `ex2_fighter.c` com o gcc e compara o PAC e os ids/slots citados com os do Python nas 3 roupas); `tools/tests/test_sagat_ball_shock.py` compila `sagat_ball_shock.h` com o gcc contra uma memória falsa (janela aplicar/desfazer, lados, bolas sem marca, giro de 16 bits) e confere sítios, palavras do EXE e o registro no plugin. Paridade C × Python do PAC nas 3 roupas: zero diferenças (161.604 bytes; só se acrescentaram os ids `0x35C..0x35F`, os registros `102..112` e as esferas `168..185`) e os mesmos ids/slots.
+
+## Etapa 6: vozes do Sagat (2026-12-17)
+
+Implementada e conferida estaticamente (receitas, testes, compilação sintática do plugin). **Falta a conferência no jogo** (lista no fim da seção). O Sagat passa a falar com o banco de som do EX2 (`PLSND/P16S.PAC`) e com as linhas de voz e de dor do EX2; o Ryu normal, o Evil Ryu e os demais lutadores não mudam (o banco, as linhas e os índices de cada um continuam os do jogo). Sem o disco do EX2 nada muda.
+
+### Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `tools/sagat_voice_recipe.py` / `sagat_voice_recipe.h` | Receita nova: bloco de código dos normais, troca de uma palavra, tabela das chamadas do α que o Sagat ainda recebe, sorteios de vitória e a auditoria (o `check` exige que cada `jal` de voz do disco esteja numa tabela) |
+| `tools/sagat_{throw,special,super}_recipe.py` e `.h` | Só os índices de voz (`VOICES`); o `check` da receita das vozes compara cada um com o `addiu a2` do overlay do EX2 |
+| `ex2_fighter.c` / `.h` | `ex2_voice`: lê do disco do EX2 o banco, as linhas de voz e as de dor (nenhum byte do EX2 fica no repositório) |
+| `extra_characters.c` | Três ganchos de instrução e a gravação do bloco (`sagat_bank_hook`, `sagat_voice_line`, `sagat_pain_line`, `sagat_apply_voice`) |
+| `game.toml` | `mod_instruction_sites` ganhou `0x801683D8`, `0x801687A8`, `0x80168A4C` (o código gerado precisa ser regenerado) |
+| `tools/tests/test_sagat_voice_recipe.py`, `test_ex2_fighter_parity.{c,py}` | Testes (simulação do bloco, tabela, cabeçalho em dia, paridade do `ex2_voice` com o disco) |
+
+### Como funciona
+
+- **Banco de som.** O carregador de banco do α (`0x80168348(id, slot)`; slot 2 = lado 1, slot 3 = lado 2; chamado de `0x8018E7D8`/`0x8018E7E8` e `0x8018E360`/`0x8018E370`) lê `SND/PxxS.PAC` (`SND/P0CS.PAC` para o Ryu) em `0x8008CA00`, copia o cabeçalho VAB (`[u32 8][u32 deslocamento do corpo][VAB "pBAV"][corpo]`, cabeçalho em `0x801B4464[slot]`, 8 KB), abre com `0x801A6A80` e envia o corpo à SPU com `0x801A71B4`. O gancho em `0x801683D8` (a primeira instrução depois da leitura, `lui s2,0x8008`; `s1` = slot, `s3` = id) troca o conteúdo do buffer pelo arquivo do EX2 quando o lado é o do Sagat (id `0x0C`, escolha confirmada, Versus). O arquivo do Sagat tem `0x1E6F8` bytes (124.664), 61 setores, o mesmo espaço do maior banco do α (`SND/P0AS.PAC`, 124.504, 61 setores); cabeçalho `0xE20` bytes e corpo de 121.040 (o do α chega a 120.368). O buffer `0x8008CA00` é rascunho: o PAC e o overlay do lado 2 (`0x80098200` e `0x8008CA00`) caem dentro dos 61 setores, então o carregamento dos sons vem antes deles (deduzido da disposição da memória; o gancho do overlay, `0x8018ED60`, confere no jogo com o contador `sagat.voice_lines`).
+- **Linhas de voz.** `0x80168788(id, lado, índice, 0)` lê `0x801B4DE0 + 4 * id` (ponteiro) e depois 4 bytes por índice `{programa, tom, nota, volume|flag}`; o banco usado é o do `lado`. O Sagat do EX2 tem 19 linhas (índice `i < 16` = programa 0 tom `i`; 16..18 = programa 1 tons 0..2, nota `0x3C`, volume `0xFF`), lidas na hora do `SLUS_011.05` (`0x801D7CF8 + 4 * 0x16`). O gancho em `0x801687A8` (`lw a0,($at)`) só age quando o id é `0x0C` e o lado é um Sagat com banco trocado: aponta `$at` para uma célula que guarda o ponteiro das linhas dele e, se a chamada vem de código do α, troca o índice pela tabela `sv_remap` (abaixo). O Ryu do outro lado lê `0x801B4DE0[0x0C]` como sempre.
+- **Dor.** `0x80168A28(lutador, força)` lê `0x801B4E64 + 16 * id + 4 * força` (força 0..2 por golpe, 3 = nocaute). O gancho em `0x80168A4C` (o `addiu a1,a1,0x4E64`) desloca a base para as quatro linhas do Sagat (`0x801D7E24 + 16 * 0x16` do EX2): `{0,0xF,0x3C,0x38}`, `{0,0xF,0x3C,0x50}`, `{1,0,0x3C,0x50}`, `{1,1,0x3C,0x6F}` (leve, médio, forte, nocaute).
+- **Onde ficam os dados.** Na cauda livre da janela do overlay, depois do bloco das supers (`0x8004E300`; lado 2 `0x80097D00`): código (28 palavras) e, `0x80` bytes depois, a célula (`+0`), as 4 linhas de dor (`+0x10`) e as linhas de voz (`+0x20`, 20 entradas: as 19 do EX2 e a `0x13` muda, `{0,0,0x3C,0}`, que toca com volume 0). Termina em `0x8004E3F0`, bem antes do PAC (`0x8004E800`). Gravado no mesmo passo dos golpes (depois da leitura do overlay) e só no lado do Sagat; o `check` confere que não pisa nos blocos das outras receitas.
+- **Chamadas do próprio Sagat** (as receitas) já pedem índices do EX2 e passam sem mudar: o gancho reconhece o endereço de retorno dentro das faixas das receitas (`sv_own`: bloco 2 das supers `0x80046C20..0x80047970` e a janela livre `0x8004C800..0x8004E800`, com o lado 2 normalizado por `0x49A00`). Chamadas de outro lugar que não estejam em `sv_remap` tocam o índice `0x13` (mudo), nunca um índice do Ryu sobre as linhas do Sagat.
+
+### Tabela golpe -> índice EX2 (`VOICES` das receitas, conferido com o overlay do EX2)
+
+| Golpe | Índice | Chamada no EX2 (`OVL/PL16_1.OVL`) |
+|---|---|---|
+| Arremesso de soco: pega / arremessa | `0xA` / `9` | `0x80030EC4` / `0x80030EE8` |
+| Arremesso de chute: pega; fim da joelhada (contagem < 2 / senão) | `0xA`; `0xB` / `0xA` | `0x80031124`, `0x800311C0`, `0x80031244` |
+| Tiger Shot e Ground Tiger Shot | 4 | `0x8002F00C` |
+| Tiger Blow | 0 | `0x8002F1EC` |
+| Tiger Crush | 2 | `0x8002F510` |
+| Tiger Fake | `0xE` | `0x80030D40` |
+| Guard Break | `0xC` | `0x8002EE20` |
+| Tiger Cannon | 5 | `0x8002F80C` |
+| Tiger Raid | 6 | `0x8002FA8C` |
+| Tiger Cyclone | 4 | `0x8002FD9C` |
+| Soco forte e chute forte em pé (quadro 6) | `0xD` | tabela de normais |
+| Chute médio no ar (quadro 3) | `0xE` | tabela de normais |
+| Vitória de round (sorteio `{0,1,3}`) / da luta (`{1..5}`) | | `0x8002C64C` / `0x8002C654` |
+| Provocação | `0x12` | `0x800315B4` (o EX2 só fala se o oponente não é o Ryu; aqui fala sempre) |
+
+O arremesso de soco usa `VOICE_GRAB = 0xA` e `VOICE_THROW = 9`; o de chute usa `VOICE_GRAB = 0xA` e, no fim da joelhada, `VOICE_KNEE = 0xB` (contagem < 2) ou `VOICE_GRAB = 0xA`. O Ground Tiger Cannon (índice 8 no EX2) foi retirado do Sagat. Índices sem golpe fixo: 1 e 3 (só nos sorteios de vitória), 7 (o EX2 não o usa no overlay; o executável do α o pede no super, ver a auditoria) e `0xF`, `0x10`, `0x11` (as linhas de dor e de nocaute, tocadas pela função de dor).
+
+### Normais com voz (o α não tem)
+
+A rotina de normais do Ryu (`0x800446C0`..`0x80044790`, modo `0x12`) toca só o som (`0x801690D4`, tabela de 4 bytes em `0x800432D8`). A tabela de normais do EX2 (`0x8002C180`, 6 bytes por estado) acrescenta quadro e índice da voz; só três estados têm voz: 2 e 5 (soco forte e chute forte em pé, `0x31A`/`0x31C` do α = `0x30D`/`0x310` do EX2) no **quadro 6, índice `0xD`**, e 16 (chute médio no ar, `0x20E` = `0x315`) no **quadro 3, índice `0xE`**. Os estados têm o mesmo número nos dois jogos (conferido pelas animações em `MAPPINGS`). No lado do Sagat o `lbu v0,0x1517(s0)` de `0x8004477C` (palavra conferida, depois do som; o `nop` e o `sll` seguintes também) vira um `j` para o bloco novo, que repete o `lbu`, compara estado e quadro (`+0x1DA`), chama a voz uma vez e volta a `0x80044784`.
+
+### Auditoria das chamadas de voz do α (`jal 0x80168788`)
+
+O overlay do Ryu (`OVL/PL0C_1.OVL`, o mesmo código no lado 2 com +`0x49A00`) tem 23 chamadas e o executável tem 5. O `check` de `sagat_voice_recipe.py` falha se alguma chamada do disco não estiver em exatamente uma das três tabelas abaixo.
+
+**Alcançáveis pelo Sagat (consertadas pelo gancho em `0x801687A8`, por endereço de retorno e índice pedido):**
+
+| Chamada (retorno) | Rotina e uso | Pede | Sagat |
+|---|---|---|---|
+| overlay `0x80048414` | vitória `0x8004823C`, estado 2 (pose `0x324` -> `0x306`, round), contador 1 | `0x13` | sorteio `{0,1,3}` |
+| overlay `0x80048608` | idem, estado 1, contador `0xA` | `0x15` | sorteio `{0,1,3}` |
+| overlay `0x80048608` | idem, estado 2, contador `0x3C` (2ª fala) | `0x14` | mudo (`0x13`) |
+| overlay `0x80048608` | idem, estados 3/4, fim da `0x328` (2ª fala) | 8 | mudo |
+| overlay `0x80048608` | ramos de outro lutador (`id != 0xC`), inalcançáveis | `0x11`, `0x13` | mudo |
+| overlay `0x80048590` | idem, estados 3/4 (pose `0x327` -> `0x307`, luta), quadro `0x17` | 5 | sorteio `{1..5}` |
+| overlay `0x80048590` | idem, estado 8, contador `0x25` (2ª fala) | `0x12` | mudo |
+| overlay `0x800484C8` | idem, estado 8, contador 1 | `0x11` | sorteio `{1..5}` |
+| executável `0x801428C8` | objeto de efeito do super (`0x801427EC`, `+0xB8` = lutador) | 7 | mudo (o grito do super já vem da receita) |
+| executável `0x80162EC0` | objeto de corte do super (`0x80162D68`, modo `0x13`) | 7 | mudo (idem) |
+| executável `0x80155508` | estado 16 do modo `0x13` (`0x8015547C`: anim `0x324`, 80 quadros), provocação | `0x11` | `0x12` (provocação) |
+
+**Não alcançáveis (despacho trocado pelas receitas, comando neutralizado ou só da Sakura), 18 de 23 + 2 de 5:** `0x80044A28` (estado `0x12` dos normais, Sempuu-Kyaku, trocado por cópia do estado 4); `0x80045684` (estado 0/4: Hadouken); `0x8004583C` (estado 1: Shoryuken); `0x80045B2C` (estado 2: Guard Break do Ryu); `0x80045D6C`, `0x80045EC4`, `0x8004616C`, `0x800462F8` (estado 3: Tatsumaki); `0x800464D4`, `0x80046548`, `0x800465A4` (estado 5: Shinku-Hadou-Ken); `0x80046810`, `0x80046948` (estados 6 e 7); `0x80046D14`, `0x80046F94`, `0x80047020` (estado 8: só o Evil Ryu, comando neutralizado e área reescrita); `0x80047190` (estado 9); `0x80047A60` e `0x80047CE0` (arremessos do Ryu). No executável `0x80153EE8` e `0x80154024` só valem para o id `0x19` (Sakura; tabela por id em `0x801ABEE4`). Se algo disso fosse alcançado o gancho tocaria a linha muda e contaria `sagat.voice_unmapped`.
+
+**Dor** (`0x80168A28`): as duas chamadas, `0x801523BC` (força 0..2) e `0x8015C654` (força 3, nocaute), recebem o lutador e passam pelo gancho de `0x80168A4C`. O overlay do Ryu não a chama.
+
+### Diferenças aceitas em relação ao EX2
+
+- Volume: as linhas vêm do EX2 (volume `0xFF` e fator 7), o α usa `0xEF`/fator 6 nas do Ryu; o Sagat fica um pouco mais alto que o Ryu.
+- A fala da vitória toca no começo da pose (contador 1, `0xA` ou quadro `0x17`) e não no quadro 26 ou 60 do EX2; a pose A (`0x306`) sorteia `{0,1,3}` e a B (`0x307`) `{1..5}`, como as duas poses do EX2. O sorteio é do plugin (xorshift), não do jogo.
+- A provocação fala sempre (o EX2 não fala contra o Ryu). Os dois gritos genéricos do α no super (índice 7) ficam mudos: a voz do super é a da receita.
+- Os sons de golpe (`0x801690D4`, banco global) continuam os do α; o som `0x2A` do Shot segue omitido.
+- A Kairi do EX2 e os outros lutadores ainda não têm voz própria (etapa futura; o processo é o mesmo: banco `PLSND/PxxS.PAC` e linhas de `0x801D7CF8`/`0x801D7E24`).
+
+### O que observar no jogo
+
+Contadores do mod (`mod_counters`): `sagat.voice_bank` (1 por lado com Sagat a cada carga), `sagat.voice_lines`, `sagat.voice_normals_patched`; em falha, `sagat.voice_failed`, `sagat.voice_write_failed`, `sagat.voice_guard`, `sagat.voice_normals_guard`. Durante a luta: `sagat.voice_played` (cada voz do Sagat), `sagat.voice_remapped` (chamadas do α consertadas) e **`sagat.voice_unmapped`** (deve ficar em 0 ou só contar o que a auditoria não previu), `sagat.pain_played`.
+
+Sites para rastrear na porta de debug: `0x80168788` (a0 = `id * 4` depois do `sll`, a1 = lado, a2 = índice, `ra`) e `0x80168A28` (a0 = lutador, a1 = força), no lado do Sagat, e a rotina de vitória `0x8004823C` (`+5`, `+6`, `+0x139C`).
+
+1. Sagat contra Ryu e Sagat contra Sagat: o Ryu continua com a voz dele; o Sagat fala com a do EX2 em cada golpe da tabela acima, nos dois lados.
+2. Vitória de round e de luta com cada pose (sorteio); ver se há uma fala só por pose e se as poses do α que o Sagat usa batem com a tabela (estados 1 e 2 = `0x306`, 3 e 4 = `0x307`; o estado 8 não foi identificado).
+3. Provocação (estado 16): confirmar que é a provocação e que toca uma vez; supers (Cannon, Raid, Cyclone, Guard Break): uma fala só, sem o grito de índice 7 do α.
+4. Dor leve, média, forte e nocaute: os quatro sons do Sagat.
+5. A SPU: o corpo do Sagat (121.040) é 672 bytes maior que o do maior banco do α; com Sagat contra Sagat a memória de som deve caber (se um lado ficar sem voz, o `vab id` de `0x801C05B0[slot]` ficou `-1`).
+
+### Riscos
+
+- O `lw`/`addiu` ganchados são instruções do executável: o código gerado precisa ser regenerado (`mod_instruction_sites`) antes de testar.
+- O estado 8 da rotina de vitória e o estado 16 do modo `0x13` foram classificados pela leitura do código, não por execução; os rótulos "provocação" e "luta" podem estar trocados (mudam só o sorteio).
+- A SPU pode não ter 1.344 bytes de folga no Sagat contra Sagat (ver acima).
+
+### Verificação (2026-12-17)
+
+`python tools/sagat_{throw,special,super,voice}_recipe.py check`; `python -m unittest tools/tests/test_sagat_*_recipe.py tools/tests/test_ex2_to_alpha.py tools/tests/test_ex2_fighter_parity.py`; compilação sintática de `extra_characters.c` e `ex2_fighter.c` (`gcc -fsyntax-only -std=gnu11 -Wall -Wextra`). O build pesado e as rotas ficam para o operador.
 
 ## Fatos úteis sobre o EX2
 

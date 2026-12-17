@@ -3,6 +3,7 @@ converte o Sagat do disco do EX2 nas tres roupas e compara byte a byte com o PAC
 slots que as receitas citam (arremessos, especiais e supers: Guard Break, Raid e Cyclone, ids extras e a regra 10 de registros)
 saem iguais nos dois. Pula sem gcc ou sem os discos."""
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -70,6 +71,22 @@ class Parity(unittest.TestCase):
         self.assertEqual(want_super, "0x340 0x34D 0x35C 0x34E 0x35D 0x35E 0x35F")
         self.assertEqual(su_recs, [101])
         self.assertEqual(built[0]["golpes"]["registros_cannon"], {9: 101})
+        # a voz do Sagat (ex2_voice): o banco, as linhas de voz e as de dor, lidos de novo aqui direto do disco e do executavel
+        bank = T.read_disc(T.DISC_E, "PLSND/P16S.PAC")
+        self.assertEqual(lines[12], f"voz banco {len(bank)} vh {struct.unpack_from('<I', bank, 4)[0] - 8} linhas 19", lines[12])
+
+        def exe_at(addr, n):
+            return exe_e[addr - 0x80130000 + 0x800:][:n]
+
+        first = struct.unpack("<I", exe_at(0x801D7CF8 + 4 * 0x16, 4))[0]
+        want = [exe_at(first + 4 * i, 4) for i in range(19)]
+        self.assertEqual(exe_at(first + 4 * 19, 1), b"\xff")                        # a lista acaba no programa 0xFF
+        self.assertEqual(lines[13].split()[1:], [w.hex().upper() for w in want], lines[13])
+        self.assertEqual([w[:2] for w in want[:16]], [bytes((0, i)) for i in range(16)])     # programa 0, tons 0..15
+        self.assertEqual([w[:2] for w in want[16:]], [bytes((1, i)) for i in range(3)])      # programa 1, tons 0..2
+        pain = exe_at(0x801D7E24 + 16 * 0x16, 16)
+        self.assertEqual(lines[14].split()[1:], [pain[4 * i:4 * i + 4].hex().upper() for i in range(4)], lines[14])
+        self.assertEqual(lines[15], "voz_id_invalido 0", lines[15])
 
 
 if __name__ == "__main__":

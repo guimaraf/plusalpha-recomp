@@ -80,5 +80,22 @@ int main(int argc, char** argv) {
         free(ref);
         ex2_pac_free(&out);
     }
+    {   /* voz do Sagat: banco e linhas (ex2_voice) */
+        Ex2Voice v;
+        const char* why;
+        if (!ex2_voice(&d, 0x16, &v, &why)) {
+            printf("voz falhou: %s\n", why);
+            return 1;
+        }
+        printf("voz banco %u vh %u linhas %u\n", v.bank_size, v.vh_size, v.nlines);
+        printf("voz_linhas");
+        for (uint32_t i = 0; i < v.nlines; ++i) printf(" %02X%02X%02X%02X", v.line[i][0], v.line[i][1], v.line[i][2], v.line[i][3]);
+        printf("\nvoz_dor");
+        for (int i = 0; i < 4; ++i) printf(" %02X%02X%02X%02X", v.pain[i][0], v.pain[i][1], v.pain[i][2], v.pain[i][3]);
+        printf("\n");
+        const char* none;
+        Ex2Voice bad_voice;
+        printf("voz_id_invalido %d\n", ex2_voice(&d, 0x40, &bad_voice, &none));
+    }
     return bad;
 }

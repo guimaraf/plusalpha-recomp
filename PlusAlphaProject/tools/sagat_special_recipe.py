@@ -173,7 +173,9 @@ SPECIAL_EX2_EXTRAS = (("ANIM_BLOW_M", 0x31E), ("ANIM_BLOW_H", 0x31F), ("ANIM_BLO
 SPECIAL_EX2_RECS = (0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x52, 0x53, 0x54)   # registros so das entradas dos ids extras
 SPECIAL_ANIM_ORDER = tuple(n for n, _ in SPECIAL_EX2_ANIMS) + tuple(n for n, _ in SPECIAL_EX2_EXTRAS)
 
-VOICES = {"VOICE_SHOT": 0xB, "VOICE_BLOW": 0xC, "VOICE_CRUSH": 7, "VOICE_FAKE": 0xB}   # indices de voz do Ryu no alpha
+# Indices de voz do Sagat nas linhas do EX2 (EX2 0x801B6488(id, lado, indice, 0) em 0x8002F00C Tiger Shot e Ground Tiger Shot = 4,
+# 0x8002F1EC Tiger Blow = 0, 0x8002F510 Tiger Crush = 2, 0x80030D40 Tiger Fake = 0xE); o plugin troca as linhas do Ryu pelas dele.
+VOICES = {"VOICE_SHOT": 4, "VOICE_BLOW": 0, "VOICE_CRUSH": 2, "VOICE_FAKE": 0xE}
 BALL_HEIGHT = {"HEIGHT_HIGH": -104, "HEIGHT_LOW": 59}                                   # u16 de 0x80044654 (ver o doc)
 # Colisao da bola = y do dono - 0x130 + u16: -408 (alta) e -245 (baixa). Desenho = colisao + +0xAE; o dono grava +0xAE ao
 # criar a bola (e a cada tique dos subestados 3 e 4) para por o desenho no punho: -367 - (-408) = 41 e -230 - (-245) = 15

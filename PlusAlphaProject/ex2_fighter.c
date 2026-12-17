@@ -1436,6 +1436,62 @@ void ex2_pac_free(Ex2Pac* pac) {
     memset(pac, 0, sizeof(*pac));
 }
 
+#define EX2_VOICE_TABLE  0x801D7CF8u   /* id * 4 -> pointer to the voice lines */
+#define EX2_PAIN_TABLE   0x801D7E24u   /* id * 16 -> four pain lines */
+
+static int voice_line_ok(const uint8_t* line, uint32_t programs) {
+    return line[0] < programs && line[1] < 16u;      /* program of the bank, tone 0..15 */
+}
+
+int ex2_voice(const Ex2Disc* disc, uint32_t ex2_id, Ex2Voice* out, const char** reason) {
+    static const char hex[] = "0123456789ABCDEF";
+    const uint8_t* exe;
+    const uint8_t* bank;
+    uint32_t exe_size, bank_size;
+    char path[40];
+    memset(out, 0, sizeof(*out));
+    *reason = "";
+    if (!disc || ex2_id > 0x1Fu) { *reason = "id"; return 0; }
+    if (!ex2_find_file(disc, EX2_EXE, &exe, &exe_size)) { *reason = "exe"; return 0; }
+    memcpy(path, "PLSND/P00S.PAC", 15);
+    path[7] = hex[(ex2_id >> 4) & 15];
+    path[8] = hex[ex2_id & 15];
+    if (!ex2_find_file(disc, path, &bank, &bank_size)) { *reason = "bank"; return 0; }
+    /* [u32 8][u32 offset of the body][VAB header "pBAV" ...][body]: what the alpha's loader (0x80168348) expects */
+    if (bank_size < 0x1000u || bank_size > EX2_BANK_MAX || rd32(bank) != 8u || memcmp(bank + 8, "pBAV", 4) != 0) {
+        *reason = "bank format";
+        return 0;
+    }
+    const uint32_t body = rd32(bank + 4);
+    const uint32_t programs = rd16(bank + 8 + 18);
+    if (body <= 8u + 0x20u + 0x800u || body > bank_size || body - 8u > EX2_VH_MAX || programs == 0 || programs > 16u) {
+        *reason = "bank header";
+        return 0;
+    }
+    out->bank = bank;
+    out->bank_size = bank_size;
+    out->vh_size = body - 8u;
+    const uint8_t* cell = exe_ptr(exe, exe_size, EX2_VOICE_TABLE + 4u * ex2_id, 4);
+    if (!cell) { *reason = "voice table"; return 0; }
+    const uint32_t first = rd32(cell);
+    for (uint32_t i = 0; i < EX2_VOICE_LINES_MAX; ++i) {
+        const uint8_t* line = exe_ptr(exe, exe_size, first + 4u * i, 4);
+        if (!line) { *reason = "voice lines"; return 0; }
+        if (line[0] == 0xFFu) break;                               /* the list ends with program 0xFF */
+        if (!voice_line_ok(line, programs)) { *reason = "voice line"; return 0; }
+        memcpy(out->line[i], line, 4);
+        out->nlines = i + 1u;
+    }
+    if (out->nlines == 0 || out->nlines >= EX2_VOICE_LINES_MAX) { *reason = "voice line count"; return 0; }
+    const uint8_t* pain = exe_ptr(exe, exe_size, EX2_PAIN_TABLE + 16u * ex2_id, 16);
+    if (!pain) { *reason = "pain table"; return 0; }
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (!voice_line_ok(pain + 4u * i, programs)) { *reason = "pain line"; return 0; }
+        memcpy(out->pain[i], pain + 4u * i, 4);
+    }
+    return 1;
+}
+
 #define FAIL(why) do { *reason = (why); goto done; } while (0)
 
 int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const Ex2Slot* slot,

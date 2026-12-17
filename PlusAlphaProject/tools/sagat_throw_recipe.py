@@ -41,8 +41,8 @@ nova (SCRATCH, 0x20 bytes depois das tabelas); o soco o enderecam por s2 e o chu
 O que NAO foi traduzido (decidido, documentado em docs/IMPORTAR_LUTADOR_EX2.md):
   - a camera dos arremessos (0x801530B8 com tabelas do overlay do EX2): o alpha tem outro sistema de camera;
   - a escala de tempo +0x15C2 (as joelhadas aceleram de 130% a 200% conforme os botoes): o alpha nao tem o campo;
-  - voz e som: as vozes do Sagat nao existem no banco do slot; usam-se os indices do Ryu no alpha (voz 6 e 8) e o
-    som de golpe pelo mesmo indice posicional (7);
+  - som de golpe: o indice posicional 7 (o mesmo das joelhadas do EX2); as vozes sao as do Sagat (banco PLSND/P16S.PAC do
+    EX2 no lugar do banco do Ryu, so no lado dele; ver docs/IMPORTAR_LUTADOR_EX2.md, etapa 6), nos indices do EX2 (VOICES);
   - o toque no chao da reacao 0x56 do EX2 (o registro 0 do Sagat vira a reacao 0x45 do alpha; a velocidade que a
     partida da 0x56 dava e dada pelo proprio soco).
 
@@ -106,7 +106,10 @@ ANIM_FROM_EX2 = {   # id do alpha <- animacao do EX2 (ex2_anims.MAPPINGS)
 }
 THROW_ANIM_EX2 = (0x326, 0x327, 0x329, 0x32A)    # os ids extras servidos (Ex2Pac.throw_anim)
 THROW_REC_EX2 = (0, 1, 2, 0x11)                  # registros copiados (Ex2Pac.throw_rec)
-VOICES = {"VOICE_GRAB": 6, "VOICE_THROW": 8}     # indices de voz do Ryu no alpha (os que o soco e o chute dele usam)
+# Indices de voz do Sagat nas linhas do EX2 (a tabela `0x801D7CF8[0x16]` do SLUS_011.05; o plugin poe essas linhas no lugar das
+# do Ryu so no lado do Sagat): soco = pega 0xA e arremessa 9; chute = pega 0xA e, no fim de cada joelhada, 0xB (menos de 2
+# rodadas de botoes) ou 0xA (senao). Chamadas do EX2: 0x80030EC4/0x80030EE8 (soco), 0x80031124, 0x800311C0 e 0x80031244 (chute).
+VOICES = {"VOICE_GRAB": 0xA, "VOICE_THROW": 9, "VOICE_KNEE": 0xB}
 SFX_HIT = 7                                      # som de golpe: indice que o EX2 usa nas joelhadas
 BONES = {"BONE2": 2, "BONE3": 3, "BONE12": 12}   # ossos onde nascem os efeitos (EX2 +0x3FC, +0x4D4, +0xC6C)
 BONE_ALPHA = (0x244, 0xC0)
@@ -427,7 +430,7 @@ k_l3:                               # subestado 3 (e continuacao do 2): contagem
     nop
     slti  v0, v0, 2
     bnez  v0, k_d
-    addiu a2, zero, VOICE_THROW
+    addiu a2, zero, VOICE_KNEE
     addiu a2, zero, VOICE_GRAB
 k_d:
     move  a3, zero

@@ -67,7 +67,7 @@ O que NAO foi traduzido (decidido):
   - efeito 0x2A (faiscas no pe, `0x801AB804`): no lugar, as particulas do Ryu (0x8015C000, id 0x1C) no osso 18;
   - deslocamento (30, 30, 0) do efeito 0x10 e a fita de 5 segmentos: o rastro do alpha parte do osso;
   - flag +0x70 & 0x10000, +0x17E6 e 0x801AB688 (campos so do EX2); reacao 0x11: a do alpha;
-  - escala de tempo +0x15C2; som 0x2A do Cannon; sprites (continuam os do Ryu); vozes pelos indices do Ryu (GB 0x10, Cannon 0xB);
+  - escala de tempo +0x15C2; som 0x2A do Cannon; sprites (continuam os do Ryu); vozes: as do Sagat (GB 0xC, Cannon 5);
   - +0x151A/+0x151C do Cannon (14 no EX2): 7, a constante do Shinku-Hado do alpha (o GB nao as grava, nos dois jogos);
   - slots fixos por tipo do EX2 (Shot no 1o, Cannon no 2o): no alpha o Cannon pega o objeto livre do lado direto (0x80123CA8, como o
     Shinku-Hado do Ryu) e o Shot so e recusado quando a OUTRA bola viva e um Tiger Shot (`ball_slot` dos especiais e, na decisao do
@@ -79,8 +79,8 @@ O que NAO foi traduzido (decidido):
   - Ground Tiger Cannon (variante baixa, EX2 estado 6, registro 0xA): retirado do Sagat;
   - Tiger Raid: escala de tempo +0x15C2 (200% nos quadros 1..12, que nao existe no alpha: o inicio do golpe e mais lento), o
     efeito de modelo 0x80031AA8(0x53) do quadro 69 e as chamadas no-op 0x801BC944 e 0x801BC94C (`jr ra` no EXE do EX2: os
-    quadros 3, 20, 22, 33, 44 e 52 so tem elas); voz provisoria do Ryu (VOICE_RAID = 0xD, quadro 3);
-  - Tiger Cyclone: voz provisoria do Ryu (VOICE_CYCLONE = 9, quadro 1); o contador de rodadas e do rascunho, nao o +6; o
+    quadros 3, 20, 22, 33, 44 e 52 so tem elas); voz do EX2 (VOICE_RAID = 6, quadro 3);
+  - Tiger Cyclone: voz do EX2 (VOICE_CYCLONE = 4, quadro 1); o contador de rodadas e do rascunho, nao o +6; o
     comando do EX2 (214214+P, estado 8) virou 236236+K por pedido do usuario (o Ryu nao tem 214214+P);
   - Tiger Raid e Tiger Cyclone: o EX2 usa 0x80031A28(8, lado, 0) com +0x3A = 0xE (Raid) e 2 (Cyclone); o do alpha debita os 50.
 
@@ -173,7 +173,9 @@ FOOT_OFFSET = 0x1FC + 0xC0 * FOOT_BONE     # registro do osso 18 em +0x1FC + 0xC
 TRAIL_ID = 10                              # BYTE[0x801B2394 + 10] = 18: o osso que o rastro do alpha usa
 TRAIL_TABLE = 0x801B2394
 PARTICLE_ID = 0x1C                         # id de forma/cor das particulas do GB do Ryu
-VOICES = {"VOICE_GB": 0x10, "VOICE_CANNON": 0xB, "VOICE_RAID": 0xD, "VOICE_CYCLONE": 9}   # indices de voz do Ryu (provisorios)
+# Indices de voz do Sagat nas linhas do EX2 (0x8002EE20 Guard Break = 0xC, 0x8002F80C Tiger Cannon = 5, 0x8002FA8C Tiger Raid = 6,
+# 0x8002FD9C Tiger Cyclone = 4); o plugin troca as linhas do Ryu pelas dele (docs/IMPORTAR_LUTADOR_EX2.md, etapa 6).
+VOICES = {"VOICE_GB": 0xC, "VOICE_CANNON": 5, "VOICE_RAID": 6, "VOICE_CYCLONE": 4}
 RAID_FLASH_BONE, CYCLONE_FLASH_BONE = 0xE, 2        # +0x3A do efeito tipo 8 (EX2 0x8002FA68 e 0x8002FD6C)
 SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFFSET": FOOT_OFFSET, "TRAIL_ID": TRAIL_ID,
                "PARTICLE_ID": PARTICLE_ID, "RAID_FLASH_BONE": RAID_FLASH_BONE, "CYCLONE_FLASH_BONE": CYCLONE_FLASH_BONE}
@@ -747,7 +749,7 @@ rd_flash:                           # EX2 0x80031A28(8, lado, 0) com +0x3A = 0xE
     sb    v1, 3(a0)
     j     rd_end
     nop
-rd_voice:                           # EX2 0x801B6488(id, lado, 6, 0); indice provisorio do Ryu
+rd_voice:                           # EX2 0x801B6488(id, lado, 6, 0)
     addiu a2, zero, VOICE_RAID
     move  a3, zero
     lhu   a1, 0x70(s0)
@@ -956,7 +958,7 @@ cy_2a:
     addiu v0, zero, 1
     bne   v1, v0, cy_2b
     nop
-    addiu a2, zero, VOICE_CYCLONE   # EX2 0x801B6488(id, lado, 4, 0); indice provisorio do Ryu
+    addiu a2, zero, VOICE_CYCLONE   # EX2 0x801B6488(id, lado, 4, 0)
     move  a3, zero
     lhu   a1, 0x70(s0)
     lbu   a0, 2(s0)
