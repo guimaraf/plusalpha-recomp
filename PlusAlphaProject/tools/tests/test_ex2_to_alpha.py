@@ -137,6 +137,14 @@ class HitUnits(unittest.TestCase):
         with self.assertRaises(H.HitError):
             H.translate_record(self.rec(0, 0x40))
 
+    def test_throw_reaction_override(self):
+        r = self.rec(0x56, 8)
+        self.assertEqual(H.translate_record(r)[0], H.HOOK_REACTION)                     # sem troca: a regra geral
+        self.assertEqual(H.translate_record(r, H.THROW_REACTIONS)[0], 0x45)             # arremesso: reacao do alpha
+        self.assertEqual(H.translate_record(self.rec(0, 3), H.THROW_REACTIONS)[0], 0)   # as outras ficam
+        self.assertEqual(H.translate_record(r, H.THROW_REACTIONS)[1:], r[1:])
+        self.assertEqual(H.THROW_RECORDS, (0, 1, 2, 0x11))
+
     def test_other_record_bytes_are_kept(self):
         r = self.rec(0x1C, 0x24)
         t = H.translate_record(r)
@@ -358,6 +366,36 @@ class RealSagat(unittest.TestCase):
                 seen[data] = o
                 last = o + len(data)
         self.assertEqual(-(-last // 4) * 4, len(n7))                       # so o alinhamento da secao
+
+    def test_throw_records_take_free_slots_after_the_others(self):
+        offs = F.sections(self.ryu)
+        r6, r7 = self.ryu[offs[6]:offs[7]], self.ryu[offs[7]:offs[8]]
+        sag = X.split_sections(self.sag)
+        s6 = self.sag[sag[0][0]:sag[0][1]]
+        ur = set()
+        for e in H.entry_table(r7).values():
+            ur |= H.used_indices(e)[0]
+        fill = H.filler_record(r6)
+        for pac, info in self.built:
+            n6, _ = self._hit_sections(pac)
+            golpes = info["golpes"]
+            thr = golpes["registros_arremesso"]
+            self.assertEqual(sorted(thr), sorted(H.THROW_RECORDS))
+            slots = [thr[t] for t in H.THROW_RECORDS]
+            self.assertEqual(len(set(slots)), 4)
+            self.assertEqual(slots, sorted(slots))                                 # ordem crescente
+            others = {v for k, v in golpes["mapa_registros"].items() if k not in thr}
+            self.assertTrue(set(slots).isdisjoint(others))
+            for t, slot in thr.items():
+                self.assertNotIn(slot, ur)                                         # nenhum registro do Ryu em uso
+                if t not in golpes["mapa_registros"]:
+                    self.assertEqual(r6[0xA0 + 32 * slot:0xA0 + 32 * slot + 32], fill)    # era um slot livre
+                    self.assertGreater(slot, max(others))                         # depois dos ja alocados
+                rec = s6[0xA0 + 32 * t:0xA0 + 32 * t + 32]
+                self.assertEqual(n6[0xA0 + 32 * slot:0xA0 + 32 * slot + 32],
+                                 H.translate_record(rec, H.THROW_REACTIONS))
+            self.assertEqual(n6[0xA0 + 32 * thr[0]], 0x45)                         # soco: 0x56 do EX2 -> 0x45 do alpha
+            self.assertEqual([n6[0xA0 + 32 * thr[t]] for t in (1, 2, 0x11)], [0, 0, 0])
 
     def test_translated_reactions_and_damage_exist_in_alpha(self):
         pac, info = self.built[0]

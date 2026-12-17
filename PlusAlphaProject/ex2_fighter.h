@@ -53,6 +53,11 @@ typedef struct Ex2Pac {
      * served instead, without changing the id the game stores */
     uint16_t redir_from[32], redir_to[32];
     uint32_t nredir;
+    /* What the Sagat throw code (tools/sagat_throw_recipe.py) cites by number: the ids served for the EX2
+     * animations 0x326, 0x327, 0x329 and 0x32A (knee loop and finish, thrower and opponent) and the slot indices
+     * the EX2 hit records 0, 1, 2 and 0x11 were copied to. All zero when the pair has no throw data. */
+    uint16_t throw_anim[4];
+    uint8_t throw_rec[4];
 } Ex2Pac;
 
 #define EX2_POSE_TOKEN  0x04000000u

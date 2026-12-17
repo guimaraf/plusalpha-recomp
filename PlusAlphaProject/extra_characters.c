@@ -12,7 +12,13 @@
  * no variant. Right after Ryu's PAC is read, the side's PAC is replaced by one
  * built from Ryu's (animations, boxes, effects) with Sagat's mesh, texture and
  * bone lengths (ex2_fighter.c); when the fighter is set up, the skeleton
- * pointer of that side is moved to Sagat's bone lengths. Moves stay Ryu's.
+ * pointer of that side is moved to Sagat's bone lengths. Moves stay Ryu's,
+ * except the two throws: right after the fighter overlay is read, Sagat's
+ * punch and kick throws, translated from the EX2 overlay into the alpha's MIPS
+ * (tools/sagat_throw_recipe.py), are written into the free tail of Ryu's
+ * overlay window and the two throw entries of the overlay's dispatch table
+ * point to them (sagat_throw_recipe.h; counters sagat.throw_patched,
+ * sagat.throw_guard, sagat.throw_mismatch).
  *
  * Evil Sakura (Select on Sakura, id 0x19):
  *
@@ -30,8 +36,9 @@
  *     animation data goes into the parts of Sakura's PAC that held poses the
  *     variant no longer plays (listed in es_pac_free).
  *
- * Everything the plugin writes is listed in evil_sakura_recipe.h, generated
- * and checked by tools/evil_sakura_recipe.py. The recipe holds positions,
+ * Everything the plugin writes is listed in evil_sakura_recipe.h and
+ * sagat_throw_recipe.h, generated and checked by tools/evil_sakura_recipe.py
+ * and tools/sagat_throw_recipe.py. The recipes hold positions,
  * sizes, CRCs and new words only; no game bytes are stored in the port.
  * Inactive plans (and online matches, where the mod plan is cleared) leave
  * the stock behavior. */
@@ -39,6 +46,7 @@
 #include "cpu_state.h"
 #include "evil_sakura_recipe.h"
 #include "ex2_fighter.h"
+#include "sagat_throw_recipe.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -97,6 +105,7 @@
 
 #define ES_OVL_WINDOW    0xB800u     /* overlay base .. fighter PAC base */
 #define ES_OVL_SIZE      0x8000u     /* Sakura's overlay; the rest of the window is unused */
+#define SG_OVL_READ      0x9800u     /* Ryu's overlay (0x95F0 bytes) as the game reads it: whole sectors */
 
 static const uint32_t es_ovl_base[2] = {0x80043000u, 0x8008CA00u};
 static const uint32_t es_pac_base[2] = {0x8004E800u, 0x80098200u};
@@ -681,12 +690,53 @@ static void es_apply_teleport(uint32_t side) {
     psx_mod_counter_add("evil_sakura.teleport_applied", 1);
 }
 
+/* --- Sagat: the two throws, fighter overlay, right after the read ---------- */
+
+/* The block (code and the EX2 speed tables) goes into the part of the overlay
+ * window after the sectors the game read, below the side's PAC; then the two
+ * entries of the throw dispatch table (stock Ryu's punch and kick) point to the
+ * new routines. Nothing is written unless the converted PAC cites the same
+ * animation ids and hit records the code was built with and both table words
+ * are Ryu's stock ones (or ours, when the side is set up again). */
+static void sagat_apply_throws(uint32_t side) {
+    if (!s_sagat_side[side]) return;
+    const int live = sagat_pac_live(side);
+    if (!live) return;
+    const Ex2Pac* pac = &s_sagat[live - 1];
+    for (uint32_t k = 0; k < 4; ++k) {
+        if (pac->throw_anim[k] != sg_expect_anim[k] || pac->throw_rec[k] != sg_expect_rec[k]) {
+            psx_mod_counter_add("sagat.throw_mismatch", 1);
+            return;
+        }
+    }
+    const uint32_t base = side ? SG_BLOCK_BASE_SIDE2 : SG_BLOCK_BASE_SIDE1;
+    const uint32_t* block = side ? sg_block_side2 : sg_block_side1;
+    const uint32_t words = side ? (uint32_t)(sizeof(sg_block_side2) / sizeof(sg_block_side2[0]))
+                                : (uint32_t)(sizeof(sg_block_side1) / sizeof(sg_block_side1[0]));
+    const SgPatch* patch = side ? sg_patches_side2 : sg_patches_side1;
+    if (base < es_ovl_base[side] + SG_OVL_READ || base + 4u * words > es_pac_base[side]) {
+        psx_mod_counter_add("sagat.throw_guard", 1);
+        return;
+    }
+    for (uint32_t k = 0; k < 2; ++k) {
+        const uint32_t now = psx_mod_read_word(patch[k].addr);
+        if (now != patch[k].old && now != patch[k].value) {
+            psx_mod_counter_add("sagat.throw_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
+    for (uint32_t k = 0; k < 2; ++k) es_store(side, patch[k].addr, patch[k].value);   /* last: the table only after the code */
+    psx_mod_counter_add("sagat.throw_patched", 1);
+}
+
 static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
     const uint32_t offset = cpu->gpr[16] - ES_PLAYER;
     const uint32_t side = offset / ES_PLAYER_STEP;
     (void)address;
     if (offset % ES_PLAYER_STEP || side >= 2 || cpu->gpr[17] != es_ovl_base[side]) return;
     if (es_variant_loading(side)) es_apply_teleport(side);
+    else if (xc_loading(side, XC_SAGAT)) sagat_apply_throws(side);
 }
 
 PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {

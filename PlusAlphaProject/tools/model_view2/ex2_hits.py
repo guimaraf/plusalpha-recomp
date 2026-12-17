@@ -31,6 +31,11 @@ Regras da conversao:
    do id canonico, se existir. O resto -> entrada do slot. Entradas de bytes iguais compartilham o deslocamento;
    tabela de 0x1000 bytes e depois as entradas, em ordem crescente de id, sem alinhamento (como a do slot).
 6. A secao 8 continua a do slot. O conversor e generico: o que e do Sagat esta so em ex2_anims.MAPPINGS.
+7. Registros dos arremessos (THROW_RECORDS: 0, 1, 2 e 0x11, citados por indice pelo codigo de
+   sagat_throw_recipe.py e por nenhuma entrada da secao 7): recebem os proximos slots livres, em ordem crescente,
+   depois dos alocados na regra 3 (os indices anteriores nao mudam). Mesma traducao da regra 4, com antes a reacao
+   0x56 (so o arremesso de soco do EX2 a usa) trocada pela 0x45 do alpha, cuja partida e vazia (THROW_REACTIONS).
+   O resultado vai em info["registros_arremesso"] ({indice do EX2: slot}).
 """
 import struct
 
@@ -47,6 +52,14 @@ NONE = 0xFF
 HOOK_REACTION = 0x08                              # reacao do Hadou-Ken
 MAX_REACTION = 0x52                               # a maior que o alpha tem
 NEW_REACTIONS = (0x1C, 0x1D)                      # do EX2, fora do alpha (alem das > 0x52)
+
+# Registros que o codigo dos arremessos do Sagat (sagat_throw_recipe.py) cita por indice (+0x72 do arremessador):
+# 0 = arremesso de soco, 1 = primeira joelhada, 2 = joelhadas, 0x11 = ultima joelhada. Mesmo sem estar em nenhuma
+# entrada da secao 7, ganham slots livres (depois dos alocados para as entradas, em ordem crescente).
+THROW_RECORDS = (0, 1, 2, 0x11)
+# Reacao do EX2 que so o arremesso de soco usa (0x56: cai e desliza, a partida dela ajusta a velocidade) -> reacao
+# do alpha cuja partida e vazia (0x45, a do arremesso do Ryu); a velocidade passa a ser ajustada pelo codigo do soco.
+THROW_REACTIONS = {0x56: 0x45}
 
 # EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
 DMG_ROW = 34
@@ -80,9 +93,11 @@ def compute_b1_map(exe_a, exe_e):
     return out
 
 
-def translate_record(rec):
-    """Registro de golpe do EX2 -> alpha (regra 4)."""
+def translate_record(rec, reactions=None):
+    """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos)."""
     r = bytearray(rec)
+    if reactions and r[0] in reactions:
+        r[0] = reactions[r[0]]
     if r[0] in NEW_REACTIONS or r[0] > MAX_REACTION:
         r[0] = HOOK_REACTION
     if r[1] >= 0x20:
@@ -198,16 +213,22 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     fill = filler_record(s6)
     zero = bytes(SPHERE_SIZE)
     rec_t, atk_t, body_t = s6[REC_OFF:ATK_OFF], s6[ATK_OFF:XBODY_OFF], s6[XBODY_OFF:]
-    rec_map = allocate(need_r, free_slots(rec_t, REC_SIZE, used_r, fill), "registros de golpe")
+    free_r = free_slots(rec_t, REC_SIZE, used_r, fill)
+    rec_map = allocate(need_r, free_r, "registros de golpe")
+    taken = set(rec_map.values())
+    throw_extra = allocate(set(THROW_RECORDS) - set(rec_map), [i for i in free_r if i not in taken],
+                           "registros dos arremessos")
+    throw_map = {t: rec_map.get(t, throw_extra.get(t)) for t in THROW_RECORDS}
     atk_map = allocate(need_a, free_slots(atk_t, SPHERE_SIZE, used_a, zero), "esferas de ataque")
     body_map = allocate(need_b, free_slots(body_t, SPHERE_SIZE, used_b, zero), "esferas de corpo extras")
 
     sec6 = bytearray(s6)
     sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]
     b1_used = {}
-    for src, dst in rec_map.items():
+    for src, dst in sorted({**rec_map, **throw_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
-        sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = translate_record(rec)
+        sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
+            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, dst in atk_map.items():
@@ -234,11 +255,12 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     sec7 = struct.pack("<1024I", *table) + bytes(body)
     info = {
         "registros": len(rec_map), "esferas_ataque": len(atk_map), "esferas_corpo": len(body_map),
-        "mapa_registros": dict(rec_map), "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
+        "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
         "ids_do_ex2": sorted(chosen), "ids_do_ex2_sem_entrada": sorted(set(sources) - set(chosen)),
         "ids_extras": sorted(i for i in chosen if i >= anim_info["primeiro_extra"]),
         "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),
-        "reacoes_trocadas": sum(1 for s in rec_map if e6[REC_OFF + REC_SIZE * s] in NEW_REACTIONS
+        "reacoes_trocadas": sum(1 for s in {**rec_map, **throw_extra}
+                                if e6[REC_OFF + REC_SIZE * s] in NEW_REACTIONS
                                 or e6[REC_OFF + REC_SIZE * s] > MAX_REACTION),
     }
     return bytes(sec6), sec7, info

@@ -25,7 +25,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 | 2 | Gravar no EX2 as ações de todos os lutadores, para nomear as animações novas | gravador pronto (`record_moves2.py`) e validado no Sagat e no Ryu (2026-12-16); falta gravar os demais lutadores |
 | 3 | Classificar as animações do lutador escolhido: o que vem do α, o que é novo, o que fica de fora (Excel, nível 3) | a fazer |
 | 4 | Converter modelo, textura e animações para o formato do α | modelo, textura e esqueleto do Sagat no jogo (2026-12-16); banco de animações do Sagat convertido e ligado à postura, ao andar, aos normais, aos arremessos e à vitória (2026-12-16, aprovado no teste manual) |
-| 5 | Golpes: montar sobre o código do lutador do slot, com os números do EX2 | a fazer |
+| 5 | Golpes: montar sobre o código do lutador do slot, com os números do EX2 | fase 1 (colisores e dano) e arremessos (soco e chute) implementados em 2026-12-16; arremessos ainda não testados no jogo; especiais a fazer |
 | 6 | Vozes e sons | a fazer |
 
 ## Etapa 1: comparação com o α
@@ -308,6 +308,54 @@ Só dados no PAC convertido: `tools/model_view2/ex2_hits.py` (referência, docum
 - **Seção 7 nova (74 ids com entrada, 62 entradas distintas, `0x153C` bytes na seção, contra `0x1530` do Ryu):** 14 ids do Ryu passam a ter a entrada do Sagat da animação exibida (`0x200`←`0x30B`, `0x201`←`0x30E`, `0x20B`←`0x312`, `0x20E`←`0x315`, `0x315`←`0x313`, `0x316`←`0x314`, `0x317`←`0x316`, `0x319`←`0x30C`, `0x31A`←`0x30D`, `0x31B`←`0x30F`, `0x31C`←`0x310`, `0x31E`←`0x311`, `0x32C`←`0x300`, `0x32D`←`0x301`) e 13 ids extras do banco 3 recebem a entrada do id canônico (`0x340..0x348`, `0x34D..0x34F`, `0x352`). `0x207` (→ `0x206` comum do α, animação que não é do Sagat) e os especiais ficam com a entrada do Ryu. Sem entrada no Sagat, o id fica sem entrada: andar (`0x104..0x107`), arremessos (`0x31F`, `0x320`, `0x322`, `0x323`; o Ryu também não tem entrada para eles) e vitória (`0x324`) já não tinham entrada no Ryu, e 18 ids extras. Entradas iguais compartilham o deslocamento; tabela de `0x1000` bytes e depois as entradas em ordem crescente de id, sem alinhamento (como a do Ryu).
 - **Memória:** parte residente `0x172E0` (antes `0x172D4`); as conferências de `A_RESIDENT_MAX` e da área de desenho continuam no código e passam.
 - **Testes:** `tools/tests/test_ex2_to_alpha.py` (unidade: tradução de b0/b1, alocação, reescrita do cabeçalho; disco real: índices do Ryu intactos, listas e índices das entradas novas iguais aos do Sagat, mapa de b1 recalculado dos EXEs).
+
+#### Arremessos (soco e chute), implementados (2026-12-16, a testar no jogo)
+
+**Problema.** Só as animações dos dois arremessos eram do Sagat; quem os conduzia era o código do Ryu no overlay (velocidades, quadros de soltura, registros de golpe), e o resultado não batia com as animações (o adversário caía de um lado e saía lançado para o outro).
+
+**Mecanismo.** `tools/sagat_throw_recipe.py` traduz para MIPS do α, instrução por instrução, as duas rotinas do Sagat no overlay do EX2 (`OVL/PL16_1.OVL`: soco em `0x80030DB8`, chute em `0x80031018`). O texto da tradução (`ASM_PUNCH` e `ASM_KICK`) está na ferramenta, com os endereços do EX2 nos comentários; a ferramenta monta e calcula as palavras, e o repositório guarda só elas (`sagat_throw_recipe.h`, gerado), sem bytes do jogo. O plugin (`extra_characters.c`, `sagat_apply_throws`) grava, logo depois da leitura do overlay (o mesmo ponto da Evil Sakura, `0x8018ED60`) e só no lado em que o Sagat foi escolhido:
+
+- o bloco novo (0x6CC bytes: tabelas de números, rascunho de 0x20 bytes, soco, chute) em `0x8004C800` no lado 1 (`0x80096200` no lado 2, +`0x49A00`): é o fim do último setor que o jogo lê do overlay do Ryu (`0x95F0` bytes, setores até `0x9800`), antes do PAC do lutador em `0x8004E800` (restam `0x1934` bytes);
+- as duas primeiras entradas da tabela de despacho do arremesso (`0x80043408`, índice por `+0x1517`: soco e chute) passam a apontar para as rotinas novas, por último, depois do bloco; a terceira (Evil Ryu) não muda.
+
+Guardas: as duas palavras da tabela têm de ser as originais do Ryu (ou as novas, numa segunda aplicação); o PAC convertido tem de ter servido os mesmos ids de animação e os mesmos índices de registro com que o código foi montado (`Ex2Pac.throw_anim` e `throw_rec` contra `sg_expect_anim` e `sg_expect_rec`); a área tem de caber entre o overlay e o PAC. Se qualquer uma falhar, nada é gravado e o Ryu fica com o comportamento anterior. Contadores: `sagat.throw_patched`, `sagat.throw_guard`, `sagat.throw_mismatch`. Aplicação offline (Versus) apenas, como o resto do mod; sem estado fora da RAM do jogo e sem acaso.
+
+**O que foi traduzido** (cada chamada ao executável tem equivalente confirmado; `check` compara a forma de cada par nos dois executáveis, e o teste `test_translation_keeps_the_ex2_branch_structure_and_calls` alinha a tradução ao EX2 e confere os destinos dos desvios e o conjunto de chamadas):
+
+| EX2 | α | O que faz |
+|---|---|---|
+| `0x8013DC14` / `0x8013DC48` | `0x801154EC` / `0x80115524` | troca de animação (quem arremessa / adversário preso, com o bit 8) |
+| `0x8013ECEC` | `0x8011618C` | avanço do quadro da animação |
+| `0x801A776C` | `0x80159E90` | velocidade para a frente em componentes x e z |
+| `0x801A788C` | `0x80159F18` | zera as velocidades |
+| `0x801A78B0` + `0x801A7AB0` | `0x80159F3C` + `0x8015A080` | integração e trava da velocidade |
+| `0x801A7B18` | `0x8015A0E8` | roteiro de velocidade por quadro (pares `{quadro, velocidade}`) |
+| `0x801A76B4` | `0x80159E44` | volta à postura |
+| `0x801AD180` | `0x8015E12C` | muda o estado do lutador |
+| `0x801AB434` | `0x8015D040` | poeira do chão e som |
+| `0x80152C84` | `0x8012C288` | tremor de tela |
+| `0x801B6488` / `0x801B6B04` | `0x80168788` / `0x801690D4` | voz do lutador / som de golpe |
+| `0x801A4D14` | `0x80158194` | contagem de botões socados (as joelhadas) |
+| `0x80031A28` (overlay do EX2) | `0x8015CF38` | cria o objeto de efeito na posição de um osso |
+| `0x801A9ED4` | `0x8015C054` | aplica o registro de golpe do arremessador (dano) |
+
+Campos do lutador: `+0x1D9`→`+0x1D5` (flags da animação), `+0x1E0`→`+0x1DA` (quadro), `+0x74`→`+0x72` (registro de golpe), `+0x17AF`/`+0x17B0`→`+0x1517`/`+0x1518`, `+0x70` (lido como meia palavra: só os bits 0 e 2). O osso `n` do EX2 (`+0x24C + 0xD8·n`) é o `+0x244 + 0xC0·n` do α (os esqueletos têm a mesma hierarquia; efeitos nos ossos 3, 12 e 2). Os rascunhos do arremesso (`+0x1634`, `+0x1638`, `+0x16F4`..`+0x1704`) **não** ficam na estrutura do lutador. A primeira versão os pôs em `+0x1378`..`+0x1390` por achar que nada os usava, mas a varredura só via acessos com imediato literal: `+0x1370`..`+0x1393` do α é um vetor de 6 entradas de 6 bytes que o motor reinicia (`0x80120E44`..`0x80120E6C` grava `0x0800` em `+0x1372`, `+0x1378`, `+0x137E`, `+0x1384`, `+0x138A`, `+0x1390`, a cada troca ou volta de animação, via `0x80115574`) e grava (`0x801216F4`..`0x801218FC`, laço por ponteiro com passo 6 a partir de `addiu a0,s5,0x1370` em `0x8012180C`). Com isso o contador de joelhadas era zerado ou sobrescrito durante o laço do chute e a contagem nunca chegava a zero (joelhadas infinitas). Agora o rascunho é um bloco absoluto (`SCRATCH`, `OFF_SCR = 0x40` dentro do bloco novo, 0x20 bytes; `SCR_A=0`, `SCR_B=4`, `SCR_CNT=8`, `SCR_ACC=0xC`, `SCR_IDX=0x10`, `SCR_FLAG=0x14`, `SCR_ACC2=0x18`), endereçado pelo `s2` no soco e pelo `s3` no chute (salvos e restaurados no quadro de pilha; o chute passou de `0x20` para `0x28` bytes). O `check` confere que nenhum acesso da receita cai em `+0x1370`..`+0x13BC` (nenhum, e o EX2 original também não tem equivalente ali: os campos dele vão todos para o bloco) e que os registros salvos, o quadro e as posições de salvamento fecham. Como defesa (não é tradução), o teste de repetição do laço de joelhadas é `contagem > 0` (`slti`+`beqz`) em vez do `bnez` do EX2: uma contagem que chegue a zero ou negativa nunca repete.
+
+- **Soco:** animações `0x31F` (quem arremessa) e `0x320` (adversário), servidas pelo mapeamento; roteiros de velocidade `{61,0},{85,-150},{200,0}` (arremessador) e `{30,0},{44,209},{49,470},{52,2464},{68,798},{71,0},{77,400},{93,720},{99,80},{200,0}` (adversário); no quadro `0x34` o adversário recebe `+0x40 = 0x2EE` e `+0x44 = -0x19`; no `0x44` entram o vínculo, o registro e o estado `0x1C` do adversário, e, no lugar da partida da reação `0x56` do EX2, o soco dá `+0x40 = 0x1AC` e `+0x44 = -5`. No fim, quem arremessa gira `0x800` e volta à postura.
+- **Chute:** `0x322`/`0x323` na pega, com o primeiro golpe (registro 1) no quadro `0x2F`; laço de joelhadas `0x349` (quem arremessa) e `0x34B` (adversário) com registro 2 no quadro `0x25`, contagem de botões (limites `30, 60, 80, 6000`) e uma volta por animação completa; no fim `0x34A`/`0x34C` com o registro `0x11`, poeira e tremor no quadro `0x26`, e o adversário é solto no estado `0x1A` com `+0x1517 = 1`, `+0x1518 = 0x15` e giro de `0x400`. Os ids `0x349`..`0x34C` são os servidos para as animações `0x326`, `0x327`, `0x329` e `0x32A` do EX2 (calculados pelo mesmo código do conversor).
+- **Roteiros e limites:** os 28 números de 16 bits foram escolhidos como dados documentados na receita, e não copiados do disco do EX2 em tempo de execução: são poucos, evitam uma dependência a mais na hora da aplicação e o `check` os compara com o overlay do EX2.
+
+**Registros de golpe** (`ex2_hits.THROW_RECORDS`, `ex2_fighter.c`): os registros `0`, `1`, `2` e `0x11` da seção 0 do Sagat (o código os cita por índice; nenhuma animação os referencia) recebem os próximos slots livres, em ordem crescente, **depois** dos 29 já alocados para as entradas da seção 7: `0x57`, `0x58`, `0x59` e `0x5A` (os índices anteriores não mudam). Tradução: a reação `0x56` do registro 0 (só os arremessos do EX2 a usam) vira a `0x45` do α, a do arremesso do Ryu, cuja partida é vazia (`0x801B3408`); o `b1` do registro 0 é `8` (dano do α, sem tradução). O C confere que deu os mesmos slots e ids que a receita (`throw_rec` e `throw_anim`).
+
+**Diferenças em relação ao EX2** (todas deliberadas, nenhuma inventa lógica):
+
+1. **Camera dos arremessos** (`0x801530B8` com tabelas do overlay: no soco e no começo do chute quando o byte de modo `0x801E6671` é 4, e na batida final do chute quando não é 6): sem equivalente, o α tem outro sistema de câmera. Não traduzida.
+2. **Escala de tempo `+0x15C2`** (as joelhadas aceleram de 130% a 200% conforme os botões, e o fim volta a 100%): o α não tem o campo, e o avanço de quadro dele (`0x8011618C`) não escala. As joelhadas rodam sempre a 100%; a contagem de botões e o número de joelhadas seguem o EX2. É a diferença que mais pode ser sentida no chute.
+3. **Reação do soco:** o EX2 usa a `0x56` (desliza e deita sem teste de chão); o α, a `0x45`, que testa o toque no chão, toca a poeira e o tremor e aplica o dano **no toque** (`0x8015C054`), e depois toca a animação comum `0x13`. Por isso o soco não chama dano, poeira nem tremor por conta própria no quadro `0x44` (o EX2 chamava): sairiam em dobro. A queda depois da batida fica a da `0x45`.
+4. **Vozes e sons:** as vozes do Sagat não existem no banco do slot; o soco e o chute usam os índices de voz do Ryu no α (6 na pega, 8 no arremesso, os que o Ryu usa) e o som das joelhadas usa o índice 7, o mesmo do EX2 por posição. Cosmético; as tabelas de sons do α e do EX2 têm bancos diferentes.
+5. O subestado é o `+5` nos dois golpes (o Ryu usa o `+6` no chute).
+
+**Verificação.** `python tools/sagat_throw_recipe.py check` (alvos de desvio e de chamada, atraso de carga do R3000A, área e PAC, nada alterado fora do bloco e da tabela, idempotência, roteiros contra o EX2, equivalência das chamadas, constantes de quadro, nenhum acesso da receita ao vetor do motor `+0x1370`..`+0x13BC`, registros salvos e quadro de pilha coerentes, nenhuma referência do executável ou do overlay à área nova); `python tools/sagat_throw_recipe.py header` regenera `sagat_throw_recipe.h`; `python tools/sagat_throw_recipe.py list` mostra posições e tamanhos. Testes: `tools/tests/test_sagat_throw_recipe.py` (unidade sem disco; com os dois discos: `check`, cabeçalho em dia, registros e ids, alinhamento da tradução com o EX2) e `test_ex2_to_alpha.py` (alocação dos registros dos arremessos). Paridade C × Python do PAC (`cmp_test` com `ex2_fighter.c`): zero diferenças nas três roupas, e os mesmos slots e ids. **Ainda não rodado no jogo:** o teste manual (soco e chute do Sagat, lados 1 e 2, contra vários adversários) decide o ajuste fino (principalmente os itens 2 e 3 acima).
 
 ## Fatos úteis sobre o EX2
 

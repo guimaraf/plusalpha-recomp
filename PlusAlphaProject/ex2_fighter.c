@@ -400,12 +400,20 @@ static const uint16_t k_map_sagat_ryu[][2] = {
     {0x324, 0x306},
 };
 
+/* EX2 animations (0x326, 0x327, 0x329, 0x32A) and hit records (0, 1, 2, 0x11) the Sagat throws cite by number
+ * (sagat_throw_recipe.py): the pair's throw data in Ex2Pac. */
+static const uint16_t k_throw_anims_sagat[4] = {0x326, 0x327, 0x329, 0x32A};
+static const uint8_t k_throw_recs_sagat[4] = {0, 1, 2, 0x11};
+
 static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
     uint32_t n;
+    const uint16_t* throw_anims;
+    const uint8_t* throw_recs;
 } k_mappings[] = {
-    {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0])},
+    {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_throw_anims_sagat,
+     k_throw_recs_sagat},
 };
 
 typedef struct PoseSet {
@@ -590,8 +598,8 @@ static uint32_t slot_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank,
  * pose set and the redirects. See ex2_anims.build_bank. */
 static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot_bank,
                       const uint8_t* ex2, uint32_t ex2_size, uint32_t ex2_bank,
-                      const uint16_t (*map)[2], uint32_t nmap, Buf* sec0, PoseSet* poses, Ex2Pac* out,
-                      uint16_t src_of[0x400]) {
+                      const uint16_t (*map)[2], uint32_t nmap, const uint16_t* throw_anims, Buf* sec0,
+                      PoseSet* poses, Ex2Pac* out, uint16_t src_of[0x400]) {
     uint32_t slot_off[A_MAX_ANIMS], ex2_off[A_MAX_ANIMS], nslot = 0, nex2 = 0;
     int16_t slot_same[A_MAX_ANIMS], ex2_canon[A_MAX_ANIMS];
     for (;; ++nslot) {
@@ -633,6 +641,10 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         if (!served[c]) served[c] = (uint16_t)extra++;
     }
     if (extra > 0x3FF || extra - 0x300 > A_MAX_ANIMS) return 0;
+    for (uint32_t k = 0; k < 4; ++k) {           /* animations the throw code cites (ex2_anims.served) */
+        if (throw_anims[k] - 0x300u >= nex2) return 0;
+        out->throw_anim[k] = served[ex2_canon[throw_anims[k] - 0x300u]];
+    }
     out->nredir = 0;
     for (uint32_t k = 0; k < nmap; ++k) {
         uint32_t to;
@@ -726,6 +738,9 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
 #define H_TABLE_BYTES 0x1000u
 #define H_IDS         0x400u
 #define H_NONE        0xFFu
+/* the throw records' reaction 0x56 (EX2 only) becomes the alpha's 0x45 (ex2_hits.THROW_REACTIONS) */
+#define H_THROW_REACTION_FROM 0x56u
+#define H_THROW_REACTION_TO   0x45u
 
 /* EX2 damage level 0x20..0x3F -> alpha damage row (see B1_MAP in ex2_hits.py) */
 static const uint8_t k_b1_map[32] = {
@@ -778,7 +793,7 @@ static int hit_allocate(const uint8_t need[H_SLOTS], const uint8_t* table, uint3
 }
 
 static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_t* ex2, uint32_t ex2_size,
-                      const uint16_t src_of[H_IDS], Buf* sec6, Buf* sec7) {
+                      const uint16_t src_of[H_IDS], const uint8_t* throw_recs, Ex2Pac* out, Buf* sec6, Buf* sec7) {
     uint32_t a0, a1, b0, b1;
     if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
     const uint8_t* s6 = slot_pac + so[6];
@@ -820,6 +835,27 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         free(te);
         return 0;
     }
+    /* records the throw code cites by index (ex2_hits.THROW_RECORDS): when no entry needs them, the next free
+     * slots, ascending, after the ones already given */
+    uint8_t is_throw[H_SLOTS], extra[H_SLOTS], taken[H_SLOTS];
+    memset(is_throw, 0, sizeof(is_throw));
+    memset(extra, 0, sizeof(extra));
+    memset(taken, 0, sizeof(taken));
+    for (uint32_t k = 0; k < 4; ++k) is_throw[throw_recs[k]] = 1;
+    for (uint32_t i = 0; i < H_SLOTS; ++i)
+        if (need[0][i]) taken[rec_map[i]] = 1;
+    uint32_t nextf = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) {
+        if (!is_throw[i] || need[0][i]) continue;
+        while (nextf < H_SLOTS && (used[0][nextf] || taken[nextf] ||
+                                   memcmp(s6 + H_REC_OFF + nextf * H_REC_SIZE, fill, H_REC_SIZE) != 0))
+            ++nextf;
+        if (nextf >= H_SLOTS) { free(te); return 0; }
+        rec_map[i] = (uint16_t)nextf;
+        extra[i] = 1;
+        taken[nextf++] = 1;
+    }
+    for (uint32_t k = 0; k < 4; ++k) out->throw_rec[k] = (uint8_t)rec_map[throw_recs[k]];
 
     /* section 6: the slot's, with the EX2 body spheres and the copied records and spheres */
     buf_put(sec6, s6, H_SEC6_SIZE);
@@ -827,9 +863,10 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     memcpy(sec6->p, e6, H_REC_OFF);
     int bad = 0;
     for (uint32_t i = 0; i < H_SLOTS; ++i) {
-        if (need[0][i]) {
+        if (need[0][i] || extra[i]) {
             uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
+            if (is_throw[i] && d[0] == H_THROW_REACTION_FROM) d[0] = H_THROW_REACTION_TO;
             if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
             if (d[1] >= 0x40u) bad = 1;
             else if (d[1] >= 0x20u) d[1] = k_b1_map[d[1] - 0x20u];
@@ -1307,9 +1344,10 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (!ex2_section(pac, pac_size, 3, &b0, &b1)) FAIL("anim bank");
         uint16_t src_of[0x400];
         if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
-                        k_mappings[m].n, &bank0, &poses, out, src_of))
+                        k_mappings[m].n, k_mappings[m].throw_anims, &bank0, &poses, out, src_of))
             FAIL("anim bank");
-        if (!build_hits(slot->pac, so, pac, pac_size, src_of, &hit6, &hit7)) FAIL("hit data");
+        if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, out, &hit6, &hit7))
+            FAIL("hit data");
         with_bank = 1;
     }
 
