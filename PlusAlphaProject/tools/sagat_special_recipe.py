@@ -221,7 +221,7 @@ LOCAL_JAL = {"ball_slot", "vscript"}
 REGS = ES.REGS
 _I_OPS = {"addiu": 9, "slti": 10, "sltiu": 11, "andi": 12, "ori": 13, "xori": 14}
 _MEM_OPS = {"lb": 0x20, "lh": 0x21, "lw": 0x23, "lbu": 0x24, "lhu": 0x25, "sb": 0x28, "sh": 0x29, "sw": 0x2B}
-_R_OPS = {"addu": 0x21, "subu": 0x23, "and": 0x24, "or": 0x25, "slt": 0x2A, "sltu": 0x2B}
+_R_OPS = {"addu": 0x21, "subu": 0x23, "and": 0x24, "or": 0x25, "xor": 0x26, "slt": 0x2A, "sltu": 0x2B}
 _SHIFTS = {"sll": 0, "srl": 2, "sra": 3}
 
 

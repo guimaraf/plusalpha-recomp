@@ -25,7 +25,10 @@
  * in a second block inside the dead area of Evil Ryu's code (0x80046C20..
  * 0x8004796F, +0x49A00 on side 2: only Evil's dispatch entries and jump table
  * pointed there), guarded by a hash of the original words (sagat_super_recipe.h;
- * counters sagat.supers_patched, sagat.supers_guard, sagat.supers_mismatch).
+ * counters sagat.supers_patched, sagat.supers_guard, sagat.supers_mismatch). The Tiger Storm (236236 + three punches,
+ * level 3 super: state 8, the "neutralised state 8" dispatch entry) lives in a third block over the first handlers of
+ * Ryu's overlay (0x80045480..0x80046C1B: the handlers of states 0..7, every one of which is repointed on Sagat's side),
+ * guarded the same way; its decision (`stdecide`) replaces the call the specials' decision made to `sdecide`.
  * Ryu's own Shinku-Hadou-Ken and Guard Break decisions are unchanged.
  * Two more single-word patches in Ryu's overlay let the Tiger Shot leave while
  * a Tiger Cannon is alive (the "one ball at a time" rule only refuses a second
@@ -170,6 +173,10 @@ _Static_assert(SU_BLOCK2_BASE_SIDE1 + sizeof(su_block2_side1) <= 0x80047970u &&
                    SU_BLOCK2_BASE_SIDE2 + sizeof(su_block2_side2) <= 0x80047970u + 0x49A00u,
                "the dead-area block runs into the throw routine that follows Evil Ryu's area");
 
+_Static_assert(SU_BLOCK3_BASE_SIDE1 + sizeof(su_block3_side1) <= 0x80046C1Cu &&
+                   SU_BLOCK3_BASE_SIDE2 + sizeof(su_block3_side2) <= 0x80046C1Cu + 0x49A00u,
+               "the handler-area block runs into the dead area of Evil Ryu");
+
 static uint32_t su_fnv(uint32_t addr, uint32_t words) {
     uint32_t h = 2166136261u;
     for (uint32_t k = 0; k < words; ++k) {
@@ -177,6 +184,22 @@ static uint32_t su_fnv(uint32_t addr, uint32_t words) {
         for (uint32_t b = 0; b < 32; b += 8) h = (h ^ ((w >> b) & 0xFFu)) * 16777619u;
     }
     return h;
+}
+
+/* The area of a dead block (Evil Ryu's dead area, Ryu's dead handlers) must hold exactly the stock words (its tail always;
+ * its head the stock words or our own block, when the side is set up again). Returns 1 when it is safe to write. */
+static int su_area_ok(uint32_t side, const SuArea* area, const uint32_t* block) {
+    const uint32_t area_words = (area->end - area->base) / 4u;
+    if ((area->base & 15u) || area->base < es_ovl_base[side] || area->end > es_ovl_base[side] + SG_OVL_READ ||
+        area->nwords == 0 || area->nwords > area_words || su_fnv(area->base + 4u * area->nwords, area_words - area->nwords) != area->old_tail)
+        return 0;
+    if (su_fnv(area->base, area->nwords) != area->old_head) {
+        uint32_t same = 1;
+        for (uint32_t k = 0; k < area->nwords && same; ++k)       /* already set up: the head is our own block */
+            same = psx_mod_read_word(area->base + 4u * k) == block[k];
+        if (!same) return 0;
+    }
+    return 1;
 }
 
 void sagat_apply_supers(uint32_t side) {
@@ -214,21 +237,12 @@ void sagat_apply_supers(uint32_t side) {
         psx_mod_counter_add("sagat.supers_guard", 1);
         return;
     }
-    /* the dead area of Evil Ryu's code, inside the overlay window that was just read: it must be the stock words */
-    const uint32_t area_words = (area->end - area->base) / 4u;
-    if ((area->base & 15u) || area->base < es_ovl_base[side] || area->end > es_ovl_base[side] + SG_OVL_READ ||
-        area->nwords == 0 || area->nwords > area_words || su_fnv(area->base + 4u * area->nwords, area_words - area->nwords) != area->old_tail) {
+    /* the dead area of Evil Ryu's code and the dead handlers of Ryu, inside the overlay window that was just read: stock words */
+    const uint32_t* block3 = side ? su_block3_side2 : su_block3_side1;
+    const SuArea* area3 = side ? &su_area3_side2 : &su_area3_side1;
+    if (!su_area_ok(side, area, block2) || !su_area_ok(side, area3, block3)) {
         psx_mod_counter_add("sagat.supers_guard", 1);
         return;
-    }
-    if (su_fnv(area->base, area->nwords) != area->old_head) {
-        uint32_t same = 1;
-        for (uint32_t k = 0; k < area->nwords && same; ++k)       /* already set up: the head is our own block */
-            same = psx_mod_read_word(area->base + 4u * k) == block2[k];
-        if (!same) {
-            psx_mod_counter_add("sagat.supers_guard", 1);
-            return;
-        }
     }
     for (uint32_t k = 0; k < guards; ++k) {
         if (psx_mod_read_word(guard[k].addr) != guard[k].value) {
@@ -245,6 +259,7 @@ void sagat_apply_supers(uint32_t side) {
     }
     for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
     for (uint32_t k = 0; k < area->nwords; ++k) es_store(side, area->base + 4u * k, block2[k]);
+    for (uint32_t k = 0; k < area3->nwords; ++k) es_store(side, area3->base + 4u * k, block3[k]);
     for (uint32_t k = 0; k < patches; ++k)       /* in table order: the dispatch words, then the decision call last */
         es_store(side, patch[k].addr, patch[k].value);
     psx_mod_counter_add("sagat.supers_patched", 1);

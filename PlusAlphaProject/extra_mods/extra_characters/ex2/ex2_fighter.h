@@ -68,9 +68,9 @@ typedef struct Ex2Pac {
     /* What the Sagat Guard Break, Cannon, Raid and Cyclone (tools/sagat_super_recipe.py) cite by number: the ids
      * served for the EX2 animations 0x30A (Guard Break), 0x32D (Tiger Raid), 0x32E (its second part, an extra id),
      * 0x32F (Tiger Cyclone, round 0), 0x330 and 0x331 (rounds 1 and 2, extra ids) and 0x33A (the end of round 2, an
-     * extra id); and the slot the EX2 hit record 9 (the Tiger Cannon ball) was copied to, after every other record.
+     * extra id), then 0x332 and 0x336 (Tiger Storm: the kicks and the final pose); and the slot the EX2 hit record 9 (the Tiger Cannon ball) was copied to, after every other record.
      * All zero when the pair has no such data. */
-    uint16_t super_anim[7];
+    uint16_t super_anim[9];
     uint8_t super_rec[1];
 } Ex2Pac;
 
@@ -79,7 +79,7 @@ typedef struct Ex2Pac {
 #define EX2_EXTRA_IDS    8u      /* most extra ids that repeat an owner's animation record (ex2_anims.EXTRA_ALIASES) */
 #define EX2_SPECIAL_RECS 9u
 #define EX2_SUPER_RECS   1u
-#define EX2_SUPER_ANIMS  7u
+#define EX2_SUPER_ANIMS  9u
 
 /* Find a file ("PL/P16X.PAC") on the donor disc. Returns 1 and the span. */
 int ex2_find_file(const Ex2Disc* disc, const char* path, const uint8_t** data, uint32_t* size);

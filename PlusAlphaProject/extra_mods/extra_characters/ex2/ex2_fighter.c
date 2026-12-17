@@ -427,8 +427,9 @@ static const uint8_t k_special_recs_sagat[EX2_SPECIAL_RECS] = {0x30, 0x31, 0x32,
 
 /* What the Sagat Guard Break, Tiger Cannon, Tiger Raid and Tiger Cyclone cite by number (sagat_super_recipe.py): the
  * EX2 animations 0x30A (Guard Break), 0x32D, 0x32E, 0x32F, 0x330, 0x331 and 0x33A (the ones in EXTRA_ALIASES get their
- * extra id) and the hit record 9 (the Cannon ball, ex2_hits.CANNON_RECORDS). */
-static const uint16_t k_super_anims_sagat[EX2_SUPER_ANIMS] = {0x30A, 0x32D, 0x32E, 0x32F, 0x330, 0x331, 0x33A};
+ * extra id), 0x332 and 0x336 (the Tiger Storm: the three kicks and the final pose) and the hit record 9 (the Cannon ball,
+ * ex2_hits.CANNON_RECORDS). */
+static const uint16_t k_super_anims_sagat[EX2_SUPER_ANIMS] = {0x30A, 0x32D, 0x32E, 0x32F, 0x330, 0x331, 0x33A, 0x332, 0x336};
 static const uint8_t k_super_recs_sagat[EX2_SUPER_RECS] = {9};
 
 static const struct {
@@ -895,6 +896,12 @@ static uint8_t* ball_sprite_section(const uint8_t* sec, uint32_t n, const uint8_
 /* the throw records' reaction 0x56 (EX2 only) becomes the alpha's 0x45 (ex2_hits.THROW_REACTIONS) */
 #define H_THROW_REACTION_FROM 0x56u
 #define H_THROW_REACTION_TO   0x45u
+/* the Tiger Storm's three kicks (records 0x4B..0x50, ex2_hits.STORM_RECORDS) get the Shinku-Hado's reaction 0x08 and force
+ * b3 = 0 (a short push, no launch; see ex2_hits.py) */
+#define H_STORM_REC_FIRST     0x4Bu
+#define H_STORM_REC_LAST      0x50u
+#define H_STORM_REACTION      0x08u
+#define H_STORM_B3            0x00u
 
 /* EX2 damage level 0x20..0x3F -> alpha damage row (see B1_MAP in ex2_hits.py) */
 static const uint8_t k_b1_map[32] = {
@@ -1122,6 +1129,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
             if (d[0] == 0x1Cu || d[0] == 0x1Du || d[0] > 0x52u) d[0] = 0x08u;
             if (d[1] >= 0x40u) bad = 1;
             else if (d[1] >= 0x20u) d[1] = k_b1_map[d[1] - 0x20u];
+            if (i >= H_STORM_REC_FIRST && i <= H_STORM_REC_LAST) { d[0] = H_STORM_REACTION; d[3] = H_STORM_B3; }
         }
         if (need[1][i]) memcpy(sec6->p + H_ATK_OFF + atk_map[i] * H_SPHERE_SIZE, e6 + H_ATK_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
         if (need[2][i]) memcpy(sec6->p + H_XBODY_OFF + body_map[i] * H_SPHERE_SIZE, e6 + H_XBODY_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);

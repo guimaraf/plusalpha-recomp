@@ -85,6 +85,15 @@ CANNON_RECORDS = (9,)
 # Reacao do EX2 que so o arremesso de soco usa (0x56: cai e desliza, a partida dela ajusta a velocidade) -> reacao
 # do alpha cuja partida e vazia (0x45, a do arremesso do Ryu); a velocidade passa a ser ajustada pelo codigo do soco.
 THROW_REACTIONS = {0x56: 0x45}
+# Tiger Storm (EX2 estado 9, animacoes 0x332 e 0x333): os tres chutes (registros 0x4B/0x4C/0x4D e os da variante 0x333, 0x4E/0x4F/
+# 0x50; reacoes 0x0A, 0x58 e 0x0E, b3 = 0x96/0xF6/0xF6) lancariam o adversario para o alto e para longe no alpha: o nibble alto de
+# b3 e o indice da tabela de velocidade do ar (0x801B5298: 0x1B0000..0x440000, o EX2 tem outra escala; 0xF = 68,0 contra 27..36 dos
+# Cyclone/Blow) e o baixo, o da tabela do chao (0x801B5258), e o angulo de subida vem de b5 << 7 (6 = 67 graus). O Storm quer o
+# adversario perto e quase parado (teste manual, 2026-12-17; o final e a bola do Shinku-Hado do Ryu, que tem de alcanca-lo): os tres
+# registros ficam como os do Shinku-Hado do Ryu (registros 29..32 do slot: reacao 0x08, b3 = 0: empurrao de 16,0 no chao, 27,0 no
+# ar). Dano (b1) e o resto do registro continuam os do EX2.
+STORM_RECORDS = (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+STORM_REACTION, STORM_B3 = 0x08, 0x00
 
 # EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
 DMG_ROW = 34
@@ -118,8 +127,9 @@ def compute_b1_map(exe_a, exe_e):
     return out
 
 
-def translate_record(rec, reactions=None):
-    """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos)."""
+def translate_record(rec, reactions=None, storm=False):
+    """Registro de golpe do EX2 -> alpha (regra 4). `reactions` troca antes a reacao (registros dos arremessos); `storm` deixa a
+    reacao e a forca (b3) como as do Shinku-Hado do Ryu (STORM_RECORDS)."""
     r = bytearray(rec)
     if (r[3] >> 4) == 1 and not (r[0xC] | (r[0xD] << 8)) & 0x800:      # regra 11
         r[3] = 0xA0 | (r[3] & 0x0F)
@@ -132,6 +142,8 @@ def translate_record(rec, reactions=None):
         if r[1] not in B1_MAP:
             raise HitError(f"nivel de dano 0x{r[1]:02X} fora de 0x00..0x3F")
         r[1] = B1_MAP[r[1]]
+    if storm:
+        r[0], r[3] = STORM_REACTION, STORM_B3
     return bytes(r)
 
 
@@ -316,7 +328,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
-            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None)
+            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_RECORDS)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, dst in atk_map.items():

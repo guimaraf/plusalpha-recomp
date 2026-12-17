@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Receita do Guard Break e dos supers do Sagat no slot do Ryu do EX Plus Alpha (marco 1: Guard Break e Tiger Cannon;
-marco 2, ENTREGUE: Tiger Raid e Tiger Cyclone, neste mesmo arquivo). O Ground Tiger Cannon (236236+K do EX2) foi retirado do
+marco 2, ENTREGUE: Tiger Raid e Tiger Cyclone; marco 3, ENTREGUE: Tiger Storm, neste mesmo arquivo). O Ground Tiger Cannon (236236+K do EX2) foi retirado do
 Sagat por pedido do usuario: o 236236+K e o Tiger Cyclone (estilo Tiger Genocide da serie Alpha).
 
 Mesmo mecanismo dos arremessos (sagat_throw_recipe.py) e dos especiais (sagat_special_recipe.py): as rotinas do Sagat no
@@ -16,6 +16,14 @@ originais. O lado 2 soma 0x49A00 a todo endereco do overlay (as chamadas ao exec
     (0x8004C55C..0x8004C593); nenhum desvio, `j`, `jal` ou `lui`+`addiu` de codigo vivo entra nela (`check` varre os DOIS
     lados e o executavel). A aplicacao e guardada por um hash FNV-1a das palavras originais da area (a cauda sempre; o trecho
     do bloco, original ou ja o novo, para ser idempotente) e, como o overlay e relido a cada carga, regrava-se na carga.
+  - bloco 3 (AREA3, 0x80045480..0x80046C1B): Tiger Storm (`storm`) e a decisao dele (`stdecide`), mais o contador do
+    combinador e o rascunho, nos HANDLERS do Ryu que o Sagat nao alcanca: os estados 0..7 do despacho 0x800433C4 (Hadou-Ken/
+    Tiger Shot, Shoryu/Tiger Blow, Guard Break, Tatsumaki/Tiger Crush, Shinku-Hado, Shinku-Tatsumaki) sao todos reapontados
+    para rotinas do Sagat (as receitas dos especiais e destas supers); nenhum desvio, `j`, `jal`, `lui`+`addiu` nem palavra de
+    codigo vivo (overlay e executavel, os dois lados) entra na faixa, e a jump table interna 0x8004C514..0x8004C55B so e lida de
+    dentro dela (`check`, `dead3_problems`). Mesma guarda FNV-1a do bloco 2 (idempotente; regrava na carga). O bloco 3 NAO
+    contem nenhuma palavra gravada por outra receita (o `check` aplica todas e confere): as chamadas citadas pela auditoria
+    de voz (0x80045684, ...) sao as do codigo original morto; a faixa entra nas `OWN_RANGES` da receita de voz.
 
 O que muda no overlay do Ryu (lado do Sagat; o Ryu do outro lado e qualquer outro lutador nao mudam):
   - Guard Break: comando e decisao continuam os do Ryu (estado 2, P+K da mesma forca, barra >= 50); so o despacho
@@ -62,6 +70,21 @@ do Cyclone), +0x1638 (roteiro x de partida do Cyclone), +0x16F4 (id da animacao 
 Cyclone. O +6 do lutador NAO foi usado: o motor (0x8015E188) o zera e nao se provou que nada o le no modo 0x13; o rascunho e
 por lado do overlay (um Sagat por lado). +0x17B2/+0x17B4 (Raid: 1, a cada quadro < 16; Cyclone: 8) -> +0x151A/+0x151C.
 
+  - Tiger Storm (236236 + LP+MP+HP juntos, EX2 estado 9 -> alpha estado 8, nivel 3, barra >= 0x96): `stdecide` substitui a
+    chamada que a decisao dos especiais fazia a `sdecide` (a palavra `jal` agora vai a `stdecide`, que testa o Storm e, se nao
+    disparar, chama `sdecide` e retorna; tudo o mais fica como antes, inclusive o Tiger Cannon com 236236 + um soco so). A
+    tabela de comando e a do Shinku-Hado do Ryu (0x800431CC), o contador do combinador fica no bloco 3 (os +0x1340..+0x136C estao
+    todos ocupados) e o teste dos tres socos juntos e o `0x801A4E88(f, 0x980)` do EX2 inline (xor de +0x1500/1502/1504). O
+    despacho [8] (o "estado 8" neutralizado pelos especiais: mascara 0, nunca casa) aponta para `storm`: subestados 0..6 e o
+    resto. Animacoes 0x332 (id servido 0x34F: tres chutes, 3 acertos de juggle) e 0x336 (0x352: o final); vozes 3, 0xA, 9, 0xB,
+    8 nos mesmos quadros do EX2. Barra: no quadro 5, `gb_pay` duas vezes (-100 com piso, so fora do modo 5) e o flash tipo 8
+    (debita os 50 finais: 150 -> 0, como o EX2). O FINAL e o projetil tipo 6 do Shinku-Hado do Ryu (handler 0x8004BB38, com o
+    sprite e os 8 registros do Ryu), criado no quadro 0x39 da 0x352 e solto na hora; 6 acertos fixos (`+0xA = 6`, regravado
+    no quadro 0x3A, pois o init do objeto grava 8). SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
+    tempo" e 0 (EX2: +0x16F8 = 0 -> 6 acertos, +0x1708 = 0x5C); o ponto unico onde ela entraria depois e `STORM_HITS` /
+    `sm_fix`. O segundo acerto (registro 0x4C, reacao 0x58 do EX2) usa a reacao 0x0E (ex2_hits.STORM_REACTIONS), a do Cyclone,
+    em vez da 0x08 (derruba) da regra geral. O EX2 nao usa roteiros de velocidade no Storm (nada de `vscript` a compartilhar).
+
 O que NAO foi traduzido (decidido):
   - efeito simples 0x19 do GB (raios amarelos, vida 0x40): a tabela de efeitos simples do alpha so tem os tipos 0..0x18;
   - efeito 0x2A (faiscas no pe, `0x801AB804`): no lugar, as particulas do Ryu (0x8015C000, id 0x1C) no osso 18;
@@ -83,6 +106,11 @@ O que NAO foi traduzido (decidido):
   - Tiger Cyclone: voz do EX2 (VOICE_CYCLONE = 4, quadro 1); o contador de rodadas e do rascunho, nao o +6; o
     comando do EX2 (214214+P, estado 8) virou 236236+K por pedido do usuario (o Ryu nao tem 214214+P);
   - Tiger Raid e Tiger Cyclone: o EX2 usa 0x80031A28(8, lado, 0) com +0x3A = 0xE (Raid) e 2 (Cyclone); o do alpha debita os 50.
+
+  - Tiger Storm: mini-jogo de timing (apertos, marcas, +0x1660..+0x16FC), efeitos de modelo 0x6C/0x49/0x6B, linhas (0x80030158),
+    escurecimento (0x801AB8C4/0x801AB960), escala de tempo +0x15C2, flag 0x801EEC74, som 0x16, tremor de tela (0x80152C84),
+    a variante 0x333 da animacao (o EX2 troca para ela no quadro 5 se o adversario ja esta no combo, so para outros registros de
+    dano: aqui sempre a 0x34F), +0x17AE, e a carga de 20 tiques do quadro 0x3C (so mexe em escala de tempo e no tamanho da bola).
 
 Uso:
   python sagat_super_recipe.py check            confere a receita contra os discos (alpha e EX2)
@@ -113,9 +141,16 @@ AREA2_END = 0x80047970                     # exclusivo: 0x80047970 e a rotina de
 DEAD_LO = 0x80046C1C                       # primeiro byte da area morta (o do despacho [8]); AREA2 so a partir de +4
 LIVE_CODE = 0x80044664                     # inicio do codigo vivo do overlay do Ryu (antes: tabelas de comando e de golpes)
 EVIL_TABLE = (0x8004C55C, 0x8004C594)      # jump table propria do Evil (dentro da area morta como destino)
-DISPATCH_OLD = {2: 0x80045A14, 5: 0x80046394, 6: 0x800465E0, 7: 0x800465E0}   # Guard Break, Shinku-Hado e Shinku-Tatsumaki do Ryu
-DISPATCH_NEW = {2: "gb", 5: "thunk_hi", 6: "raid", 7: "cyclone"}                # estado -> rotina nova
-GB_STATE, CANNON_STATE, RAID_STATE, CYCLONE_STATE = 2, 5, 6, 7  # o 7 nunca e gravado pelo Ryu (so existe no despacho)
+# Guard Break, Shinku-Hado e Shinku-Tatsumaki do Ryu e, no [8], o "estado 8" neutralizado pelos especiais (area morta do Evil)
+DISPATCH_OLD = {2: 0x80045A14, 5: 0x80046394, 6: 0x800465E0, 7: 0x800465E0, 8: 0x80046C1C}
+DISPATCH_NEW = {2: "gb", 5: "thunk_hi", 6: "raid", 7: "cyclone", 8: "storm"}   # estado -> rotina nova
+GB_STATE, CANNON_STATE, RAID_STATE, CYCLONE_STATE, STORM_STATE = 2, 5, 6, 7, 8  # o 7 e o 8 nunca sao gravados pelo Ryu no Sagat
+# Bloco 3 (AREA3): handlers do Ryu dos estados 0..7, todos reapontados no lado do Sagat (despacho 0x800433C4[0..7])
+AREA3 = 0x80045480                         # 1o handler do Ryu (estado 0/4, Hadou-Ken); alinhado em 16
+AREA3_END = 0x80046C1C                     # exclusivo: o 1o byte da area morta do Evil (DEAD_LO)
+HANDLER_JT = (0x8004C514, 0x8004C55C)      # jump table dos handlers 1, 3 e 6/7 (ponteiros para dentro da faixa)
+HANDLER_JT_USERS = (0x80045750, 0x80045B88, 0x80046604)   # os tres `lui`+`addiu` que a usam (todos dentro da faixa)
+STATE8_WRITER = 0x80044FDC                 # o `sb v0,0x1517(s0)` do bloco B5 (tabela 0x800431F4, neutralizada: mascara 0)
 CYCLONE_MASK = 0x00000640                                       # mascara de chutes do 236236+K (a do 214214+K do EX2)
 # Variante AEREA do Shinku-Tatsumaki do Ryu (tabela 0x800431E0, contador 0x135C, estado 6 com +0x1518 = 0x1A): o `jal 0x8015830C`
 # do bloco dela vira `move v0, zero` (nunca casa); os vizinhos conferidos no check (addiu a1 = &0x135C, ori v0,7, jal)
@@ -123,6 +158,12 @@ AIR_SITE, AIR_NEW = 0x8004516C, 0x00001021
 AIR_CONTEXT = {0x80045154: 0x2605135C, 0x80045164: 0x34020007, 0x80045170: 0xAFA20010, 0x80045174: 0x3042FFFF}
 STATE6_STORES = (0x80044B30, 0x800451F0)   # os dois `sb v0,0x1517(s0)` que gravam o estado 6 (chao e ar)
 DECIDE_CALL_INDEX = 3                      # `jal RYU_DECIDE` e a 4a palavra de SP.ASM_DECIDE (decide + 0xC)
+# O projetil do final do Storm e o do Shinku-Hado do Ryu (tipo 6): palavras do Ryu que a traducao copia ou sobrepoe
+RYU_HADO_NEW = (0x8004651C, 0x34060006)    # ori a2,zero,6 (tipo) antes de `jal 0x8014E3C4`, no handler do estado 5
+RYU_T6_HITS = (0x8004BDA4, 0xA622000A)     # sh v0,0xa(s1): init do tipo 6 grava +0xA = 8 (ou 5): contagem de acertos
+RYU_T6_WAIT = (0x8004BF5C, 0x8E0213A0)     # lw v0,0x13a0(s0): o objeto espera o sinal de soltar do dono
+RYU_T6_REG = (0x8004C444, 0x90820072)      # lbu v0,0x72(a0): +0x72 (registro de golpe) sobe a cada acerto
+EX2_STORM_ANIMS = ("ANIM_STORM", "ANIM_STORM_END")
 
 # --- Chamadas ao executavel do alpha (alem das dos especiais) ----------------------------------------------------------
 F_FLASH, F_POOL2, F_PART = 0x80123BA8, 0x80123A94, 0x8015C000   # efeito do pool 1, efeito do pool 2, particulas no osso
@@ -140,7 +181,14 @@ CALL_PAIRS = ((F_FLASH, EX2_FLASH_ALLOC, 19, 14, 0.5), (F_SETANIM, 0x8013DC14, N
 # --- Posicoes no overlay do EX2 (0x8002C000) ------------------------------------------------------------------------
 EX2_OVL_BASE = TR.EX2_OVL_BASE
 EX2_GB, EX2_CANNON, EX2_RAID, EX2_CYCLONE = 0x8002ECF8, 0x8002F688, 0x8002F8C4, 0x8002FC4C
-EX2_ENDS = {EX2_GB: 0x8002EE80, EX2_CANNON: 0x8002F8C4, EX2_RAID: 0x8002FC4C, EX2_CYCLONE: 0x80030158}
+EX2_STORM = 0x800301C4                     # Tiger Storm (estado 9): jump tables 0x80038314 (7 subestados) e 0x80038334 (28, quadro-6)
+EX2_ENDS = {EX2_GB: 0x8002EE80, EX2_CANNON: 0x8002F8C4, EX2_RAID: 0x8002FC4C, EX2_CYCLONE: 0x80030158, EX2_STORM: 0x80030B24}
+EX2_STORM_JT = (0x80038314, (0x800302A0, 0x800303B4, 0x800304C4, 0x800305B4, 0x800306AC, 0x80030798, 0x80030950))
+EX2_STORM_JT2, EX2_STORM_JT2_N, EX2_STORM_DEFAULT = 0x80038334, 28, 0x80030B24    # indice = quadro - 6; padrao = fim
+EX2_STORM_CASES = {0: 0x8003054C, 6: 0x80030584, 19: 0x80030684, 20: 0x800305A0, 27: 0x800305A8}   # linhas, voz 0xA, limpa, 0, +5++
+EX2_STORM_DECIDE = 0x8002E270              # decisao do Tiger Storm (antes do Cannon): comando, barra, 3 socos, permissao
+EX2_STORM_VOICES = {"VOICE_ST_START": 0x80030338, "VOICE_ST_Q12": 0x80030584, "VOICE_ST_Q40": 0x80030624,
+                    "VOICE_ST_Q79": 0x80030768, "VOICE_ST_END": 0x80030928}   # endereco do `addiu a2,zero,indice` no EX2
 EX2_DISPATCH = 0x8002C3E0                  # tabela por +0x17AF do EX2: [7] = Raid, [8] = Cyclone
 EX2_RAID_JT, EX2_RAID_JT_N, EX2_RAID_DEFAULT = 0x800381DC, 69, 0x8002FC3C      # indice = quadro - 1; padrao = fim
 EX2_RAID_CASES = {0: 0x8002FA44, 2: 0x8002FA7C, 19: 0x8002FACC, 21: 0x8002FA9C, 32: 0x8002FACC, 43: 0x8002FAAC,
@@ -176,9 +224,24 @@ PARTICLE_ID = 0x1C                         # id de forma/cor das particulas do G
 # Indices de voz do Sagat nas linhas do EX2 (0x8002EE20 Guard Break = 0xC, 0x8002F80C Tiger Cannon = 5, 0x8002FA8C Tiger Raid = 6,
 # 0x8002FD9C Tiger Cyclone = 4); o plugin troca as linhas do Ryu pelas dele (docs/IMPORTAR_LUTADOR_EX2.md, etapa 6).
 VOICES = {"VOICE_GB": 0xC, "VOICE_CANNON": 5, "VOICE_RAID": 6, "VOICE_CYCLONE": 4}
+# Tiger Storm (EX2 0x800301C4): voz 3 no quadro 0, 0xA no 12, 9 no 40, 0xB no 79 e 8 no inicio do final (conferidas no `check`
+# contra o `addiu a2` do overlay do EX2); nao entram em VOICES porque a auditoria de voz so cobre os golpes que ja tinham chamada
+STORM_VOICES = {"VOICE_ST_START": 3, "VOICE_ST_Q12": 0xA, "VOICE_ST_Q40": 9, "VOICE_ST_Q79": 0xB, "VOICE_ST_END": 8}
+STORM_LEVEL = 7                            # +0x151A/+0x151C: o EX2 grava 0x13; aqui a constante do Shinku-Hado do alpha (como o Cannon)
+STORM_HITS = 6                             # acertos do final (EX2: 5 + 0 acertos "no tempo" * ... = 6; ver `sm_fix`)
+# Tempo (teste manual de 2026-12-17: o adversario tem de estar ao alcance da bola, tudo rapido): o EX2 espera a 0x332 ate o quadro
+# 124 (0x7C: o tempo do mini-jogo) e solta o final no quadro 0x39 da 0x336. O 3o chute acerta nos quadros 79..85 (a lista de colisao
+# da 0x332: {15,6},{46,5},{79,7}); aqui o subestado 4 termina no quadro STORM_S4_END (a pose de concentrar e cortada) e a bola
+# sai no quadro STORM_FIRE da 0x352 (a pose de lancar tem o braco a frente no 0x39: sai um pouco antes). Do 3o acerto a bola:
+# EX2 (124 - 79) + 0x39 = 102 quadros; agora (STORM_S4_END - 79) + STORM_FIRE.
+STORM_S4_END = 90
+STORM_FIRE = 0x30
+STORM_FLASH_BONE = 2                       # +0x3A do efeito tipo 8 (osso 2 = +0x410 do EX2, como o Cyclone)
 RAID_FLASH_BONE, CYCLONE_FLASH_BONE = 0xE, 2        # +0x3A do efeito tipo 8 (EX2 0x8002FA68 e 0x8002FD6C)
 SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFFSET": FOOT_OFFSET, "TRAIL_ID": TRAIL_ID,
-               "PARTICLE_ID": PARTICLE_ID, "RAID_FLASH_BONE": RAID_FLASH_BONE, "CYCLONE_FLASH_BONE": CYCLONE_FLASH_BONE}
+               "PARTICLE_ID": PARTICLE_ID, "RAID_FLASH_BONE": RAID_FLASH_BONE, "CYCLONE_FLASH_BONE": CYCLONE_FLASH_BONE,
+               "STORM_LEVEL": STORM_LEVEL, "STORM_HITS": STORM_HITS, "STORM_S4_END": STORM_S4_END, "STORM_FIRE": STORM_FIRE,
+               "STORM_FIRE1": STORM_FIRE + 1, "STORM_FLASH_BONE": STORM_FLASH_BONE}
 
 # --- Dados do Raid e do Cyclone, copiados do overlay do EX2 (o check compara cada tabela com o disco) -----------------
 RAID_X = ((15, 224), (24, 0), (34, 240), (38, 0), (54, 210), (64, 0), (77, 406), (86, 533), (94, 360), (99, 96), (200, 0))
@@ -192,9 +255,10 @@ EX2_TABLES2 = (("RAID_X", 0x8002C264, "pairs16", RAID_X), ("CYC_X0", 0x8002C200,
                ("CYC_Y", 0x8002C354, "pairs32", CYC_Y))
 # Ids de animacao do EX2 que o Raid e o Cyclone citam e que o conversor serve (os ultimos quatro sao ids extras novos)
 SUPER_EX2_ANIMS = (("ANIM_GB", 0x30A), ("ANIM_RAID", 0x32D), ("ANIM_RAID2", 0x32E), ("ANIM_CYC0", 0x32F),
-                   ("ANIM_CYC1", 0x330), ("ANIM_CYC2", 0x331), ("ANIM_CYC3", 0x33A))
+                   ("ANIM_CYC1", 0x330), ("ANIM_CYC2", 0x331), ("ANIM_CYC3", 0x33A), ("ANIM_STORM", 0x332),
+                   ("ANIM_STORM_END", 0x336))
 SUPER_EXPECT_ANIM = {"ANIM_GB": 0x340, "ANIM_RAID": 0x34D, "ANIM_RAID2": 0x35C, "ANIM_CYC0": 0x34E, "ANIM_CYC1": 0x35D,
-                     "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F}
+                     "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F, "ANIM_STORM": 0x34F, "ANIM_STORM_END": 0x352}
 # registros do EX2 das entradas dos ids extras (0x32E, 0x330, 0x331, 0x33A): ganham slot DEPOIS do registro do Cannon (101)
 SUPER_EX2_RECS2 = (0x41, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x55, 0x56, 0x57)
 
@@ -205,7 +269,7 @@ DATA_BYTES = 0x40
 SCRATCH_FIELDS = {"SC_FLAG": 0x00, "SC_ANIM": 0x04, "SC_HOLD": 0x08}
 SCRATCH_BYTES = 0x10
 VECTOR_RANGE = TR.VECTOR_RANGE
-ALLOWED_VECTOR = {"cannon": (0x13A0,)}     # o Cannon usa +0x13A0 como o Hadou-Ken do Ryu (a bola le o sinal de soltar do dono)
+ALLOWED_VECTOR = {"cannon": (0x13A0,), "storm": (0x13A0,)}     # o Cannon usa +0x13A0 como o Hadou-Ken do Ryu (a bola le o sinal de soltar do dono)
 
 # Bloco 2 (AREA2): dados do Raid e do Cyclone, o rascunho deles e as duas rotinas
 OFF2 = {"RAID_X": 0x00, "CYC_X0": 0x2C, "CYC_X1": 0x40, "CYC_LINES": 0x4C, "CYC_Y": 0x7C, "SCRATCH2": 0xCC}
@@ -214,9 +278,18 @@ DATA2_BYTES = 0xE0
 SCRATCH2_FIELDS = {"S2_A": 0x00, "S2_B": 0x04, "S2_ANIM": 0x08, "S2_ROUND": 0x0C}
 SCRATCH2_BYTES = 0x10
 
+# Bloco 3 (AREA3): rascunho (contador do combinador do Storm e o objeto do final) e as duas rotinas
+OFF3 = {"SCRATCH3": 0x00}
+DATA3_BYTES = 0x10
+# rascunho 3: S3_CMD = contador do combinador (4 bytes: o `jal 0x8015830C` recebe um ponteiro; tem de ser o offset 0),
+# S3_OBJ = o objeto do final (para regravar +0xA um quadro depois da criacao)
+SCRATCH3_FIELDS = {"S3_CMD": 0x00, "S3_OBJ": 0x04}
+SCRATCH3_BYTES = 0x10
+
 # ordem das rotinas no bloco de codigo 1 e no bloco 2
 ROUTINES = ("sdecide", "gb_pay", "trail", "gb", "thunk_hi", "cannon", "gate")
 ROUTINES2 = ("raid", "cyclone")
+ROUTINES3 = ("stdecide", "storm")
 LOCAL_JAL = {"gb_pay", "trail"}
 
 # --- Rotinas (texto MIPS; comentarios: o que o EX2 faz no mesmo ponto) ---------------------------------------------
@@ -1211,8 +1284,397 @@ cy_end:
     addiu sp, sp, 0x20
 """
 
+# --- Bloco 3: Tiger Storm ------------------------------------------------------------------------------------------------
+# Decisao (EX2 0x8002E270..0x8002E31C, o primeiro bloco da decisao do EX2, antes do Cannon): comando 236236 + soco (tabela do
+# Shinku-Hado do Ryu, 6 passos, mascara 0x980; contador no rascunho do bloco 3), fora do ar, barra >= 0x96 (ou o atalho de
+# depuracao), os TRES socos juntos (0x801A4E88(f, 0x980) inline: xor das tres ultimas leituras de botoes de +0x1500/1502/1504,
+# ou +0x70 & 2, e o modo de jogo 4..6) e a permissao com o limiar 0x63. Se nao disparar, chama `sdecide` (Cyclone e decisao
+# do Ryu) como antes: 236236 + um soco so continua dando o Tiger Cannon.
+ASM_STDECIDE = """
+stdecide:                           # no lugar do `jal sdecide` da decisao dos especiais (a0 = lutador)
+    addiu sp, sp, -0x28
+    sw    ra, 0x24(sp)
+    sw    s0, 0x20(sp)
+    move  s0, a0
+    ori   v0, zero, STORM_STATE_N   # prioridade = estado 8 (EX2: 9)
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    lui   a1, %hi(SCRATCH3)         # contador do combinador (S3_CMD = +0)
+    addiu a1, a1, %lo(SCRATCH3)
+    lui   a2, %hi(CMD_SHINKU)
+    addiu a2, a2, %lo(CMD_SHINKU)
+    jal   F_MATCH
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xffff
+    beqz  v0, st_no
+    ori   v0, zero, 3
+    lbu   v1, 0x1513(s0)            # no ar: descarta
+    nop
+    beq   v1, v0, st_no
+    nop
+    lbu   v0, 0x1515(s0)            # barra >= 0x96 ou o atalho de depuracao (EX2: +0x70 & 0x200000)
+    nop
+    sltiu v0, v0, 0x96
+    beqz  v0, st_bar
+    nop
+    lui   v0, 0x801d
+    lhu   v0, 0x7894(v0)
+    nop
+    andi  v0, v0, 0x2000
+    beqz  v0, st_no
+    nop
+st_bar:                             # EX2 0x801A4E88(f, 0x980): tres socos juntos
+    lhu   v0, 0x70(s0)
+    nop
+    andi  v0, v0, 2
+    bnez  v0, st_three
+    lui   v1, 0x801d
+    lbu   v1, 0x39b9(v1)            # modo de jogo (EX2 0x801E6671): so 4..6
+    nop
+    addiu v1, v1, -4
+    sltiu v1, v1, 3
+    beqz  v1, st_no
+    nop
+    lhu   v0, 0x1504(s0)
+    lhu   v1, 0x1502(s0)
+    lhu   a0, 0x1500(s0)
+    nop
+    xor   v0, v0, v1
+    xor   v1, v1, a0
+    or    v0, v0, v1
+    andi  v0, v0, 0x980
+    xori  v0, v0, 0x980
+    bnez  v0, st_no
+    nop
+st_three:
+    move  a0, s0
+    ori   a1, zero, 0x63            # permissao (EX2 0x801AC0C8(f, 0x63, 9))
+    jal   F_PERM
+    ori   a2, zero, STORM_STATE_N
+    beqz  v0, st_no
+    move  a0, s0
+    jal   F_SETMODE
+    ori   a1, zero, 0x13
+    ori   v0, zero, STORM_STATE_N
+    sb    v0, 0x1517(s0)
+    lui   v1, %hi(SCRATCH3)
+    addiu v1, v1, %lo(SCRATCH3)
+    sw    zero, S3_CMD(v1)          # zera o contador do Storm e os do Cyclone e do 236+K, como o Cyclone
+    sw    zero, 0x136c(s0)
+    sw    zero, 0x1364(s0)
+    lbu   v0, 0x18(sp)
+    nop
+    sb    v0, 0x1518(s0)
+    beq   zero, zero, st_end        # disparou: nem o Cyclone nem a decisao do Ryu rodam
+    nop
+st_no:
+    jal   sdecide                   # nao disparou: tudo como antes
+    move  a0, s0
+st_end:
+    lw    ra, 0x24(sp)
+    lw    s0, 0x20(sp)
+    jr    ra
+    addiu sp, sp, 0x28
+"""
+
+# Tiger Storm (EX2 0x800301C4, estado 9 -> alpha 8). s0 = lutador, s1 = rascunho 3, s2 = objeto do final.
+# EX2: subestado 0 (0x800302A0) init + voz 3 e cai no 1 (0x800303B4); 1 anima ate o quadro 5 (custo, flash); 2 (0x800304C4)
+# quadros 12/25/26/33; 3 (0x800305B4) 40/55/70; 4 (0x800306AC) 79/124 (aqui STORM_S4_END); 5 (0x80030798) o final (anim 0x336, voz 8; no EX2 a
+# avaliacao do mini-jogo e a criacao do objeto); 6 (0x80030950) carga e, no quadro 0x3C, +5++; 7+ termina a animacao.
+# SEM o mini-jogo: nenhuma captura de apertos, nenhuma marca, nenhuma avaliacao; o final vale 6 acertos (STORM_HITS).
+ASM_STORM = """
+storm:
+    addiu sp, sp, -0x28
+    sw    s0, 0x10(sp)
+    sw    s1, 0x14(sp)
+    sw    s2, 0x18(sp)
+    sw    ra, 0x1c(sp)
+    move  s0, a0
+    lui   s1, %hi(SCRATCH3)
+    addiu s1, s1, %lo(SCRATCH3)
+    lbu   v1, 5(s0)                 # subestado 0..6 (EX2: jump table 0x80038314); o resto termina a animacao
+    nop
+    beqz  v1, sm_s0
+    addiu v0, zero, 1
+    beq   v1, v0, sm_s1
+    addiu v0, zero, 2
+    beq   v1, v0, sm_s2
+    addiu v0, zero, 3
+    beq   v1, v0, sm_s3
+    addiu v0, zero, 4
+    beq   v1, v0, sm_s4
+    addiu v0, zero, 5
+    beq   v1, v0, sm_s5
+    addiu v0, zero, 6
+    beq   v1, v0, sm_s6
+    nop
+    j     sm_def
+    nop
+sm_s0:                              # subestado 0 (EX2 0x800302A0): vira, anima a 0x332, voz 3; cai no corpo do 1 no mesmo tique
+    move  a0, s0
+    lbu   v0, 5(s0)
+    addiu a1, zero, 0x800
+    sb    zero, 0x1513(s0)
+    addiu v0, v0, 1
+    jal   F_TURN
+    sb    v0, 5(s0)
+    lhu   v1, 0x70(s0)
+    nop
+    andi  v0, v1, 0x80
+    bnez  v0, sm_0a
+    ori   v0, v1, 4
+    addiu v0, zero, -5
+    and   v0, v1, v0
+sm_0a:
+    sh    v0, 0x70(s0)
+    move  a0, s0
+    addiu v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    addiu v0, zero, STORM_LEVEL     # +0x17B4/+0x17B2 (EX2: 0x13)
+    sb    v0, 0x151c(s0)
+    sb    v0, 0x151a(s0)
+    lhu   v0, 0x70(s0)
+    addiu v1, zero, -0x19
+    and   v0, v0, v1
+    jal   F_ZERO
+    sh    v0, 0x70(s0)
+    move  a0, s0
+    jal   F_POS
+    lui   a1, 0x1f80
+    lui   v1, 0x1f80
+    lhu   v0, 0(v1)
+    move  a0, s0
+    sh    v0, 0x12(s0)
+    lhu   v0, 8(v1)
+    addiu a1, zero, ANIM_STORM
+    jal   F_ANIM
+    sh    v0, 0x1a(s0)
+    addiu a2, zero, VOICE_ST_START  # voz 3 (EX2 0x80030338)
+    lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
+    lbu   a0, 2(s0)
+    andi  a1, a1, 1
+    jal   F_VOICE
+    move  a3, zero
+sm_s1:                              # subestado 1 (EX2 0x800303B4): vira, avanca; no quadro 5 o custo e o flash
+    move  a0, s0
+    jal   F_FACE
+    addiu a1, zero, 0x80
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, 5
+    bne   v1, v0, sm_end
+    nop
+    lbu   v0, 5(s0)                 # (EX2: aqui trocaria para a 0x333 se o adversario ja esta no combo: omitido)
+    nop
+    addiu v0, v0, 1
+    sb    v0, 5(s0)
+    lui   v0, 0x801d
+    lbu   v1, 0x39b9(v0)            # modo de jogo != 5: debita 2 x 50 (EX2: -100 com piso 0 em 0x80030484)
+    addiu v0, zero, 5
+    beq   v1, v0, sm_fl
+    nop
+    jal   gb_pay
+    move  a0, s0
+    jal   gb_pay
+    move  a0, s0
+sm_fl:                              # EX2 0x8017ED14(f, 0): o efeito tipo 8 (flash do super) que debita os 50 finais
+    jal   F_FLASH
+    nop
+    move  a0, v0
+    beqz  a0, sm_end
+    addiu v0, zero, 1
+    sb    v0, 0(a0)
+    addiu v0, zero, 8
+    sb    v0, 2(a0)
+    lbu   v1, 0x70(s0)
+    addiu v0, zero, STORM_FLASH_BONE
+    sh    zero, 0xa(a0)
+    sh    v0, 0x3a(a0)
+    sh    zero, 8(a0)
+    andi  v1, v1, 1
+    j     sm_end
+    sb    v1, 3(a0)
+sm_s2:                              # subestado 2 (EX2 0x800304C4): quadros 12 (voz 0xA, no ar), 25 (limpa), 26 (chao), 33 (+5)
+    move  a0, s0
+    jal   F_FACE
+    addiu a1, zero, 0x80
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, 12
+    beq   v1, v0, sm_2v
+    addiu v0, zero, 25
+    beq   v1, v0, sm_clr
+    addiu v0, zero, 26
+    beq   v1, v0, sm_2z
+    addiu v0, zero, 33
+    beq   v1, v0, sm_next
+    nop
+    j     sm_end
+    nop
+sm_2v:
+    addiu v0, zero, 3
+    sb    v0, 0x1513(s0)
+    addiu a2, zero, VOICE_ST_Q12
+    lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
+    lbu   a0, 2(s0)
+    andi  a1, a1, 1
+    jal   F_VOICE
+    move  a3, zero
+    j     sm_end
+    nop
+sm_2z:
+    j     sm_end
+    sb    zero, 0x1513(s0)
+sm_clr:                             # +0x17B1 = 0xFF, +0x70 &= ~0x19
+    addiu v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    lhu   v0, 0x70(s0)
+    addiu v1, zero, -0x19
+    and   v0, v0, v1
+    j     sm_end
+    sh    v0, 0x70(s0)
+sm_next:                            # +5++
+    lbu   v0, 5(s0)
+    nop
+    addiu v0, v0, 1
+    j     sm_end
+    sb    v0, 5(s0)
+sm_s3:                              # subestado 3 (EX2 0x800305B4): quadros 40 (voz 9), 55 (limpa), 70 (+5)
+    move  a0, s0
+    jal   F_FACE
+    addiu a1, zero, 0x80
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, 0x28
+    beq   v1, v0, sm_3v
+    addiu v0, zero, 0x37
+    beq   v1, v0, sm_clr
+    addiu v0, zero, 0x46
+    beq   v1, v0, sm_next
+    nop
+    j     sm_end
+    nop
+sm_3v:
+    addiu a2, zero, VOICE_ST_Q40
+    lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
+    lbu   a0, 2(s0)
+    andi  a1, a1, 1
+    jal   F_VOICE
+    move  a3, zero
+    j     sm_end
+    nop
+sm_s4:                              # subestado 4 (EX2 0x800306AC): quadros 79 (voz 0xB) e 124 (limpa e +5)
+    move  a0, s0
+    jal   F_FACE
+    addiu a1, zero, 0x80
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, 0x4f
+    beq   v1, v0, sm_4v
+    addiu v0, zero, STORM_S4_END   # (EX2: 0x7C)
+    bne   v1, v0, sm_end
+    nop
+    addiu v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    lhu   v0, 0x70(s0)
+    addiu v1, zero, -0x19
+    and   v0, v0, v1
+    sh    v0, 0x70(s0)
+    j     sm_next
+    nop
+sm_4v:
+    addiu a2, zero, VOICE_ST_Q79
+    lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
+    lbu   a0, 2(s0)
+    andi  a1, a1, 1
+    jal   F_VOICE
+    move  a3, zero
+    j     sm_end
+    nop
+sm_s5:                              # subestado 5 (EX2 0x80030798): o final; sem a avaliacao do mini-jogo (0 acertos no tempo)
+    move  a0, s0
+    jal   F_FACE
+    addiu a1, zero, 0x80
+    lbu   v0, 5(s0)
+    move  a0, s0
+    addiu v0, v0, 1
+    sb    v0, 5(s0)
+    jal   F_ANIM                    # 0x336 do EX2 (id servido 0x352)
+    addiu a1, zero, ANIM_STORM_END
+    sw    zero, S3_OBJ(s1)
+    addiu a2, zero, VOICE_ST_END    # voz 8 (EX2 0x80030928)
+    lhu   a1, 0x70(s0)              # EX2 0x801B6488(id, +0x70 & 1, indice, 0)
+    lbu   a0, 2(s0)
+    andi  a1, a1, 1
+    jal   F_VOICE
+    move  a3, zero
+    j     sm_end
+    nop
+sm_s6:                              # subestado 6 (EX2 0x80030950): avanca; quadro 0x39 cria o projetil, 0x3A fixa os acertos, 0x3C +5
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, STORM_FIRE      # (EX2: 0x39)
+    beq   v1, v0, sm_make
+    addiu v0, zero, STORM_FIRE1
+    beq   v1, v0, sm_fix
+    addiu v0, zero, 0x3c
+    beq   v1, v0, sm_next
+    nop
+    j     sm_end
+    nop
+sm_make:                            # (EX2: o objeto 0x21 variante 0x10 solta no quadro 0x39) o tipo 6 do Shinku-Hado do Ryu
+    lhu   a0, 0x70(s0)
+    jal   F_SLOT
+    andi  a0, a0, 1
+    beqz  v0, sm_end
+    move  s2, v0
+    sw    zero, 0x13a0(s0)
+    move  a0, s2
+    move  a1, s0
+    addiu a2, zero, 6
+    jal   F_NEWOBJ
+    move  a3, zero
+    sb    zero, 3(s2)               # linha de sprite 0, como o Shinku-Hado do Ryu
+    sw    s2, S3_OBJ(s1)
+    addiu v0, zero, 1
+    sw    v0, 0x13a0(s0)            # solta ja (o objeto do tipo 6 espera este sinal do dono)
+    j     sm_end
+    nop
+sm_fix:                             # PONTO UNICO da contagem de acertos: o init do objeto grava +0xA = 8 (ou 5); aqui STORM_HITS.
+    lw    v0, S3_OBJ(s1)            # (o mini-jogo, quando entrar, troca STORM_HITS por 5 + o calculo do EX2 sobre os acertos no tempo)
+    nop
+    beqz  v0, sm_end
+    addiu v1, zero, STORM_HITS
+    sh    v1, 0xa(v0)
+    j     sm_end
+    sw    zero, S3_OBJ(s1)
+sm_def:                             # subestado 7 em diante (EX2 0x80030B00): termina a animacao e volta a postura
+    jal   F_ADV
+    move  a0, s0
+    lbu   v0, 0x1d5(s0)
+    nop
+    andi  v0, v0, 1
+    beqz  v0, sm_end
+    nop
+    jal   F_POSTURE
+    move  a0, s0
+sm_end:
+    lw    ra, 0x1c(sp)
+    lw    s2, 0x18(sp)
+    lw    s1, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x28
+"""
+
 ASM_CODE = ASM_SDECIDE + ASM_GB_PAY + ASM_TRAIL + ASM_GB + ASM_THUNKS + ASM_CANNON + ASM_GATE
 ASM_CODE2 = ASM_RAID + ASM_CYCLONE
+ASM_CODE3 = ASM_STDECIDE + ASM_STORM
 
 
 class SuperError(ValueError):
@@ -1273,16 +1735,18 @@ class Recipe:
     guardas. `area2_old` = as palavras originais da AREA2 do lado (de AREA2 a AREA2_END), para a guarda por hash (None: sem
     guarda, so para testes sem disco)."""
 
-    def __init__(self, side, special_ids, super_ids, recs, area2_old=None):
+    def __init__(self, side, special_ids, super_ids, recs, area2_old=None, area3_old=None):
         self.side = side
         self.d = SIDE_DELTA * side
         self.base = AREA + self.d
         self.base2 = AREA2 + self.d
+        self.base3 = AREA3 + self.d
         self.special_ids = dict(special_ids)
         self.ids = dict(special_ids)
         self.ids.update(super_ids)
         self.recs = list(recs)
         self.area2_old = None if area2_old is None else list(area2_old)
+        self.area3_old = None if area3_old is None else list(area3_old)
         self.sp = SP.Recipe(side, special_ids)       # o bloco dos especiais: onde `decide` e `ball_slot` estao
         self._build()
 
@@ -1295,6 +1759,10 @@ class Recipe:
         s.update(CANNON_HEIGHT)
         s.update(SCRATCH_FIELDS)
         s.update(SCRATCH2_FIELDS)
+        s.update(SCRATCH3_FIELDS)
+        s.update(STORM_VOICES)
+        s.update({"STORM_STATE_N": STORM_STATE, "CMD_SHINKU": RYU_CMD_SHINKU + self.d})
+        s.update({k: self.base3 + v for k, v in OFF3.items()})
         s.update({k: self.base + v for k, v in OFF.items()})
         s.update({k: self.base2 + v for k, v in OFF2.items()})
         s["BALL_SLOT"] = self.sp.labels["ball_slot"]
@@ -1327,13 +1795,22 @@ class Recipe:
         labels2["__end2"] = self.end2
         self.labels.update(labels2)
         self.ranges.update({n: (labels2[n], labels2[order2[i + 1]]) for i, n in enumerate(ROUTINES2)})
+        # bloco 3: rascunho (zeros) e as duas rotinas do Storm; chama `gb_pay` e `sdecide` do bloco 1
+        syms.update({"gb_pay": self.labels["gb_pay"], "sdecide": self.labels["sdecide"]})
+        code3, labels3 = asm(ASM_CODE3, self.base3 + DATA3_BYTES, syms)
+        self.words3 = [0] * (DATA3_BYTES // 4) + code3
+        self.end3 = self.base3 + 4 * len(self.words3)
+        order3 = list(ROUTINES3) + ["__end3"]
+        labels3["__end3"] = self.end3
+        self.labels.update(labels3)
+        self.ranges.update({n: (labels3[n], labels3[order3[i + 1]]) for i, n in enumerate(ROUTINES3)})
         d, L = self.d, self.labels
         # trocas: (endereco, palavra nova, palavra original); o despacho primeiro, a chamada da decisao dos especiais por ultimo
         self.patches = [(DISPATCH + d + 4 * st, L[name], DISPATCH_OLD[st] + d) for st, name in sorted(DISPATCH_NEW.items())]
         # o Tatsumaki aereo do Ryu (estado 6 com +0x1518 = 0x1A) fica desligado: o comando nunca casa (a palavra e a mesma nos dois lados)
         self.patches.append((AIR_SITE + d, AIR_NEW, ES.j_word(SP.F_MATCH, link=True)))
         self.decide_call = self.sp.labels["decide"] + 4 * DECIDE_CALL_INDEX
-        self.patches.append((self.decide_call, ES.j_word(L["sdecide"], link=True), ES.j_word(RYU_DECIDE + d, link=True)))
+        self.patches.append((self.decide_call, ES.j_word(L["stdecide"], link=True), ES.j_word(RYU_DECIDE + d, link=True)))
         # a regra da dupla do Hadouken do Ryu: com o Tiger Cannon vivo o Tiger Shot sai (palavra relativa, igual nos dois lados)
         self.patches.append((GATE_SITE + d, ES.j_word(L["gate"]), GATE_OLD))
         # guardas so de leitura: as palavras vizinhas da troca do Tatsumaki aereo (o `jal` e a troca; estas ficam como estao)
@@ -1345,11 +1822,19 @@ class Recipe:
             if len(self.area2_old) != (AREA2_END - AREA2) // 4:
                 raise ValueError("area2_old com tamanho errado")
             self.area2_hash = (fnv32(self.area2_old[:self.area2_head]), fnv32(self.area2_old[self.area2_head:]))
+        self.area3_head = (self.end3 - self.base3) // 4
+        self.area3_hash = None
+        if self.area3_old is not None:
+            if len(self.area3_old) != (AREA3_END - AREA3) // 4:
+                raise ValueError("area3_old com tamanho errado")
+            self.area3_hash = (fnv32(self.area3_old[:self.area3_head]), fnv32(self.area3_old[self.area3_head:]))
 
     def routine_words(self, name):
         a, b = self.ranges[name]
         if name in ROUTINES2:
             return self.words2[(a - self.base2) // 4:(b - self.base2) // 4]
+        if name in ROUTINES3:
+            return self.words3[(a - self.base3) // 4:(b - self.base3) // 4]
         return self.words[(a - self.base) // 4:(b - self.base) // 4]
 
     def area2_ok(self, mem):
@@ -1360,8 +1845,16 @@ class Recipe:
         head, tail = now[:self.area2_head], now[self.area2_head:]
         return fnv32(tail) == self.area2_hash[1] and (fnv32(head) == self.area2_hash[0] or head == self.words2)
 
+    def area3_ok(self, mem):
+        """A guarda do bloco 3 (os handlers mortos do Ryu): a cauda e a original; o trecho do bloco, o original ou ja o novo."""
+        if self.area3_hash is None:
+            return True
+        now = [mem.r32(self.base3 + 4 * k) for k in range((AREA3_END - AREA3) // 4)]
+        head, tail = now[:self.area3_head], now[self.area3_head:]
+        return fnv32(tail) == self.area3_hash[1] and (fnv32(head) == self.area3_hash[0] or head == self.words3)
+
     def apply(self, mem):
-        """Mesma ordem do plugin: guardas, os dois blocos novos, depois as trocas (cada uma com guarda); a decisao vai por ultimo."""
+        """Mesma ordem do plugin: guardas, os tres blocos novos, depois as trocas (cada uma com guarda); a decisao vai por ultimo."""
         for addr, want in self.guards:
             if mem.r32(addr) != want:
                 raise ValueError(f"guarda falhou em 0x{addr:08X}: 0x{mem.r32(addr):08X}, esperado 0x{want:08X}")
@@ -1370,10 +1863,14 @@ class Recipe:
                 raise ValueError(f"guarda falhou em 0x{addr:08X}: 0x{mem.r32(addr):08X}, esperado 0x{old:08X}")
         if not self.area2_ok(mem):
             raise ValueError(f"guarda da area morta 0x{self.base2:08X} falhou")
+        if not self.area3_ok(mem):
+            raise ValueError(f"guarda dos handlers mortos 0x{self.base3:08X} falhou")
         for k, w in enumerate(self.words):
             mem.w32(self.base + 4 * k, w)
         for k, w in enumerate(self.words2):
             mem.w32(self.base2 + 4 * k, w)
+        for k, w in enumerate(self.words3):
+            mem.w32(self.base3 + 4 * k, w)
         for addr, new, _old in self.patches:
             mem.w32(addr, new)
 
@@ -1420,7 +1917,8 @@ def routine_problems(rec, name):
     if name == "gate":
         return gate_problems(rec)
     return SP.routine_problems(rec, name, local={rec.labels[x] for x in LOCAL_JAL} | {rec.sp.labels["ball_slot"],
-                                                                                         rec.sp.labels["vscript"]},
+                                                                                         rec.sp.labels["vscript"],
+                                                                                         rec.labels["sdecide"]},
                                targets=EXE_EXTRA, vector=ALLOWED_VECTOR, thunk_to=rec.labels["cannon"])
 
 
@@ -1439,12 +1937,21 @@ def static_problems(rec):
         out.append(f"area 2 em 0x{rec.base2:08X} (esperado 0x{lo2:08X}, alinhada em 16)")
     if rec.end2 > hi2:
         out.append(f"area 2: fim 0x{rec.end2:08X} depois de 0x{hi2:08X}")
-    for name in ROUTINES + ROUTINES2:
+    # bloco 3: nos handlers mortos do Ryu, sem passar de 0x80046C1C, e o rascunho cabe no trecho de dados
+    lo3, hi3 = AREA3 + rec.d, AREA3_END + rec.d
+    if rec.base3 != lo3 or rec.base3 & 15:
+        out.append(f"area 3 em 0x{rec.base3:08X} (esperado 0x{lo3:08X}, alinhada em 16)")
+    if rec.end3 > hi3:
+        out.append(f"area 3: fim 0x{rec.end3:08X} depois de 0x{hi3:08X}")
+    if SCRATCH3_FIELDS["S3_CMD"] != 0 or max(SCRATCH3_FIELDS.values()) + 4 > SCRATCH3_BYTES or SCRATCH3_BYTES > DATA3_BYTES:
+        out.append("rascunho do bloco 3 fora do trecho de dados (S3_CMD tem de ser o offset 0: o combinador recebe o ponteiro)")
+    for name in ROUTINES + ROUTINES2 + ROUTINES3:
         if name not in rec.labels:
             out.append(f"rotulo {name} ausente")
             continue
         out += routine_problems(rec, name)
-    for names, first, last in ((ROUTINES, rec.base + DATA_BYTES, rec.end), (ROUTINES2, rec.base2 + DATA2_BYTES, rec.end2)):
+    for names, first, last in ((ROUTINES, rec.base + DATA_BYTES, rec.end), (ROUTINES2, rec.base2 + DATA2_BYTES, rec.end2),
+                                (ROUTINES3, rec.base3 + DATA3_BYTES, rec.end3)):
         prev = first
         for name in names:
             a, b = rec.ranges[name]
@@ -1526,6 +2033,31 @@ def address_sites(blob, base, lo, hi, first=None):
     return out
 
 
+def address_sites_strict(blob, base, lo, hi, first=None):
+    """Como `address_sites`, mas para de seguir o registro assim que uma instrucao intermediaria o reescreve (`lui at,X ; addiu
+    at,at,Y ; addu at,at,v0 ; lbu a2,0(at)` nao monta um endereco no `lbu`)."""
+    out = []
+    n = len(blob) // 4 * 4
+    for o in range((first - base if first else 0), n - 12, 4):
+        w = u32(blob, o)
+        if w >> 26 != 15:
+            continue
+        r = (w >> 16) & 31
+        for j in (1, 2, 3):
+            x = u32(blob, o + 4 * j)
+            if x >> 26 in (9, 13, 0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B) and (x >> 21) & 31 == r:
+                imm = x & 0xFFFF
+                v = ((w & 0xFFFF) << 16) + (imm - 0x10000 if imm & 0x8000 and x >> 26 != 13 else imm)
+                if lo <= v < hi:
+                    out.append(base + o)
+                if x >> 26 in (9, 13) and (x >> 16) & 31 == r:      # reescreve o proprio registro: segue o valor novo so no proximo
+                    break
+            writes = (x >> 16) & 31 if x >> 26 in (9, 13, 15, 0x20, 0x21, 0x23, 0x24, 0x25) else ((x >> 11) & 31 if x >> 26 == 0 else None)
+            if writes == r:
+                break
+    return out
+
+
 def dead_area_problems(files):
     """Prova, NOS DOIS LADOS, que a area morta do Evil (0x80046C1C..0x8004796F, +0x49A00 no lado 2) so e referenciada pelo
     despacho [8..15] e pela jump table do Evil, e que nenhum codigo vivo entra nela (palavras, desvios, `j`/`jal` e `lui`+
@@ -1571,6 +2103,62 @@ def dead_area_problems(files):
                 out.append(f"{tag}: 0x{a:08X} monta um endereco da jump table do Evil")
         for a in address_sites(exe_a[0x800:], 0x80101000, EVIL_TABLE[0] + d, EVIL_TABLE[1] + d):
             out.append(f"{tag}: o executavel (0x{a:08X}) monta um endereco da jump table do Evil")
+    return out
+
+
+def dead3_problems(files):
+    """Prova, NOS DOIS LADOS, que a faixa dos handlers do Ryu dos estados 0..7 (AREA3..AREA3_END) so e alcancada pelo despacho
+    0x800433C4[0..7] (que as receitas reapontam todas no lado do Sagat) e pela jump table interna HANDLER_JT, e que a jump table
+    so e lida de dentro da faixa: nenhuma palavra, desvio, `j`/`jal` ou `lui`+`addiu` do overlay (codigo vivo) nem do executavel
+    entra nela. O bloco 3 pode, portanto, sobrescrever o inicio da faixa."""
+    out = []
+    exe_a = files["exe_a"]
+    for side in (0, 1):
+        d, tag = SIDE_DELTA * side, f"lado {side + 1}"
+        o = files["ryu_ovl2" if side else "ryu_ovl"]
+        base = OVL_BASE[side]
+        lo, hi = AREA3 + d, AREA3_END + d
+        disp = {DISPATCH + d + 4 * k for k in range(8)}
+        table = set(range(HANDLER_JT[0] + d, HANDLER_JT[1] + d, 4))
+        refs = {base + 4 * k for k in range(len(o) // 4) if lo <= u32(o, 4 * k) < hi and not lo <= base + 4 * k < hi}
+        want = disp | {a for a in table if u32(o, a - base)}            # (uma entrada da tabela e zero)
+        if refs != want:
+            out.append(f"{tag}: palavras fora da faixa que apontam para ela: sobram {sorted(hex(a) for a in refs - want)}, "
+                       f"faltam {sorted(hex(a) for a in want - refs)}")
+        if any(lo <= u32(o, a - base) < hi for a in range(lo, hi, 4) if a - base + 4 <= len(o)):
+            out.append(f"{tag}: ha ponteiros para a faixa dentro dela (tabelas de dados?)")
+        exe_refs = [4 * k for k in range((len(exe_a) - 0x800) // 4) if lo <= u32(exe_a, 0x800 + 4 * k) < hi]
+        if exe_refs:
+            out.append(f"{tag}: o executavel aponta para a faixa: {[hex(x) for x in exe_refs][:6]}")
+        for k in range((len(o) - (LIVE_CODE - OVL_BASE[0])) // 4):
+            a = LIVE_CODE + d + 4 * k
+            if lo <= a < hi:
+                continue
+            t = SP.branch_target(u32(o, a - base), a)
+            if t is not None and lo <= t < hi:
+                out.append(f"{tag}: 0x{a:08X} desvia para a faixa (0x{t:08X})")
+        for k in range((len(exe_a) - 0x800) // 4):
+            w = u32(exe_a, 0x800 + 4 * k)
+            if w >> 26 in (2, 3) and lo <= (((0x80101000 + 4 * k) & 0xF0000000) | ((w & 0x03FFFFFF) << 2)) < hi:
+                out.append(f"{tag}: o executavel (0x{0x80101000 + 4 * k:08X}) salta para a faixa")
+        for a in address_sites_strict(o, base, lo, hi, first=LIVE_CODE + d):
+            if not lo <= a < hi:
+                out.append(f"{tag}: 0x{a:08X} monta um endereco da faixa")
+        for a in address_sites_strict(exe_a[0x800:], 0x80101000, lo, hi):
+            out.append(f"{tag}: o executavel (0x{a:08X}) monta um endereco da faixa")
+        # a jump table interna: toda palavra dela (ou zero) cai na faixa, e so e lida (lui+addiu) de dentro da faixa
+        for a in sorted(table):
+            w = u32(o, a - base)
+            if w and not lo <= w < hi:
+                out.append(f"{tag}: a jump table 0x{a:08X} tem 0x{w:08X} fora da faixa")
+        users = [a for a in address_sites_strict(o, base, HANDLER_JT[0] + d, HANDLER_JT[1] + d, first=LIVE_CODE + d)]
+        if users != [x + d for x in HANDLER_JT_USERS]:
+            out.append(f"{tag}: usuarios da jump table {[hex(a) for a in users]} != {[hex(x + d) for x in HANDLER_JT_USERS]}")
+        for a in users:
+            if not lo <= a < hi:
+                out.append(f"{tag}: 0x{a:08X} (fora da faixa) monta um endereco da jump table dos handlers")
+        for a in address_sites_strict(exe_a[0x800:], 0x80101000, HANDLER_JT[0] + d, HANDLER_JT[1] + d):
+            out.append(f"{tag}: o executavel (0x{a:08X}) monta um endereco da jump table dos handlers")
     return out
 
 
@@ -1633,7 +2221,9 @@ def check(files):
             EX2_RAID: (1, 3, 0x45, 0x63, 0x52, 0x5F, 0x10, 0xD, 0x800, 0x380, -0x13, -0x7000, 0x9000, 0xD000, 0xFF, -0x19, -5,
                        0xE, 8, 6, 0x32D, 0x32E),
             EX2_CYCLONE: (8, 2, 3, 0x15, 0x18, 0xB, 0x10, 0x25, 0x3E, 0x40, 0x26, 0x32F, 0x330, 0x331, 0x33A, 0xFF, -0x19,
-                          0x800, 4, 1)}
+                          0x800, 4, 1),
+            EX2_STORM: (0x332, 0x336, 0x333, 0x800, 0x80, 0xFF, -0x19, -5, 3, 5, 0xA, 9, 0xB, 8, 0x28, 0x37, 0x46, 0x4F,
+                        0x7C, 0x3C, 0x64, 0x13)}
     for start, consts in keep.items():
         have = TR.constants(ex2_words(start))
         for c in consts:
@@ -1691,6 +2281,66 @@ def check(files):
     need(any(w == 0x2C620008 for w in cw), "o Cyclone do EX2 nao limita a tabela em 8 subestados (sltiu v0,v1,8)")
     for a in EX2_NOOPS:                         # as chamadas dos quadros 3/20/22/33/44/52 do Raid nao fazem nada
         need(u32(exe_e, a - 0x80130000 + 0x800) == 0x03E00008, f"0x{a:08X} do EX2 nao e um `jr ra` (no-op)")
+    # --- Tiger Storm: a rotina do EX2, as duas jump tables eliminadas, as chamadas, a decisao e as vozes ------------------------
+    rec0 = Recipe(0, sp_ids, super_ids, recs)
+    stw = ex2_words(EX2_STORM)
+    need([u32(sag_ovl, EX2_STORM_JT[0] - EX2_OVL_BASE + 4 * k) for k in range(7)] == list(EX2_STORM_JT[1]),
+         "jump table de subestados do Storm (0x80038314) diferente da traduzida")
+    need(any(w == 0x2C620007 for w in stw), "o Storm do EX2 nao limita a tabela em 7 subestados (sltiu v0,v1,7)")
+    jt2 = [u32(sag_ovl, EX2_STORM_JT2 - EX2_OVL_BASE + 4 * k) for k in range(EX2_STORM_JT2_N)]
+    need({i: t for i, t in enumerate(jt2) if t != EX2_STORM_DEFAULT} == EX2_STORM_CASES,
+         "jump table por quadro do Storm (0x80038334) diferente da traduzida (12 voz 0xA, 25 limpa, 26 chao, 33 +5; 6 so linhas)")
+    need(any(w == 0x2C62001C for w in stw), "o Storm do EX2 nao limita a tabela por quadro em 28 entradas (sltiu v0,v1,0x1c)")
+    for name, addr in EX2_STORM_VOICES.items():                    # o `addiu a2,zero,indice` do EX2 de cada voz
+        need(u32(sag_ovl, addr - EX2_OVL_BASE) == (0x24060000 | STORM_VOICES[name]),
+             f"voz {name}: o EX2 nao tem `addiu a2,zero,{STORM_VOICES[name]:#x}` em 0x{addr:08X}")
+    # decisao do EX2 (0x8002E270): estado 9, tabela de 6 passos (a do Ryu e a do tipo 0), 0x96, 0x980, 0x63
+    dw = lambda a: u32(sag_ovl, a - EX2_OVL_BASE)
+    need(dw(0x8002E280) == 0x24110009 and dw(0x8002E2CC) == 0x2C420096 and dw(0x8002E2F4) == 0x24050980
+         and dw(0x8002E300) == 0x24050063 and dw(0x8002E308) == 0x24060009 and dw(0x8002E314) == 0xA21117AF,
+         "a decisao do Storm do EX2 (0x8002E270) mudou (estado 9, barra 0x96, mascara 0x980, permissao 0x63)")
+    need(dw(0x8002E2F0) == 0x0C000000 | (0x801A4E88 >> 2) & 0x3FFFFFF, "a decisao do Storm do EX2 nao chama 0x801A4E88")
+    st_ex2 = [dw(0x8002C0F4 + 4 * k) for k in range(5)]
+    need(st_ex2[1:] == ryu_tab[1:] and st_ex2[0] == 0x6000D and ryu_tab[0] == 0x60000,
+         f"tabela do Storm do EX2 (0x8002C0F4) {st_ex2} diferente da do Shinku-Hado do Ryu {ryu_tab} alem do tipo (0xD x 0)")
+    pd = [u32(exe_e, 0x801A4E88 - 0x80130000 + 0x800 + 4 * k) for k in range(48)]      # EX2: (h179C ^ h179A) | (h179A ^ h1798) & mascara
+    need({w & 0xFFFF for w in pd if w >> 26 == 0x25} >= {0x1798, 0x179A, 0x179C},
+         "0x801A4E88 do EX2 (tres socos juntos) nao le +0x1798/+0x179A/+0x179C")
+    xor_alpha = [u32(exe_a, 0x801587F8 - 0x80101000 + 0x800 + 4 * k) for k in range(6)]     # o mesmo xor no alpha, inline na traducao
+    need(xor_alpha == [0x96221504, 0x96231502, 0x96241500, 0x00431026, 0x00641826, 0x00439825],
+         f"o xor dos botoes do alpha (0x801587F8) mudou: {[hex(w) for w in xor_alpha]}")
+    # as chamadas do Storm do EX2 e as da traducao
+    storm_call = {0x801A7C64: SP.F_TURN, 0x801A788C: SP.F_ZERO, 0x801A8CF4: SP.F_POS, 0x8013DC94: SP.F_ANIM,
+                  0x801B6488: SP.F_VOICE, 0x801A80CC: SP.F_FACE, 0x8013ECEC: SP.F_ADV, 0x8017ED14: F_FLASH,
+                  0x8019AED4: SP.F_NEWOBJ, 0x801A76B4: SP.F_POSTURE}
+    storm_untranslated = {0x80031AA8, 0x80030158, 0x801AB8C4, 0x80152C84, 0x801B6B04, 0x8013DEC8}     # efeitos, linhas, escurecimento, tremor, som, variante 0x333
+    calls = {((w & 0x03FFFFFF) << 2) | 0x80000000 for w in stw if w >> 26 == 3}
+    need(not calls - set(storm_call) - storm_untranslated, f"storm: chamadas do EX2 sem traducao conhecida: {sorted(hex(x) for x in calls - set(storm_call) - storm_untranslated)}")
+    mine = {"gb_pay" if t == rec0.labels["gb_pay"] else t for t in
+            (SP.branch_target(w, 0x80000000) for w in rec0.routine_words("storm") if w >> 26 == 3)}
+    want = {storm_call[c] for c in calls if c in storm_call} | {"gb_pay", SP.F_SLOT}
+    need(mine == want, f"storm: chamadas da traducao {sorted(map(str, mine))} != as do EX2 mapeadas {sorted(map(str, want))}")
+    # o projetil do final: o tipo 6 do Shinku-Hado do Ryu (criacao, contagem de acertos, espera do sinal, registro por acerto)
+    for (addr, word), what in ((RYU_HADO_NEW, "criacao do tipo 6 no handler do Shinku-Hado"), (RYU_T6_HITS, "+0xA = 8 ou 5 no init do tipo 6"),
+                               (RYU_T6_WAIT, "espera do +0x13A0 do dono"), (RYU_T6_REG, "+0x72++ por acerto")):
+        need(u32(ryu, addr - OVL_BASE[0]) == word, f"Ryu: {what} (0x{addr:08X}) mudou")
+    need(u32(ryu, 0x80046520 - OVL_BASE[0]) == ES.j_word(SP.F_NEWOBJ, link=True), "Ryu: o `jal 0x8014E3C4` do Shinku-Hado mudou")
+    need(STORM_HITS == 5 + 1 and STORM_HITS < 8, "contagem de acertos do final")
+    # tempo: o subestado 4 so termina depois do 3o chute (lista de colisao da 0x332: {15,6},{46,5},{79,7}) e a bola sai antes do fim
+    need(STORM_S4_END > 79 + 7 and STORM_S4_END <= 0x7C and 0 < STORM_FIRE < 0x3C - 1, "tempo do Storm (STORM_S4_END / STORM_FIRE)")
+    e_secs = X.split_sections(files["sag_pac"])
+    sag_s7 = files["sag_pac"][e_secs[1][0]:e_secs[1][1]]
+    ent = H.entry_table(sag_s7)[0x332]
+    need(list(ent[13:13 + 9]) == [15, 6, 3, 46, 5, 76, 79, 7, 176], f"janelas de colisao da 0x332 mudaram: {list(ent[13:13 + 9])}")
+    # os registros dos tres chutes (e os da variante 0x333) so servem ao Storm; no alpha viram a reacao e a forca do Shinku-Hado
+    for r in H.STORM_RECORDS:
+        tr = H.translate_record(files["sag_pac"][e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)], None, True)
+        need(tr[0] == H.STORM_REACTION and tr[3] == H.STORM_B3, f"registro 0x{r:X} do Storm: {tr[:4].hex()}")
+    for r in (0, 1, 2):                      # a referencia do Ryu: o Shinku-Hado (registros 29..) tem a mesma reacao e b3 = 0
+        rr = files["ryu_pac"][F.sections(files["ryu_pac"])[6] + H.REC_OFF + H.REC_SIZE * (29 + r):][:4]
+        need(rr[0] == H.STORM_REACTION and rr[3] == H.STORM_B3, f"o registro {29 + r} do Ryu nao e o do Shinku-Hado: {rr.hex()}")
+    # a contagem de acertos 6 do EX2 sem mini-jogo (0 no tempo): 5 + ((0x5C - 0x20) * 10 * 0.749) / 256
+    need(int(5 + ((0x20 + 3 * 20 - 0x20) * 10 * 0.7490) / 256) == STORM_HITS, "o EX2 sem apertos no tempo nao da 6 acertos")
     # as chamadas das duas rotinas do EX2 e as da traducao (menos as nao traduzidas e as trocas locais)
     ex2_call = {0x801A7B18: SP.F_SCRIPT, 0x800319E0: "vscript", 0x801A776C: SP.F_VEL, 0x8013DC94: SP.F_ANIM,
                 0x8013DEC8: SP.F_ANIMAT, 0x8013DC14: F_SETANIM, 0x801ABCB4: SP.F_LAND2, 0x801A78B0: SP.F_INTEG,
@@ -1749,6 +2399,16 @@ def check(files):
         gate_words = [u32(o, 0x80044BE0 + d - OVL_BASE[side] + 4 * k) for k in range(3)]
         need(gate_words == [0x92030002, 0x34020012, 0x14620000 | (((0x80044ED4 - 0x80044BE8 - 4) >> 2) & 0xFFFF)],
              f"{tag}: o teste de f[2] == 0x12 do bloco do Evil mudou: {[hex(w) for w in gate_words]}")
+        # estado 8 (Storm): o unico `sb ..,0x1517` fora do Evil que o grava e o do bloco B5 (0x80044FDC), cuja tabela de comando
+        # (0x800431F4, contador +0x1360) os especiais neutralizam (mascara 0: nunca casa); o Evil grava so 9..14
+        need(high.get(STATE8_WRITER) == STORM_STATE, f"{tag}: o unico gravador do estado 8 deveria ser 0x{STATE8_WRITER:08X}: {high}")
+        t8 = SP.STATE8_TABLE + d
+        t8hi, t8lo = ((t8 >> 16) + (1 if t8 & 0x8000 else 0)) & 0xFFFF, t8 & 0xFFFF
+        b5 = {a: u32(o, a + d - OVL_BASE[side]) for a in (0x80044F7C, 0x80044F80, 0x80044FD8, STATE8_WRITER)}
+        need(b5 == {0x80044F7C: 0x3C060000 | t8hi, 0x80044F80: 0x24C60000 | t8lo, 0x80044FD8: 0x34020008,
+                    STATE8_WRITER: 0xA2021517}, f"{tag}: o bloco B5 (estado 8) nao e o que usa a tabela 0x{t8:08X}: {b5}")
+        need(sum(1 for k in range(0xA00 // 4) if u32(o, base + 4 * k) == (0x24C60000 | t8lo)) == 1,
+             f"{tag}: a tabela do estado 8 e usada por mais de um bloco da decisao do Ryu")
         # a variante AEREA do Tatsumaki do Ryu: o bloco do contador 0x135C, a palavra trocada e os vizinhos
         for a, w in AIR_CONTEXT.items():
             need(u32(o, a - OVL_BASE[0]) == w, f"{tag}: 0x{a + d:08X} nao e a palavra esperada do bloco aereo (0x{w:08X})")
@@ -1761,6 +2421,7 @@ def check(files):
         need(u32(o, 0x800451F4 - OVL_BASE[0]) == 0x3402001A and u32(o, 0x800451F8 - OVL_BASE[0]) == 0xA2021518,
              f"{tag}: o bloco aereo nao grava +0x1518 = 0x1A")
     problems += dead_area_problems(files)
+    problems += dead3_problems(files)
     # ninguem do executavel nem do overlay do Ryu aponta para a area nova do bloco 1
     for side in (0, 1):
         area_lo, area_hi = AREA + SIDE_DELTA * side, PAC_BASE[side]
@@ -1780,13 +2441,14 @@ def check(files):
     # por lado: guardas, codigo, area, aplicacao (depois dos especiais, como o plugin)
     for side in (0, 1):
         d = SIDE_DELTA * side
-        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side))
+        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side), area3_stock(files, side))
         tag = f"lado {side + 1}"
         for p in static_problems(rec):
             need(False, f"{tag}: {p}")
         need(rec.base >= rec.sp.end, f"{tag}: bloco dos supers sobrepoe o dos especiais (fim 0x{rec.sp.end:08X})")
         need(rec.end <= PAC_BASE[side], f"{tag}: area passa do PAC (fim 0x{rec.end:08X})")
         need(rec.end2 <= AREA2_END + d, f"{tag}: bloco 2 passa de 0x{AREA2_END + d:08X} (fim 0x{rec.end2:08X})")
+        need(rec.end3 <= AREA3_END + d, f"{tag}: bloco 3 passa de 0x{AREA3_END + d:08X} (fim 0x{rec.end3:08X})")
         need(u32(ryu, 0x80045A14 - OVL_BASE[0]) == 0x27BDFFE8 and u32(ryu, 0x80046394 - OVL_BASE[0]) == 0x27BDFFE0
              and u32(ryu, 0x800465E0 - OVL_BASE[0]) == 0x27BDFFE8,
              "os handlers do Guard Break, do Shinku-Hado e do Shinku-Tatsumaki do Ryu mudaram")
@@ -1801,6 +2463,11 @@ def check(files):
         except ValueError as e:
             need(False, f"{tag}: especiais: {e}")
             continue
+        # os especiais (e as trocas dos supers, fora do bloco 3) nao gravam nada na faixa dos handlers mortos
+        lo3, hi3 = AREA3 + d, AREA3_END + d
+        stock3 = area3_stock(files, side)
+        need([mem.r32(lo3 + 4 * k) for k in range(len(stock3))] == stock3, f"{tag}: os especiais gravam palavras na faixa do bloco 3")
+        need(not any(lo3 <= a < hi3 for a, _n, _o in sp_rec.patches + rec.patches), f"{tag}: uma troca cai na faixa do bloco 3")
         for addr, new, old in rec.patches:
             need(mem.r32(addr) == old, f"{tag}: palavra 0x{addr:08X}: 0x{mem.r32(addr):08X} != 0x{old:08X}")
         # o "estado 8" neutralizado pelos especiais (mascara 0) e o Fake no despacho [9]: dos estados 8..15 do Ryu so o dos Evil restam
@@ -1813,12 +2480,30 @@ def check(files):
         rec.apply(mem)
         need(once == bytes(mem.read(OVL_BASE[side], span)), f"{tag}: aplicacao nao idempotente")
         changed = {OVL_BASE[side] + i for i in range(len(before)) if before[i] != once[i]}
-        allowed = (set(range(rec.base, rec.end)) | set(range(rec.base2, rec.end2))
+        allowed = (set(range(rec.base, rec.end)) | set(range(rec.base2, rec.end2)) | set(range(rec.base3, rec.end3))
                    | {a + k for a, _n, _o in rec.patches for k in range(4)})
         need(changed <= allowed, f"{tag}: bytes alterados fora das duas areas e das trocas")
+        # depois de aplicar tudo: nada fora do bloco 3 chega a faixa dos handlers mortos alem do despacho [8] (-> storm), da chamada da
+        # decisao (-> stdecide) e da jump table interna (so lida por codigo da propria faixa, ja provada em `dead3_problems`)
+        img = bytes(mem.read(OVL_BASE[side], span))
+        words_after = {OVL_BASE[side] + 4 * k: u32(img, 4 * k) for k in range(len(img) // 4)}
+        outside = {a: w for a, w in words_after.items() if not lo3 <= a < hi3}
+        ptr = sorted(a for a, w in outside.items() if lo3 <= w < hi3)
+        jt = set(range(HANDLER_JT[0] + d, HANDLER_JT[1] + d, 4))
+        need(set(ptr) - jt == {DISPATCH + d + 4 * STORM_STATE},
+             f"{tag}: palavras fora da faixa do bloco 3 que apontam para ela: {[hex(a) for a in sorted(set(ptr) - jt)]}")
+        need(u32(img, DISPATCH + d + 4 * STORM_STATE - OVL_BASE[side]) == rec.labels["storm"], f"{tag}: despacho [8] nao e o storm")
+        jumps = sorted(a for a, w in outside.items() if a >= LIVE_CODE + d and (SP.branch_target(w, a) or 0) in range(lo3, hi3))
+        need(jumps == [rec.decide_call], f"{tag}: desvios para a faixa do bloco 3: {[hex(a) for a in jumps]}")
+        need(not [a for a in address_sites_strict(img, OVL_BASE[side], lo3, hi3, first=LIVE_CODE + d) if not lo3 <= a < hi3],
+             f"{tag}: algum `lui`+`addiu` fora do bloco 3 monta um endereco da faixa")
+        for k in range(len(stock3)):               # a cauda do bloco 3 segue original (so as palavras do bloco mudam)
+            a = lo3 + 4 * k
+            if a >= rec.end3:
+                need(words_after[a] == stock3[k], f"{tag}: a cauda da faixa mudou em 0x{a:08X}")
         # a decisao do Ryu: so as palavras do gate e do Tatsumaki aereo mudam (e nenhuma outra)
         dec = RYU_DECIDE - OVL_BASE[0]
-        diff_dec = [dec + 4 * k for k in range(0x400) if once[dec + 4 * k:dec + 4 * k + 4] != before[dec + 4 * k:dec + 4 * k + 4]]
+        diff_dec = [dec + 4 * k for k in range((AREA3 - RYU_DECIDE) // 4) if once[dec + 4 * k:dec + 4 * k + 4] != before[dec + 4 * k:dec + 4 * k + 4]]
         gate_off = GATE_SITE - OVL_BASE[0]            # o `j gate`; e o `move v0,zero` no lugar do `jal` do Tatsumaki aereo
         need(diff_dec == [gate_off, AIR_SITE - OVL_BASE[0]],
              f"{tag}: a decisao do Ryu mudou alem do gate e do Tatsumaki aereo: {diff_dec}")
@@ -1869,15 +2554,22 @@ def area2_stock(files, side):
     return [u32(o, AREA2 + d - OVL_BASE[side] + 4 * k) for k in range((AREA2_END - AREA2) // 4)]
 
 
+def area3_stock(files, side):
+    o = files["ryu_ovl2" if side else "ryu_ovl"]
+    d = SIDE_DELTA * side
+    return [u32(o, AREA3 + d - OVL_BASE[side] + 4 * k) for k in range((AREA3_END - AREA3) // 4)]
+
+
 def emit_header(files):
     sp_ids, _sp_recs = SP.special_inputs(files["ryu_pac"], files["sag_pac"])
     super_ids, recs = super_inputs(files["ryu_pac"], files["sag_pac"])
     out = ["/* Gerado por tools/sagat_super_recipe.py: nao editar. */",
-           "/* Receita do Guard Break e dos supers do Sagat (Tiger Cannon, Tiger Raid e Tiger Cyclone): palavras novas, trocas e",
+           "/* Receita do Guard Break e dos supers do Sagat (Tiger Cannon, Tiger Raid, Tiger Cyclone e Tiger Storm): palavras novas, trocas e",
            "   guardas. Sem bytes do jogo. */",
            "#ifndef SAGAT_SUPER_RECIPE_H", "#define SAGAT_SUPER_RECIPE_H", "", "#include <stdint.h>", "",
            "/* Ids servidos para as animacoes 0x30A (Guard Break), 0x32D (Raid), 0x32E (id extra: a segunda parte do Raid), 0x32F",
-           "   (Cyclone, rodada 0) e 0x330, 0x331 e 0x33A (ids extras: as rodadas 1 e 2 e o final do Cyclone) do EX2, e, de novo,",
+           "   (Cyclone, rodada 0), 0x330, 0x331 e 0x33A (ids extras: as rodadas 1 e 2 e o final do Cyclone), 0x332 e 0x336 (Tiger",
+           "   Storm: os tres chutes e a pose final) do EX2, e, de novo,",
            "   para as 0x317 e 0x31A (as do Cannon: as do Tiger Shot); e slot do registro 9 do EX2 (a bola do Cannon): o plugin so",
            "   aplica se o PAC convertido deu os mesmos valores (Ex2Pac.super_anim[0..6], special_anim[0..1] e super_rec). */",
            f"#define SU_EXPECT_ANIMS {len(SUPER_EX2_ANIMS)}",
@@ -1892,7 +2584,7 @@ def emit_header(files):
            "   ou ja o bloco novo. */",
            "typedef struct { uint32_t base, nwords, end, old_head, old_tail; } SuArea;", ""]
     for side in (0, 1):
-        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side))
+        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side), area3_stock(files, side))
         out.append(f"/* Lado {side + 1}: bloco novo em 0x{rec.base:08X} ({len(rec.words)} palavras, ate 0x{rec.end:08X}; "
                    f"sdecide 0x{rec.labels['sdecide']:08X}). */")
         out.append(f"#define SU_BLOCK_BASE_SIDE{side + 1} 0x{rec.base:08X}u")
@@ -1910,6 +2602,16 @@ def emit_header(files):
         out.append("};")
         out.append(f"static const SuArea su_area2_side{side + 1} = {{0x{rec.base2:08X}u, {len(rec.words2)}u, "
                    f"0x{AREA2_END + rec.d:08X}u, 0x{rec.area2_hash[0]:08X}u, 0x{rec.area2_hash[1]:08X}u}};")
+        out.append(f"/* Lado {side + 1}: bloco 3 (Tiger Storm: decisao 0x{rec.labels['stdecide']:08X}, rotina 0x{rec.labels['storm']:08X}) nos "
+                   f"handlers mortos do Ryu dos estados 0..7: {len(rec.words3)} palavras, de 0x{rec.base3:08X} ate 0x{rec.end3:08X}; "
+                   f"a faixa vai ate 0x{AREA3_END + rec.d - 1:08X}. */")
+        out.append(f"#define SU_BLOCK3_BASE_SIDE{side + 1} 0x{rec.base3:08X}u")
+        out.append(f"static const uint32_t su_block3_side{side + 1}[{len(rec.words3)}] = {{")
+        for i in range(0, len(rec.words3), 6):
+            out.append("    " + ", ".join(f"0x{w:08X}u" for w in rec.words3[i:i + 6]) + ",")
+        out.append("};")
+        out.append(f"static const SuArea su_area3_side{side + 1} = {{0x{rec.base3:08X}u, {len(rec.words3)}u, "
+                   f"0x{AREA3_END + rec.d:08X}u, 0x{rec.area3_hash[0]:08X}u, 0x{rec.area3_hash[1]:08X}u}};")
         out.append("/* Guardas de leitura (palavras do Ryu que ficam como estao e provam que a troca esta no bloco certo). */")
         out.append(f"static const SuGuard su_guards_side{side + 1}[{len(rec.guards)}] = {{")
         out += [f"    {{0x{a:08X}u, 0x{w:08X}u}}," for a, w in rec.guards]
@@ -1928,7 +2630,7 @@ def listing(files):
     print("ids:", {k: hex(v) for k, v in super_ids.items()}, "registro do Cannon (EX2 9 -> slot):", recs)
     print("registros da regra 10 (EX2 -> slot):", {hex(k): v for k, v in super_records2(files["ryu_pac"], files["sag_pac"]).items()})
     for side in (0, 1):
-        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side))
+        rec = Recipe(side, sp_ids, super_ids, recs, area2_stock(files, side), area3_stock(files, side))
         print(f"lado {side + 1}: bloco 1 0x{rec.base:08X}..0x{rec.end:08X} ({rec.end - rec.base:#x} bytes de "
               f"{PAC_BASE[side] - rec.base:#x})")
         for name in ROUTINES:
@@ -1941,6 +2643,14 @@ def listing(files):
             a, b = rec.ranges[name]
             print(f"   {name:9s} 0x{a:08X} ({(b - a) // 4} palavras)")
         print(f"   hash da area 2: trecho 0x{rec.area2_hash[0]:08X}, cauda 0x{rec.area2_hash[1]:08X}")
+        lim3 = AREA3_END + rec.d
+        print(f"lado {side + 1}: bloco 3 0x{rec.base3:08X}..0x{rec.end3:08X} ({rec.end3 - rec.base3:#x} bytes de "
+              f"{lim3 - rec.base3:#x}; livre {lim3 - rec.end3:#x}; faixa dos handlers mortos ate 0x{lim3 - 1:08X})")
+        print(f"   dados     0x{rec.base3:08X} ({DATA3_BYTES // 4} palavras: S3_CMD +0x0 contador do combinador, S3_OBJ +0x4 objeto do final)")
+        for name in ROUTINES3:
+            a, b = rec.ranges[name]
+            print(f"   {name:9s} 0x{a:08X} ({(b - a) // 4} palavras)")
+        print(f"   hash da area 3: trecho 0x{rec.area3_hash[0]:08X}, cauda 0x{rec.area3_hash[1]:08X}")
         for a, n, o in rec.patches:
             print(f"   troca 0x{a:08X}: 0x{o:08X} -> 0x{n:08X}")
 

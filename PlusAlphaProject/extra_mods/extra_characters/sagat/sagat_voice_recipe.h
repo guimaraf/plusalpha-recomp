@@ -29,9 +29,10 @@ static const uint8_t sv_win_round[3] = {0, 1, 3};
 static const uint8_t sv_win_fight[5] = {1, 2, 3, 4, 5};
 
 /* Faixas de codigo das receitas (lado 1; o lado 2 soma 0x49A00): as chamadas de voz delas passam sem mudar. */
-static const uint32_t sv_own[2][2] = {
+static const uint32_t sv_own[3][2] = {
     {0x80046C20u, 0x80047970u},
     {0x8004C800u, 0x8004E800u},
+    {0x80045480u, 0x80046C1Cu},
 };
 
 /* Chamadas do codigo do alpha que o Sagat alcanca: endereco de retorno do jal (lado 1), indice pedido -> indice dele. */

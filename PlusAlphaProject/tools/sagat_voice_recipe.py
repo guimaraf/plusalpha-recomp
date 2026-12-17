@@ -136,7 +136,10 @@ OVL_WIN_FN = (0x8004823C, 0x80048630)           # rotina da vitoria (para procur
 
 # Faixas de codigo que sao das receitas (as chamadas de voz delas ja usam indices do EX2 e passam sem mudar): o bloco 2 das
 # supers (area morta do Evil Ryu) e a janela livre depois do overlay ate o PAC (arremessos, especiais, supers, esta receita).
-OWN_RANGES = ((0x80046C20, 0x80047970), (TR.AREA, PAC_BASE[0]))
+# faixas de codigo das receitas do Sagat (as chamadas de voz com endereco de retorno aqui passam sem mudar): a area morta do Evil
+# (bloco 2 das supers), a cauda livre da janela (blocos dos arremessos, dos especiais, das supers e desta receita) e os handlers
+# mortos do Ryu dos estados 0..7 (bloco 3 das supers: o Tiger Storm chama a voz com os indices do EX2)
+OWN_RANGES = ((0x80046C20, 0x80047970), (TR.AREA, PAC_BASE[0]), (SU.AREA3, SU.AREA3_END))
 # Chamadas de voz das receitas dos golpes (EX2 -> indice): o `check` compara as constantes com o overlay do EX2
 EX2_VOICE_CALLS = (
     ("punch grab", 0x80030EC4, "VOICE_GRAB", TR.VOICES), ("punch throw", 0x80030EE8, "VOICE_THROW", TR.VOICES),
@@ -331,12 +334,20 @@ def check(files):
             continue
         text = path.read_text(encoding="utf-8")
         for side in (1, 2):
-            for blk in re.finditer(rf"{tag}_BLOCK2?_BASE_SIDE{side} 0x([0-9A-F]+)u\s*\nstatic const uint32_t \w+\[(\d+)\]", text):
+            for blk in re.finditer(rf"{tag}_BLOCK[23]?_BASE_SIDE{side} 0x([0-9A-F]+)u\s*\nstatic const uint32_t \w+\[(\d+)\]", text):
                 lo = int(blk.group(1), 16)
                 hi = lo + 4 * int(blk.group(2))
                 mine = AREA + SIDE_DELTA * (side - 1)
                 need(hi <= mine or lo >= mine + DATA_OFF + DATA_BYTES,
                      f"o bloco de {name} (0x{lo:08X}..0x{hi:08X}) pisa o bloco das vozes")
+    # o bloco do Tiger Storm (bloco 3 das supers) fica nos handlers mortos do Ryu: as trocas, as guardas e o bloco desta receita
+    # nao tocam essa faixa (as chamadas de voz dele passam sem mudar pelas OWN_RANGES)
+    for side in (0, 1):
+        rec = Recipe(side)
+        lo3, hi3 = SU.AREA3 + SIDE_DELTA * side, SU.AREA3_END + SIDE_DELTA * side
+        touched = [a for a, _n, _o in rec.patches] + [a for a, _w in rec.guards] + [rec.base, rec.end - 4]
+        need(not any(lo3 <= a < hi3 for a in touched), f"lado {side + 1}: a receita das vozes toca a faixa do bloco 3 das supers")
+    need(any(lo <= SU.AREA3 and SU.AREA3_END <= hi for lo, hi in OWN_RANGES), "o bloco 3 das supers (Storm) nao esta nas OWN_RANGES")
     # 2. auditoria das chamadas do alpha: cada `jal F_VOICE` esta em exatamente uma tabela
     ovl_calls = find_calls(ryu, OVL_BASE[0], F_VOICE)
     need(ovl_calls == [normalize(c) for c in find_calls(ryu2, OVL_BASE[1], F_VOICE)], "overlay do lado 2 difere do do lado 1")

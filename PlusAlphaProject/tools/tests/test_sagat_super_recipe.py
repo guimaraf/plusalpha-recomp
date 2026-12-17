@@ -23,7 +23,7 @@ import test_sagat_special_recipe as TS  # noqa: E402
 
 IDS = TS.IDS
 SUPER_IDS = {"ANIM_GB": 0x340, "ANIM_RAID": 0x34D, "ANIM_RAID2": 0x35C, "ANIM_CYC0": 0x34E, "ANIM_CYC1": 0x35D,
-             "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F}
+             "ANIM_CYC2": 0x35E, "ANIM_CYC3": 0x35F, "ANIM_STORM": 0x34F, "ANIM_STORM_END": 0x352}
 RECS = [101]
 FIGHTER, OTHER = TS.FIGHTER, TS.OTHER
 HAVE_DISCS = TS.HAVE_DISCS
@@ -157,9 +157,17 @@ class Pure(unittest.TestCase):
         for i in diff2:
             self.assertGreaterEqual(i, data2)
             self.assertIn(a.words2[i] >> 26, (15, 9, 2, 3), hex(a.words2[i]))
-        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:4]:        # despacho: ponteiros de overlay
+        data3 = U.DATA3_BYTES // 4                                                # o bloco 3 (Storm): rascunho zerado, o resto muda so em enderecos
+        self.assertEqual(len(a.words3), len(b.words3))
+        self.assertEqual(a.words3[:data3], b.words3[:data3])
+        diff3 = [i for i, (x, y) in enumerate(zip(a.words3, b.words3)) if x != y]
+        self.assertTrue(diff3)
+        for i in diff3:
+            self.assertGreaterEqual(i, data3)
+            self.assertIn(a.words3[i] >> 26, (15, 9, 2, 3), hex(a.words3[i]))
+        for (xa, na, oa), (xb, nb, ob) in list(zip(a.patches, b.patches))[:5]:        # despacho: ponteiros de overlay
             self.assertEqual((xb, nb, ob), (xa + U.SIDE_DELTA, na + U.SIDE_DELTA, oa + U.SIDE_DELTA))
-        (xa, na, oa), (xb, nb, ob) = a.patches[4], b.patches[4]                        # Tatsumaki aereo: `jal` do EXE -> a mesma palavra
+        (xa, na, oa), (xb, nb, ob) = a.patches[5], b.patches[5]                        # Tatsumaki aereo: `jal` do EXE -> a mesma palavra
         self.assertEqual((xb, nb, ob), (xa + U.SIDE_DELTA, na, oa))
         (xa, na, oa), (xb, nb, ob) = a.patches[-2], b.patches[-2]                      # `jal`: so o campo do alvo muda
         self.assertEqual((xb, nb - na, ob - oa), (xa + U.SIDE_DELTA, U.SIDE_DELTA >> 2, U.SIDE_DELTA >> 2))
@@ -169,26 +177,27 @@ class Pure(unittest.TestCase):
     def test_patch_list_order_and_content(self):
         rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
         addrs = [a for a, _n, _o in rec.patches]
-        self.assertEqual(addrs[:4], [U.DISPATCH + 4 * s for s in (2, 5, 6, 7)])     # despacho primeiro
-        self.assertEqual(addrs[4], U.AIR_SITE)                                      # depois a variante aerea do Tatsumaki do Ryu
+        self.assertEqual(addrs[:5], [U.DISPATCH + 4 * s for s in (2, 5, 6, 7, 8)])  # despacho primeiro
+        self.assertEqual(addrs[5], U.AIR_SITE)                                      # depois a variante aerea do Tatsumaki do Ryu
         self.assertEqual(addrs[-2:], [rec.decide_call, U.GATE_SITE])                # a chamada da decisao e o gate por ultimo
-        self.assertEqual(len(addrs), 7)
+        self.assertEqual(len(addrs), 8)
         by = {a: (n, o) for a, n, o in rec.patches}
         self.assertEqual(by[U.DISPATCH + 8], (rec.labels["gb"], 0x80045A14))
         self.assertEqual(by[U.DISPATCH + 20], (rec.labels["thunk_hi"], 0x80046394))
         self.assertEqual(by[U.DISPATCH + 24], (rec.labels["raid"], 0x800465E0))      # estado 6: o Tiger Raid
         self.assertEqual(by[U.DISPATCH + 28], (rec.labels["cyclone"], 0x800465E0))   # estado 7: o Tiger Cyclone (repetia o 6)
+        self.assertEqual(by[U.DISPATCH + 32], (rec.labels["storm"], 0x80046C1C))     # estado 8: o Tiger Storm (o "estado 8" neutralizado)
         # a unica palavra do bloco aereo (contador 0x135C) que muda: o `jal 0x8015830C` vira `move v0, zero`
         self.assertEqual(by[U.AIR_SITE], (0x00001021, 0x0C0560C3))
         self.assertEqual(rec.guards, [(a, w) for a, w in sorted(U.AIR_CONTEXT.items())])
-        # a palavra trocada e o `jal RYU_DECIDE` dos especiais (decide + 0xC), que passa a ser `jal sdecide`
+        # a palavra trocada e o `jal RYU_DECIDE` dos especiais (decide + 0xC), que passa a ser `jal stdecide` (o Storm; ele chama `sdecide`)
         self.assertEqual(rec.decide_call, rec.sp.labels["decide"] + 12)
         new, old = by[rec.decide_call]
         self.assertEqual(old, 0x0C000000 | (U.RYU_DECIDE >> 2 & 0x03FFFFFF))
-        self.assertEqual(new, 0x0C000000 | (rec.labels["sdecide"] >> 2 & 0x03FFFFFF))
+        self.assertEqual(new, 0x0C000000 | (rec.labels["stdecide"] >> 2 & 0x03FFFFFF))
         self.assertEqual(rec.sp.words[(rec.decide_call - rec.sp.base) // 4], old)    # e e mesmo o que o bloco dos especiais tem
         # nenhuma troca nas palavras do Ryu fora do despacho e da palavra aerea (a decisao do Ryu e a bola ficam intactas)
-        for a, _n, _o in rec.patches[:4]:
+        for a, _n, _o in rec.patches[:5]:
             self.assertTrue(U.DISPATCH <= a < U.DISPATCH + 0x40, hex(a))
         # a unica palavra do bloco do Hadouken do Ryu que muda: `beqz v0,0x80045158` (regra da dupla) -> `j gate`
         self.assertEqual(by[U.GATE_SITE], (0x08000000 | (rec.labels["gate"] >> 2 & 0x03FFFFFF), 0x10400015))
@@ -204,6 +213,8 @@ class Pure(unittest.TestCase):
             changed = {i for i in range(span) if once[i] != before[i]}
             ok = set(range(rec.base - U.OVL_BASE[side], rec.end - U.OVL_BASE[side]))
             ok |= set(range(rec.base2 - U.OVL_BASE[side], rec.end2 - U.OVL_BASE[side]))               # o bloco 2 (area morta do Evil)
+            ok |= set(range(rec.base3 - U.OVL_BASE[side], rec.end3 - U.OVL_BASE[side]))               # o bloco 3 (handlers mortos do Ryu)
+            self.assertEqual(mem.r32(rec.base3 + 0x10), rec.words3[4])
             ok |= {a - U.OVL_BASE[side] + k for a, _n, _o in rec.patches for k in range(4)}
             self.assertEqual(mem.r32(rec.base2), rec.words2[0])
             self.assertEqual(mem.r32(rec.end2 - 4), rec.words2[-1])
@@ -211,7 +222,7 @@ class Pure(unittest.TestCase):
             self.assertTrue(any(i < rec.base - U.OVL_BASE[side] for i in changed))   # (as trocas existem)
 
     def test_guard_refuses_a_foreign_word_and_a_missing_specials_block(self):
-        for index in (0, 3, 4, 5):                                                  # um despacho, o Tatsumaki aereo e a decisao
+        for index in (0, 3, 4, 5, 6):                                               # despacho, o [8] do Storm, o Tatsumaki aereo e a decisao
             rec, mem, _span = stock_image(0)
             addr = rec.patches[index][0]
             mem.w32(addr, 0x80012345)
@@ -645,6 +656,264 @@ class Behavior(unittest.TestCase):
 
 
 # --- A bola do Cannon na rotina do Ryu (handler 0x8004B154), na ordem do jogo -----------------------------------------------
+class StormBehavior(unittest.TestCase):
+    """O Tiger Storm (bloco 3): decisao (`stdecide`) e a sequencia de subestados (`storm`) no simulador MIPS."""
+
+    def setUp(self):
+        self.rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
+        self.cmd = self.rec.base3 + U.OFF3["SCRATCH3"]
+
+    def sim3(self, fields=None):
+        sim = sim_for(self.rec, fields)
+        sim.load(self.rec.base3, struct.pack(f"<{len(self.rec.words3)}I", *self.rec.words3))
+        sim.poke(0x801D39B9, 1, 4)                                                    # modo de jogo 4..6: os tres socos valem
+        return sim
+
+    def run_decide(self, hist=(0, 0x980, 0x980), match=True, fields=None, perm=True, mem=()):
+        f = {0x1500: (2, hist[2]), 0x1502: (2, hist[1]), 0x1504: (2, hist[0]), 0x1515: (1, 0x96)}
+        f.update(fields or {})
+        sim = self.sim3(f)
+        for a, n, v in mem:
+            sim.poke(a, n, v)
+        log = []
+
+        def matcher(s):
+            log.append(("match", s.r[5], s.r[6], s.rd(s.r[29] + 0x10, 4)))
+            if match:
+                s.poke(s.r[7], 1, 2)
+                return 0x10000 | 1
+            return 0
+        sim.stubs[S.F_MATCH] = matcher
+        sim.stubs[S.F_PERM] = lambda s: log.append(("perm", s.r[5], s.r[6])) or int(perm)
+        sim.stubs[S.F_SETMODE] = lambda s: log.append(("mode", s.r[5])) or 0
+        sim.stubs[self.rec.labels["sdecide"]] = lambda s: log.append(("sdecide", s.r[4])) or 0
+        sim.poke(self.cmd, 4, 5)                                                      # contador do combinador "sujo"
+        sim.poke(FIGHTER + 0x136C, 4, 7)
+        sim.poke(FIGHTER + 0x1364, 4, 7)
+        sim.call(self.rec.labels["stdecide"], [FIGHTER])
+        return sim, log
+
+    def test_three_punches_with_a_full_bar_fire_state_8(self):
+        sim, log = self.run_decide()
+        self.assertEqual([e[0] for e in log], ["match", "perm", "mode"])
+        self.assertEqual(log[0][1:], (self.cmd, self.rec.d + U.RYU_CMD_SHINKU, 8))      # contador do bloco 3, tabela do Shinku-Hado, prioridade 8
+        self.assertEqual(log[1][1:], (0x63, 8))                                       # permissao: limiar 0x63, estado 8
+        self.assertEqual(log[2], ("mode", 0x13))
+        self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 8)
+        self.assertEqual(sim.rd(FIGHTER + 0x1518, 1), 2)                              # a forca do matcher, como o Cyclone
+        self.assertEqual([sim.rd(a, 4) for a in (self.cmd, FIGHTER + 0x136C, FIGHTER + 0x1364)], [0, 0, 0])
+        self.assertNotIn("sdecide", [e[0] for e in log])                               # nem o Cyclone nem a decisao do Ryu rodam
+
+    def test_one_punch_or_a_missing_condition_falls_through_to_the_cyclone_decision(self):
+        cases = {"um soco": dict(hist=(0, 0x100, 0x100)), "dois socos": dict(hist=(0, 0x180, 0x180)),
+                 "sem o comando": dict(match=False), "no ar": dict(fields={0x1513: (1, 3)}),
+                 "barra baixa": dict(fields={0x1515: (1, 0x95)}), "sem permissao": dict(perm=False),
+                 "modo de jogo 3": dict(mem=[(0x801D39B9, 1, 3)]), "modo de jogo 7": dict(mem=[(0x801D39B9, 1, 7)])}
+        for name, kw in cases.items():
+            sim, log = self.run_decide(**kw)
+            self.assertNotIn(("mode", 0x13), log, name)
+            self.assertEqual(log[-1], ("sdecide", FIGHTER), name)                       # a0 = lutador
+            self.assertEqual(sim.rd(FIGHTER + 0x1517, 1), 0, name)
+            self.assertEqual(sim.rd(FIGHTER + 0x136C, 4), 7, name)                      # nenhum contador foi zerado
+
+    def test_the_debug_shortcut_and_the_two_player_flag_bypass_the_bar_and_the_button_test(self):
+        sim, log = self.run_decide(fields={0x1515: (1, 10)}, mem=[(0x801D7894, 2, 0x2000)])
+        self.assertIn(("mode", 0x13), log)
+        sim, log = self.run_decide(hist=(0, 0, 0), fields={0x70: (2, 2)})              # +0x70 & 2: o teste dos socos devolve 1
+        self.assertIn(("mode", 0x13), log)
+        sim, log = self.run_decide(hist=(0, 0, 0), mem=[(0x801D39B9, 1, 0)])           # modo 0 e sem +0x70 & 2: nao
+        self.assertNotIn(("mode", 0x13), log)
+
+    def test_the_three_punch_test_is_the_ex2_xor_of_the_last_three_button_reads(self):
+        for hist, ok in (((0, 0x980, 0), True), ((0x980, 0, 0), True), ((0, 0x900, 0x900), False), ((0x100, 0x880, 0), True),
+                         ((0x100, 0x100, 0x100), False), ((0xFFFF, 0, 0), True), ((0x680, 0x680, 0x680), False)):
+            _sim, log = self.run_decide(hist=hist)
+            self.assertEqual(("mode", 0x13) in log, ok, [hex(h) for h in hist])
+
+    def test_stdecide_keeps_the_stack_and_saved_registers(self):
+        sim, _log = self.run_decide()
+        sim2 = self.sim3()
+        for r in (16, 17, 18, 19, 30):
+            sim2.r[r] = 0x1000 + r
+        sim2.stubs[S.F_MATCH] = lambda s: 0
+        sim2.stubs[self.rec.labels["sdecide"]] = lambda s: 0
+        sim2.call(self.rec.labels["stdecide"], [FIGHTER], sp=0x801FF000)
+        self.assertEqual([sim2.r[r] for r in (16, 17, 18, 19, 30)], [0x1000 + r for r in (16, 17, 18, 19, 30)])
+        self.assertEqual(sim2.r[29], 0x801FF000)
+        sim3 = self.sim3({0x1515: (1, 0x96)})                                         # e a rotina inteira, no meio do caminho
+        sim3.stubs.update({a: (lambda s: 0) for a in (S.F_ANIM, S.F_ADV, S.F_TURN, S.F_ZERO, S.F_POS, S.F_FACE, S.F_VOICE)})
+        for r in (16, 17, 18, 19, 30):
+            sim3.r[r] = 0x2000 + r
+        sim3.call(self.rec.labels["storm"], [FIGHTER], sp=0x801FF000)
+        self.assertEqual([sim3.r[r] for r in (16, 17, 18, 19, 30)], [0x2000 + r for r in (16, 17, 18, 19, 30)])
+        self.assertEqual(sim3.r[29], 0x801FF000)
+
+    def storm_run(self, ticks=400, bar=0x96, opp_alive=True, game=1, mode=1, slot=0x80300000, hits_obj=None):
+        rec = self.rec
+        sim = self.sim3({0x1517: (1, 8), 0x1519: (1, 0), 0x1515: (1, bar)})
+        sim.poke(OTHER + 0x1514, 1, 0 if opp_alive else 0xFF)
+        sim.poke(0x801D39C4, 2, game)
+        sim.poke(0x801D39B9, 1, mode)
+        log = []
+        state = {"frame": 0, "anim": 0}
+
+        def stub(name):
+            def f(s):
+                log.append((name, s.r[4], s.r[5], s.r[6], s.r[7], state["frame"], sim.rb(FIGHTER + 5)))
+                if name == "ANIM":
+                    state["frame"], state["anim"] = 0, s.r[5]
+                    s.poke(FIGHTER + 0x1DA, 2, 0)
+                    s.poke(FIGHTER + 0x1D5, 1, 0)
+                if name == "ADV":
+                    state["frame"] += 1
+                    s.poke(FIGHTER + 0x1DA, 2, state["frame"])
+                    if state["frame"] >= 0x70:
+                        s.poke(FIGHTER + 0x1D5, 1, 1)
+                if name == "FLASH":                                               # o efeito tipo 8 do alpha debita 50 (+= 0xCE) ao ser criado
+                    s.poke(FIGHTER + 0x1515, 1, (s.rb(FIGHTER + 0x1515) + 0xCE) & 0xFF)
+                    return 0x80320000
+                if name == "NEWOBJ":
+                    s.poke(s.r[4] + 0x10BF, 1, s.r[7])
+                return 0
+            return f
+        names = {S.F_ANIM: "ANIM", S.F_ADV: "ADV", S.F_TURN: "TURN", S.F_ZERO: "ZERO", S.F_POS: "POS", S.F_VOICE: "VOICE",
+                 S.F_POSTURE: "POSTURE", S.F_NEWOBJ: "NEWOBJ", S.F_FACE: "FACE", U.F_FLASH: "FLASH"}
+        for a, n in names.items():
+            sim.stubs[a] = stub(n)
+        sim.stubs[S.F_SLOT] = lambda s: log.append(("SLOT", s.r[4], 0, 0, 0, state["frame"], sim.rb(FIGHTER + 5))) or slot
+        entry = rec.labels["storm"]
+        bars = []
+        for _ in range(ticks):
+            sim.call(entry, [FIGHTER])
+            bars.append(sim.rb(FIGHTER + 0x1515))
+            if hits_obj is not None and log and log[-1][0] == "NEWOBJ":
+                pass
+        return sim, log, bars
+
+    def test_the_sequence_walks_the_ex2_substates_with_the_ex2_frames_voices_and_animations(self):
+        sim, log, _bars = self.storm_run()
+        anims = [(e[2], e[5]) for e in log if e[0] == "ANIM"]
+        self.assertEqual([a for a, _f in anims], [SUPER_IDS["ANIM_STORM"], SUPER_IDS["ANIM_STORM_END"]])
+        voices = [(e[3], e[5], e[6]) for e in log if e[0] == "VOICE"]                  # (indice, quadro, subestado)
+        self.assertEqual([v[0] for v in voices], [3, 0xA, 9, 0xB, 8])                    # as vozes do EX2, na ordem
+        self.assertEqual([v[1] for v in voices[:4]], [0, 12, 0x28, 0x4F])                # quadros 0 (init), 12, 40 e 79
+        self.assertEqual([v[2] for v in voices], [1, 2, 3, 4, 6])                        # o subestado ja somado: 0->1 ... (o 8 no 5->6)
+        self.assertEqual(sim.rb(FIGHTER + 5), 7)
+
+    def test_the_storm_pays_the_bar_100_with_floor_then_the_flash_takes_the_last_fifty(self):
+        for bar, want in ((150, 0), (200, 50), (255, 105)):
+            _sim, log, bars = self.storm_run(bar=bar)
+            self.assertEqual(bars[-1], want, bar)
+            self.assertEqual(len([e for e in log if e[0] == "FLASH"]), 1)
+            flash = [e for e in log if e[0] == "FLASH"][0]
+            self.assertEqual(flash[5], 5)                                                 # no quadro 5, como o EX2
+        # modo 5 (treino): nenhuma conta de barra do codigo (o efeito tipo 8 e do jogo), sem adversario ou sem o flag de partida idem
+        _sim, _log, bars = self.storm_run(bar=150, mode=5)
+        self.assertEqual(bars[-1], (150 + 0xCE) & 0xFF)
+        _sim, _log, bars = self.storm_run(bar=150, game=0)
+        self.assertEqual(bars[-1], (150 + 0xCE) & 0xFF)
+        _sim, _log, bars = self.storm_run(bar=150, opp_alive=False)
+        self.assertEqual(bars[-1], (150 + 0xCE) & 0xFF)
+
+    def test_the_storm_creates_the_ryu_type_6_projectile_at_frame_0x39_with_6_hits_and_the_release_signal(self):
+        sim, log, _bars = self.storm_run()
+        news = [e for e in log if e[0] == "NEWOBJ"]
+        self.assertEqual(len(news), 1)
+        self.assertEqual((news[0][1], news[0][2], news[0][3], news[0][4]), (0x80300000, FIGHTER, 6, 0))   # (slot, dono, tipo 6, forca 0)
+        self.assertEqual(news[0][5], U.STORM_FIRE)                                    # o quadro STORM_FIRE da 0x352, subestado 6
+        self.assertEqual(news[0][6], 6)
+        self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 1)                              # solta na hora (o objeto espera este sinal)
+        self.assertEqual(sim.rb(0x80300000 + 3), 0)                                   # linha de sprite 0, como o Shinku-Hado
+        self.assertEqual(sim.rd(0x80300000 + 0xA, 2), 6)                              # STORM_HITS regravado um quadro depois
+        self.assertEqual(sim.rd(self.cmd + U.SCRATCH3_FIELDS["S3_OBJ"], 4), 0)        # e esquecido
+        slots = [e for e in log if e[0] == "SLOT"]
+        self.assertEqual(len(slots), 1)
+
+    def test_without_a_free_object_no_projectile_is_made_and_the_move_still_ends(self):
+        sim, log, _bars = self.storm_run(slot=0)
+        self.assertEqual([e for e in log if e[0] == "NEWOBJ"], [])
+        self.assertEqual(sim.rb(FIGHTER + 5), 7)
+
+    def test_the_sequence_ends_with_the_posture_when_the_animation_ends(self):
+        sim, log, _bars = self.storm_run(ticks=400)
+        self.assertGreaterEqual(len([e for e in log if e[0] == "POSTURE"]), 1)
+        first = [e for e in log if e[0] == "POSTURE"][0]
+        self.assertEqual(first[6], 7)                                                  # so no subestado 7 (a animacao do final acabou)
+
+    def test_only_the_storm_flag_and_level_bytes_are_written_to_the_fighter(self):
+        sim, _log, _bars = self.storm_run()
+        offs = {e[1] for e in sim.events if e[0] == "st"}
+        self.assertLessEqual(offs, {0x5, 0x70, 0x71, 0x12, 0x13, 0x1A, 0x1B, 0x1513, 0x1515, 0x1519, 0x151A, 0x151C, 0x13A0, 0x13A1,
+                                    0x13A2, 0x13A3, 0x1DA, 0x1DB, 0x1D5})
+
+
+class StormPure(unittest.TestCase):
+    def test_block_three_layout_data_and_routines(self):
+        for side in (0, 1):
+            rec = U.Recipe(side, IDS, SUPER_IDS, RECS)
+            d = side * U.SIDE_DELTA
+            self.assertEqual(rec.base3, 0x80045480 + d)
+            self.assertEqual(rec.base3 % 16, 0)
+            self.assertEqual(rec.words3[:U.DATA3_BYTES // 4], [0] * (U.DATA3_BYTES // 4))
+            self.assertEqual(U.SCRATCH3_FIELDS["S3_CMD"], 0)                               # o combinador recebe o ponteiro do offset 0
+            a, b = rec.ranges["stdecide"]
+            self.assertEqual(a, rec.base3 + U.DATA3_BYTES)
+            self.assertEqual(rec.ranges["storm"][0], b)
+            self.assertEqual(rec.ranges["storm"][1], rec.end3)
+            self.assertLessEqual(rec.end3, U.AREA3_END + d)
+            self.assertGreater(U.AREA3_END + d - rec.end3, 0x1000)                         # sobra o grosso da faixa
+            self.assertEqual(U.static_problems(rec), [])
+        self.assertEqual(U.AREA3_END, U.DEAD_LO)                                           # a faixa termina onde comeca a area morta do Evil
+
+    def test_the_storm_calls_only_known_functions_and_uses_the_ids_and_voices(self):
+        rec = U.Recipe(0, IDS, SUPER_IDS, RECS)
+        calls = {S.branch_target(w, 0x80000000) for w in rec.routine_words("storm") if w >> 26 == 3}
+        self.assertEqual(calls, {S.F_TURN, S.F_ZERO, S.F_POS, S.F_ANIM, S.F_VOICE, S.F_FACE, S.F_ADV, U.F_FLASH, S.F_SLOT,
+                                 S.F_NEWOBJ, S.F_POSTURE, rec.labels["gb_pay"]})
+        self.assertEqual({S.branch_target(w, 0x80000000) for w in rec.routine_words("stdecide") if w >> 26 == 3},
+                         {S.F_MATCH, S.F_PERM, S.F_SETMODE, rec.labels["sdecide"]})
+        code = rec.routine_words("storm")
+        for name in ("ANIM_STORM", "ANIM_STORM_END"):
+            self.assertTrue(any(w >> 26 == 9 and (w & 0xFFFF) == SUPER_IDS[name] and (w >> 21 & 31) == 0 for w in code), name)
+        for idx in U.STORM_VOICES.values():
+            self.assertTrue(any(w >> 26 == 9 and (w & 0xFFFF) == idx and (w >> 16 & 31) == 6 for w in code), idx)   # addiu a2,zero,indice
+        self.assertEqual(U.STORM_HITS, 6)
+        self.assertTrue(any(w >> 26 == 9 and (w & 0xFFFF) == U.STORM_HITS and (w >> 21 & 31) == 0 for w in code))
+        # o rascunho e o contador so do bloco 3: nenhum acesso ao vetor do motor alem do +0x13A0 do final
+        offs = {w & 0xFFFF for w in code if w >> 26 in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B)}
+        self.assertEqual({o for o in offs if U.VECTOR_RANGE[0] <= o < U.VECTOR_RANGE[1]}, {0x13A0})
+
+    def test_the_handler_area_guard_by_hash_accepts_the_stock_and_the_new_head_and_refuses_anything_else(self):
+        for side in (0, 1):
+            d = side * U.SIDE_DELTA
+            stock = [(0x7F4A7C15 * (k + 3)) & 0xFFFFFFFF for k in range((U.AREA3_END - U.AREA3) // 4)]
+            self.assertEqual(len(stock), 1511)
+            rec = U.Recipe(side, IDS, SUPER_IDS, RECS, None, stock)
+
+            def image():
+                _rec, mem, _span = stock_image(side)
+                for k, w in enumerate(stock):
+                    mem.w32(U.AREA3 + d + 4 * k, w)
+                return mem
+            mem = image()
+            rec.apply(mem)
+            self.assertEqual([mem.r32(rec.base3 + 4 * k) for k in range(len(rec.words3))], rec.words3)
+            self.assertEqual(mem.r32(rec.end3), stock[len(rec.words3)])                       # a cauda continua a original
+            rec.apply(mem)                                                                  # de novo: o trecho ja e o novo
+            for k in (2, rec.area3_head - 1):                                              # trecho do bloco estranho: recusa e nada e gravado
+                mem = image()
+                mem.w32(U.AREA3 + d + 4 * k, 0xDEADBEEF)
+                with self.assertRaises(ValueError):
+                    rec.apply(mem)
+                self.assertEqual(mem.r32(rec.base), 0xA5A5A5A5)
+            for k in (rec.area3_head, len(stock) - 1):                                     # cauda estranha: recusa mesmo com o trecho novo
+                mem = image()
+                rec.apply(mem)
+                mem.w32(U.AREA3 + d + 4 * k, 0xDEADBEEF)
+                with self.assertRaises(ValueError):
+                    rec.apply(mem)
+
+
 def ball_timeline(files, side, low, ticks=30):
     """Roda `thunk_*` (dono) e o handler da bola do overlay de `side`, nesta ordem a cada quadro. Devolve {"born", "release",
     "launch", "draws": [(quadro, y, +0xAE, +5)], "speed", "life", "record"}."""
@@ -797,11 +1066,13 @@ class RealDiscs(unittest.TestCase):
         text = U.emit_header(self.files)
         self.assertEqual(len(re.findall(r"static const uint32_t su_block_side", text)), 2)
         self.assertEqual(len(re.findall(r"static const uint32_t su_block2_side", text)), 2)
+        self.assertEqual(len(re.findall(r"static const uint32_t su_block3_side", text)), 2)
         for needle in ("su_expect_anim", "su_expect_rec", "su_expect_shot_anim", "su_patches_side1", "su_patches_side2",
-                       "su_area2_side1", "su_area2_side2", "su_guards_side1", "su_guards_side2", "SU_EXPECT_ANIMS 7",
+                       "su_area2_side1", "su_area2_side2", "su_guards_side1", "su_guards_side2", "SU_EXPECT_ANIMS 9", "su_area3_side1", "su_area3_side2", "SU_BLOCK3_BASE_SIDE1 0x80045480u",
+                       "SU_BLOCK3_BASE_SIDE2 0x8008EE80u",
                        "SU_BLOCK2_BASE_SIDE1 0x80046C20u", "SU_BLOCK2_BASE_SIDE2 0x80090620u"):
             self.assertIn(needle, text)
-        self.assertIn("su_expect_anim[7] = {0x340u, 0x34Du, 0x35Cu, 0x34Eu, 0x35Du, 0x35Eu, 0x35Fu}", text)
+        self.assertIn("su_expect_anim[9] = {0x340u, 0x34Du, 0x35Cu, 0x34Eu, 0x35Du, 0x35Eu, 0x35Fu, 0x34Fu, 0x352u}", text)
 
     def test_header_area_hashes_and_the_plugin_agree_with_the_stock_overlay_words(self):
         """Os hashes do cabecalho sao os das palavras originais da area morta de cada lado (o plugin calcula o mesmo FNV-1a) e o
@@ -833,6 +1104,64 @@ class RealDiscs(unittest.TestCase):
         finally:
             U.AREA2_END = saved
         self.assertEqual(U.dead_area_problems(self.files), [])
+
+    def test_the_handler_range_of_the_storm_is_dead_on_both_sides_and_nothing_else_writes_it(self):
+        """Os handlers do Ryu dos estados 0..7 (o bloco 3) so sao alcancados pelo despacho [0..7] (reapontado) e pela jump table interna
+        (so lida de dentro da faixa); nenhuma receita aplicada grava palavras nela alem do bloco 3 (`check` aplica todas)."""
+        self.assertEqual(U.dead3_problems(self.files), [])
+        saved = U.AREA3
+        try:
+            U.AREA3 = 0x80044A60                                                          # invadiria a decisao do Ryu (viva)
+            self.assertTrue(U.dead3_problems(self.files))
+        finally:
+            U.AREA3 = saved
+        saved = U.AREA3_END
+        try:
+            U.AREA3_END = 0x80046C20 + 0x400                                              # invadiria a area morta do Evil e alem
+            self.assertTrue(U.dead3_problems(self.files))
+        finally:
+            U.AREA3_END = saved
+        self.assertEqual(U.dead3_problems(self.files), [])
+        for side in (0, 1):
+            d = side * U.SIDE_DELTA
+            o = self.files["ryu_ovl2" if side else "ryu_ovl"]
+            self.assertEqual([U.u32(o, U.DISPATCH + d + 4 * k - U.OVL_BASE[side]) for k in range(8)],
+                             [x + d for x in (0x80045480, 0x8004572C, 0x80045A14, 0x80045B64, 0x80045480, 0x80046394, 0x800465E0, 0x800465E0)])
+
+    def test_state_8_has_a_single_ryu_writer_with_a_neutralised_command_and_the_storm_dispatch_entry_replaces_it(self):
+        for side in (0, 1):
+            rec = U.Recipe(side, self.sp_ids, self.super_ids, self.recs, U.area2_stock(self.files, side), U.area3_stock(self.files, side))
+            mem = TR.stock_mem(side, self.files)
+            rec.sp.apply(mem)
+            d = side * U.SIDE_DELTA
+            self.assertEqual(mem.r32(S.STATE8_NEW[0] + d), S.STATE8_NEW[1])               # mascara 0: o B5 nunca casa
+            before = mem.r32(U.DISPATCH + d + 32)
+            self.assertEqual(before, 0x80046C1C + d)
+            rec.apply(mem)
+            self.assertEqual(mem.r32(U.DISPATCH + d + 32), rec.labels["storm"])
+
+    def test_the_three_storm_kicks_push_like_the_shinku_hado_instead_of_launching(self):
+        """Teste manual (2026-12-17): os chutes lancavam o adversario alto e longe (b3 = 0x96/0xF6: indice 9 e 0xF da tabela do ar
+        0x801B5298 = 36,0 e 68,0 contra 27..36 do Cyclone). Agora reacao 0x08 e b3 = 0, como os registros 29.. do Shinku-Hado do Ryu."""
+        import ex2_hits as H
+        import ex2_formats as X
+        info, hit = U._conversion(self.files["ryu_pac"], self.files["sag_pac"])
+        pac = self.files["sag_pac"]
+        e6 = X.split_sections(pac)[0]
+        raw = lambda r: pac[e6[0] + H.REC_OFF + H.REC_SIZE * r:e6[0] + H.REC_OFF + H.REC_SIZE * (r + 1)]
+        self.assertEqual([(raw(r)[0], raw(r)[3]) for r in (0x4B, 0x4C, 0x4D)], [(0x0A, 0x96), (0x58, 0xF6), (0x0E, 0xF6)])   # o EX2
+        self.assertEqual(H.translate_record(raw(0x4C))[0], H.HOOK_REACTION)                  # sem `storm`: a regra geral
+        out = [H.translate_record(raw(r), None, True) for r in H.STORM_RECORDS]
+        for r, t in zip(H.STORM_RECORDS, out):
+            self.assertEqual((t[0], t[3]), (0x08, 0x00), hex(r))
+            self.assertEqual((t[1], t[2], t[4:]), (H.translate_record(raw(r))[1], raw(r)[2], raw(r)[4:]), hex(r))     # o resto do EX2
+        self.assertEqual({hit["mapa_registros"][r] for r in (0x4B, 0x4C, 0x4D)}, {83, 84, 85})
+        ryu = self.files["ryu_pac"]
+        import formats as F
+        ry6 = ryu[F.sections(ryu)[6]:]
+        for r in (29, 30, 31, 32):                                                            # o Shinku-Hado do Ryu
+            row = ry6[H.REC_OFF + H.REC_SIZE * r:][:4]
+            self.assertEqual((row[0], row[3]), (0x08, 0x00))
 
     def test_the_air_tatsumaki_word_is_the_block_of_counter_135c_and_state_6_has_two_writers(self):
         for side in (0, 1):

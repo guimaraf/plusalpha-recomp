@@ -69,7 +69,8 @@ class Parity(unittest.TestCase):
             self.assertEqual(sup.split("super_rec")[0].split("super_anim")[1].split(), want_super.split(), sup)
             self.assertEqual(sup.split("super_rec")[1].split(), [str(r) for r in su_recs], sup)
         # o novo (marco 2): 0x340 Guard Break, 0x34D Raid, 0x35C 0x32E, 0x34E Cyclone, 0x35D/0x35E/0x35F as rodadas e o final
-        self.assertEqual(want_super, "0x340 0x34D 0x35C 0x34E 0x35D 0x35E 0x35F")
+        # (marco 3: 0x34F e 0x352, as 0x332 e 0x336 do Tiger Storm; os tres chutes dele usam a reacao 0x08 e b3 = 0 no C e no Python)
+        self.assertEqual(want_super, "0x340 0x34D 0x35C 0x34E 0x35D 0x35E 0x35F 0x34F 0x352")
         self.assertEqual(su_recs, [101])
         self.assertEqual(built[0]["golpes"]["registros_cannon"], {9: 101})
         # a voz do Sagat (ex2_voice): o banco, as linhas de voz e as de dor, lidos de novo aqui direto do disco e do executavel
