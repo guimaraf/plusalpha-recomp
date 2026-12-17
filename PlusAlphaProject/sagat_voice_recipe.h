@@ -9,7 +9,7 @@ typedef struct { uint32_t addr, value, old; } SvPatch;
 typedef struct { uint32_t addr, value; } SvGuard;
 typedef struct { uint32_t ra; uint8_t in, out; } SvRemap;
 
-#define SV_DATA_OFF 0x80u      /* celula, dor e linhas depois do codigo do bloco */
+#define SV_DATA_OFF 0xE0u      /* celula, dor e linhas depois do codigo do bloco */
 #define SV_CELL_OFF 0x0u
 #define SV_PAIN_OFF 0x10u
 #define SV_LINES_OFF 0x20u
@@ -36,52 +36,72 @@ static const uint32_t sv_own[2][2] = {
 
 /* Chamadas do codigo do alpha que o Sagat alcanca: endereco de retorno do jal (lado 1), indice pedido -> indice dele. */
 static const SvRemap sv_remap[12] = {
-    {0x80048414u, 0x13u, 0xF0u},   /* overlay 0x8004823C estado 2 (pose 0x324 -> 0x306), contador 1: 1a fala */
-    {0x80048608u, 0x15u, 0xF0u},   /* overlay 0x8004823C estado 1 (pose 0x324 -> 0x306), contador 0xA */
+    {0x80048414u, 0x13u, 0x13u},   /* overlay 0x8004823C estado 2 (pose 0x324 -> 0x306), contador 1: muda (a pose da perna nao tem voz) */
+    {0x80048608u, 0x15u, 0x13u},   /* overlay 0x8004823C estado 1 (pose 0x324 -> 0x306), contador 0xA: muda */
     {0x80048608u, 0x14u, 0x13u},   /* overlay 0x8004823C estado 2, contador 0x3C: 2a fala (o EX2 tem uma so) */
     {0x80048608u, 0x13u, 0x13u},   /* overlay 0x8004823C estado 2, outro lutador (id != 0xC): inalcancavel para o Sagat */
     {0x80048608u, 0x11u, 0x13u},   /* overlay 0x8004823C estado 1, outro lutador (id != 0xC): inalcancavel para o Sagat */
     {0x80048608u, 0x08u, 0x13u},   /* overlay 0x8004823C estados 3/4, fim da 0x328: 2a fala (o EX2 tem uma so) */
-    {0x80048590u, 0x05u, 0xF1u},   /* overlay 0x8004823C estados 3/4 (pose 0x327 -> 0x307), quadro 0x17 */
+    {0x80048590u, 0x05u, 0x13u},   /* overlay 0x8004823C estados 3/4 (pose 0x327 -> 0x307), quadro 0x17: muda (a voz e a do quadro 0x3C, WIN_*) */
     {0x80048590u, 0x12u, 0x13u},   /* overlay 0x8004823C estado 8, contador 0x25: 2a fala */
-    {0x800484C8u, 0x11u, 0xF1u},   /* overlay 0x8004823C estado 8, contador 1 */
+    {0x800484C8u, 0x11u, 0x13u},   /* overlay 0x8004823C estado 8, contador 1: muda */
     {0x801428C8u, 0x07u, 0x13u},   /* executavel 0x801427EC objeto de efeito do super (+0xB8 = lutador): grito do super */
     {0x80162EC0u, 0x07u, 0x13u},   /* executavel 0x80162D68 objeto de corte do super (modo 0x13): grito do super */
     {0x80155508u, 0x11u, 0x12u},   /* executavel 0x8015547C estado 16 do modo 0x13 (anim 0x324, 80 quadros): provocacao */
 };
 
-/* Lado 1: codigo em 0x8004E300 (28 palavras), dados em 0x8004E380 ate 0x8004E3F0; troca em 0x8004477C. */
+/* Lado 1: codigo em 0x8004E300 (56 palavras), dados em 0x8004E3E0 ate 0x8004E450; troca em 0x8004477C. */
 #define SV_BLOCK_BASE_SIDE1 0x8004E300u
-static const uint32_t sv_block_side1[28] = {
+static const uint32_t sv_block_side1[56] = {
     0x92021517u, 0x00000000u, 0x24030002u, 0x1043000Au, 0x2406000Du, 0x24030005u,
     0x10430007u, 0x00000000u, 0x24030010u, 0x1443000Eu, 0x00000000u, 0x2406000Eu,
     0x080138CFu, 0x24030003u, 0x24030006u, 0x860201DAu, 0x00000000u, 0x14430006u,
     0x00000000u, 0x00003821u, 0x96050070u, 0x92040002u, 0x0C05A1E2u, 0x30A50001u,
-    0x92021517u, 0x00000000u, 0x080111E1u, 0x00000000u,
+    0x92021517u, 0x00000000u, 0x080111E1u, 0x00000000u, 0x860301DAu, 0x2402003Cu,
+    0x14620007u, 0x00000000u, 0x240600F1u, 0x00003821u, 0x96050070u, 0x92040002u,
+    0x0C05A1E2u, 0x30A50001u, 0x860301DAu, 0x24020001u, 0x08012153u, 0x00000000u,
+    0x0C045863u, 0x00000000u, 0x860301DAu, 0x2402003Cu, 0x14620007u, 0x00000000u,
+    0x240600F1u, 0x00003821u, 0x96050070u, 0x92040002u, 0x0C05A1E2u, 0x30A50001u,
+    0x08012186u, 0x00000000u,
 };
-static const SvGuard sv_guards_side1[2] = {
+static const SvGuard sv_guards_side1[5] = {
     {0x80044780u, 0x00000000u},
     {0x80044784u, 0x00021080u},
+    {0x80048548u, 0x34020001u},
+    {0x8004854Cu, 0x14620006u},
+    {0x80048614u, 0x02002021u},
 };
-static const SvPatch sv_patches_side1[1] = {
+static const SvPatch sv_patches_side1[3] = {
     {0x8004477Cu, 0x080138C0u, 0x92021517u},
+    {0x80048544u, 0x080138DCu, 0x860301DAu},
+    {0x80048610u, 0x080138EAu, 0x0C045863u},
 };
 
-/* Lado 2: codigo em 0x80097D00 (28 palavras), dados em 0x80097D80 ate 0x80097DF0; troca em 0x8008E17C. */
+/* Lado 2: codigo em 0x80097D00 (56 palavras), dados em 0x80097DE0 ate 0x80097E50; troca em 0x8008E17C. */
 #define SV_BLOCK_BASE_SIDE2 0x80097D00u
-static const uint32_t sv_block_side2[28] = {
+static const uint32_t sv_block_side2[56] = {
     0x92021517u, 0x00000000u, 0x24030002u, 0x1043000Au, 0x2406000Du, 0x24030005u,
     0x10430007u, 0x00000000u, 0x24030010u, 0x1443000Eu, 0x00000000u, 0x2406000Eu,
     0x08025F4Fu, 0x24030003u, 0x24030006u, 0x860201DAu, 0x00000000u, 0x14430006u,
     0x00000000u, 0x00003821u, 0x96050070u, 0x92040002u, 0x0C05A1E2u, 0x30A50001u,
-    0x92021517u, 0x00000000u, 0x08023861u, 0x00000000u,
+    0x92021517u, 0x00000000u, 0x08023861u, 0x00000000u, 0x860301DAu, 0x2402003Cu,
+    0x14620007u, 0x00000000u, 0x240600F1u, 0x00003821u, 0x96050070u, 0x92040002u,
+    0x0C05A1E2u, 0x30A50001u, 0x860301DAu, 0x24020001u, 0x080247D3u, 0x00000000u,
+    0x0C045863u, 0x00000000u, 0x860301DAu, 0x2402003Cu, 0x14620007u, 0x00000000u,
+    0x240600F1u, 0x00003821u, 0x96050070u, 0x92040002u, 0x0C05A1E2u, 0x30A50001u,
+    0x08024806u, 0x00000000u,
 };
-static const SvGuard sv_guards_side2[2] = {
+static const SvGuard sv_guards_side2[5] = {
     {0x8008E180u, 0x00000000u},
     {0x8008E184u, 0x00021080u},
+    {0x80091F48u, 0x34020001u},
+    {0x80091F4Cu, 0x14620006u},
+    {0x80092014u, 0x02002021u},
 };
-static const SvPatch sv_patches_side2[1] = {
+static const SvPatch sv_patches_side2[3] = {
     {0x8008E17Cu, 0x08025F40u, 0x92021517u},
+    {0x80091F44u, 0x08025F5Cu, 0x860301DAu},
+    {0x80092010u, 0x08025F6Au, 0x0C045863u},
 };
 
 #endif

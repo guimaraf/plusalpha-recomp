@@ -42,6 +42,33 @@ def run_hook(rec, state, frame, side_bit=0):
     return calls, sim.r[2], sim.r[16]
 
 
+def run_win(rec, which, frame, side_bit=0):
+    """Executa win_a (estados 3/4) ou win_b (estado 5) com o quadro dado; devolve (chamadas de voz, ticks, v0, v1)."""
+    sim = mips_sim.Sim()
+    sim.load(rec.base, struct.pack(f"<{len(rec.code)}I", *rec.code))
+    back = (V.WIN_A_RETURN if which == "a" else V.WIN_B_RETURN) + rec.d
+    sim.load(back, struct.pack("<IIII", 0x3C1FFFFF, 0x37FFFFF0, 0x03E00008, 0))
+    sim.load(FIGHTER, bytes(0x1600))
+    sim.poke(FIGHTER + 2, 1, 0x0C)
+    sim.poke(FIGHTER + 0x70, 2, side_bit)
+    sim.poke(FIGHTER + 0x1DA, 2, frame & 0xFFFF)
+    calls, ticks = [], []
+
+    def voice(s):
+        calls.append((s.r[4], s.r[5], s.r[6], s.r[7]))
+        return 0
+
+    def tick(s):
+        ticks.append(s.r[4])
+        return 0
+    sim.stubs[V.F_VOICE] = voice
+    sim.stubs[V.F_ANIM_TICK] = tick
+    sim.r[16] = FIGHTER
+    sim.r[4] = FIGHTER          # o `move a0,s0` do atraso do `j` de win_b
+    sim.call(rec.labels["win_" + which])
+    return calls, ticks, sim.r[2], sim.r[3]
+
+
 class Pure(unittest.TestCase):
     def test_both_sides_assemble_inside_the_free_tail(self):
         for side in (0, 1):
@@ -62,15 +89,16 @@ class Pure(unittest.TestCase):
         self.assertTrue(diff)
         for i in diff:
             self.assertEqual(a.code[i] >> 26, 2, hex(a.code[i]))                # so os `j` internos e a volta
-        (xa, na, oa), (xb, nb, ob) = a.patches[0], b.patches[0]
-        self.assertEqual((xb, nb, ob), (xa + V.SIDE_DELTA, na + (V.SIDE_DELTA >> 2), oa))   # `j`: alvo em palavras; a original e a mesma
+        for (xa, na, oa), (xb, nb, ob) in zip(a.patches, b.patches):
+            self.assertEqual((xb, nb, ob), (xa + V.SIDE_DELTA, na + (V.SIDE_DELTA >> 2), oa))   # `j`: alvo em palavras; a original e a mesma
 
-    def test_one_patch_and_the_guards_are_ryus_stock_words(self):
+    def test_three_patches_and_the_guards_are_ryus_stock_words(self):
         rec = V.Recipe(0)
-        self.assertEqual([a for a, _n, _o in rec.patches], [V.HOOK_SITE])
-        self.assertEqual(rec.patches[0][1], 0x08000000 | (rec.labels["voice_hook"] >> 2 & 0x03FFFFFF))
-        self.assertEqual(rec.patches[0][2], 0x92021517)                          # lbu v0,0x1517(s0)
-        self.assertEqual(rec.guards, list(V.HOOK_GUARDS))
+        self.assertEqual([a for a, _n, _o in rec.patches], [V.HOOK_SITE, V.WIN_A_SITE, V.WIN_B_SITE])
+        for (_a, new, _o), label in zip(rec.patches, ("voice_hook", "win_a", "win_b")):
+            self.assertEqual(new, 0x08000000 | (rec.labels[label] >> 2 & 0x03FFFFFF))
+        self.assertEqual([o for _a, _n, o in rec.patches], [0x92021517, 0x860301DA, 0x0C045863])   # lbu ; lh v1,0x1da(s0) ; jal
+        self.assertEqual(rec.guards, list(V.HOOK_GUARDS + V.WIN_GUARDS))
 
     def test_apply_is_idempotent_and_touches_only_the_block_and_the_one_word(self):
         for side in (0, 1):
@@ -79,7 +107,8 @@ class Pure(unittest.TestCase):
             image = bytearray(b"\xA5" * span)
             for addr, want in rec.guards:
                 struct.pack_into("<I", image, addr - V.OVL_BASE[side], want)
-            struct.pack_into("<I", image, rec.patches[0][0] - V.OVL_BASE[side], rec.patches[0][2])
+            for addr, _new, old in rec.patches:
+                struct.pack_into("<I", image, addr - V.OVL_BASE[side], old)
             mem = V.ES.Mem()
             mem.map(V.OVL_BASE[side], bytes(image))
             rec.apply(mem)
@@ -88,7 +117,8 @@ class Pure(unittest.TestCase):
             self.assertEqual(once, mem.read(V.OVL_BASE[side], span))
             changed = {i for i in range(span) if once[i] != image[i]}
             ok = set(range(rec.base - V.OVL_BASE[side], rec.base + 4 * len(rec.code) - V.OVL_BASE[side]))
-            ok |= {rec.patches[0][0] - V.OVL_BASE[side] + k for k in range(4)}
+            for addr, _new, _old in rec.patches:
+                ok |= {addr - V.OVL_BASE[side] + k for k in range(4)}
             self.assertLessEqual(changed, ok)
 
     def test_guard_refuses_a_foreign_word(self):
@@ -118,6 +148,35 @@ class Pure(unittest.TestCase):
                 want = 1 if (state in V.STATES_HI and frame == V.FRAME_HI) or (state == V.STATE_AIR and frame == V.FRAME_AIR) else 0
                 self.assertEqual(len(calls), want, (state, frame))
                 self.assertEqual(v0, state)
+
+    def test_win_pose_speaks_once_at_frame_0x3c_only(self):
+        for side in (0, 1):
+            rec = V.Recipe(side)
+            for which in ("a", "b"):
+                total = 0
+                for frame in range(-1, 0xA7):                # a pose inteira (167 quadros) uma vez: exatamente 1 voz
+                    calls, ticks, v0, v1 = run_win(rec, which, frame, side_bit=side)
+                    if frame == V.WIN_FRAME:
+                        self.assertEqual(calls, [(0x0C, side, V.SV_FIGHT, 0)], (which, frame))
+                    else:
+                        self.assertEqual(calls, [], (which, frame))
+                    total += len(calls)
+                    self.assertEqual(len(ticks), 1 if which == "b" else 0)
+                    if which == "a":
+                        self.assertEqual((v0, v1), (1, frame & 0xFFFFFFFF))        # v0/v1 como o original deixaria
+                self.assertEqual(total, 1, which)
+
+    def test_win_a_returns_with_the_original_registers(self):
+        rec = V.Recipe(0)
+        for frame in (-1, 1, 0x17, 0x3C):
+            _calls, _t, v0, v1 = run_win(rec, "a", frame)
+            self.assertEqual(v0, 1)                                              # o `ori v0,1` do original
+            self.assertEqual(v1, frame & 0xFFFFFFFF)
+
+    def test_every_win_call_of_the_alpha_is_silent(self):
+        win = [(ra, i, o) for ra, i, o, _w in V.REMAP if V.OVL_WIN_FN[0] < ra <= V.OVL_WIN_FN[1]]
+        self.assertEqual(len(win), 9)
+        self.assertTrue(all(o == V.SILENT for _ra, _i, o in win), win)
 
     def test_remap_table_is_consistent(self):
         keys = [(ra, i) for ra, i, _o, _w in V.REMAP]

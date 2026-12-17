@@ -1020,13 +1020,16 @@ static void sagat_apply_voice(uint32_t side) {
             return;
         }
     }
-    const uint32_t now = psx_mod_read_word(patch[0].addr);
-    if (now != patch[0].old && now != patch[0].value) {
-        psx_mod_counter_add("sagat.voice_normals_guard", 1);
-        return;
+    const uint32_t patches = (uint32_t)(sizeof(sv_patches_side1) / sizeof(sv_patches_side1[0]));
+    for (uint32_t k = 0; k < patches; ++k) {
+        const uint32_t now = psx_mod_read_word(patch[k].addr);
+        if (now != patch[k].old && now != patch[k].value) {
+            psx_mod_counter_add("sagat.voice_normals_guard", 1);
+            return;
+        }
     }
     for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
-    es_store(side, patch[0].addr, patch[0].value);
+    for (uint32_t k = 0; k < patches; ++k) es_store(side, patch[k].addr, patch[k].value);
     psx_mod_counter_add("sagat.voice_normals_patched", 1);
 }
 
@@ -1056,7 +1059,8 @@ static void sagat_voice_line(struct CPUState* cpu, uint32_t address) {
     for (uint32_t k = 0; k < (uint32_t)(sizeof(sv_own) / sizeof(sv_own[0])); ++k)
         if (ra >= sv_own[k][0] && ra < sv_own[k][1]) own = 1;
     if (own) {
-        if (index < SV_SILENT) out = index;
+        if (index == SV_FIGHT) out = sv_pick(sv_win_fight, (uint32_t)sizeof(sv_win_fight));   /* the win pose's one voice */
+        else if (index < SV_SILENT) out = index;
     } else {
         int found = 0;
         for (uint32_t k = 0; k < (uint32_t)(sizeof(sv_remap) / sizeof(sv_remap[0])); ++k) {
