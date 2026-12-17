@@ -501,6 +501,26 @@ class RealSagat(unittest.TestCase):
             self.assertEqual(n6[0xA0 + 32 * thr[0]], 0x45)                         # soco: 0x56 do EX2 -> 0x45 do alpha
             self.assertEqual([n6[0xA0 + 32 * thr[t]] for t in (1, 2, 0x11)], [0, 0, 0])
 
+    def test_cannon_ball_records_come_after_everything_and_are_the_ex2_ones(self):
+        """Marco 1 dos supers: o registro 9 do EX2 (a bola do Tiger Cannon, citado por
+        indice por sagat_super_recipe.py) recebem os proximos slots livres, depois de tudo; nenhum indice ja dado muda."""
+        self.assertEqual(H.CANNON_RECORDS, (9,))
+        sag = X.split_sections(self.sag)
+        s6 = self.sag[sag[0][0]:sag[0][1]]
+        for pac, info in self.built:
+            golpes = info["golpes"]
+            can = golpes["registros_cannon"]
+            self.assertEqual(can, {9: 101})
+            given = set(golpes["mapa_registros"].values()) | set(golpes["registros_arremesso"].values())
+            self.assertEqual(max(given), 100)
+            self.assertGreater(min(can.values()), max(given))
+            self.assertEqual(golpes["registros_arremesso"], {0: 87, 1: 88, 2: 89, 0x11: 90})
+            n6, _ = self._hit_sections(pac)
+            for t, slot in can.items():
+                rec = s6[0xA0 + 32 * t:0xA0 + 32 * t + 32]
+                self.assertEqual(n6[0xA0 + 32 * slot:0xA0 + 32 * slot + 32], H.translate_record(rec))
+            self.assertEqual([n6[0xA0 + 32 * can[t]] for t in (9,)], [0x13])     # reacao 0x13 do alpha
+
     def test_tiger_blow_ids_come_after_everything_and_keep_the_other_ids(self):
         """Etapa dos especiais: 0x359, 0x35A, 0x35B (EX2 0x31E, 0x31F, 0x339) repetem o registro de animacao do 0x347;
         nenhum id nem registro que os arremessos citam se desloca."""

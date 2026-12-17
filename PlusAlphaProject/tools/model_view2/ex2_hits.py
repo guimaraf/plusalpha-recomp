@@ -40,6 +40,11 @@ Regras da conversao:
 8. Entradas dos ids extras de ex2_anims.EXTRA_ALIASES (o Tiger Blow por forca e a cambalhota: EX2 0x31E, 0x31F e
    0x339): seus registros e esferas novos recebem os proximos slots livres, em ordem crescente, DEPOIS de tudo o
    que as regras 3, 6 e as entradas de animacoes comuns ja receberam (nenhum indice distribuido muda).
+9. Registros do Tiger Cannon (CANNON_RECORDS: so o 9, porque o Ground Tiger Cannon foi retirado do Sagat). Sao
+   citados por indice pela linha da bola de sagat_super_recipe.py; o objeto 0x21 do EX2 os usa e nenhuma entrada da
+   secao 7 os referencia. Recebem os proximos
+   slots livres, em ordem crescente, DEPOIS de tudo o que as regras 3, 6, 7, 8 e as animacoes comuns ja alocaram (nenhum
+   indice distribuido muda). Mesma traducao da regra 4. O resultado vai em info["registros_cannon"] ({indice do EX2: slot}).
 """
 import struct
 
@@ -61,6 +66,9 @@ NEW_REACTIONS = (0x1C, 0x1D)                      # do EX2, fora do alpha (alem 
 # 0 = arremesso de soco, 1 = primeira joelhada, 2 = joelhadas, 0x11 = ultima joelhada. Mesmo sem estar em nenhuma
 # entrada da secao 7, ganham slots livres (depois dos alocados para as entradas, em ordem crescente).
 THROW_RECORDS = (0, 1, 2, 0x11)
+# Registro que a bola do Tiger Cannon (9, alto) cita por indice (+0x72 da bola, byte 6
+# da linha de parametros): o objeto 0x21 do EX2 os usa; ganham slots livres depois de tudo (regra 9).
+CANNON_RECORDS = (9,)
 # Reacao do EX2 que so o arremesso de soco usa (0x56: cai e desliza, a partida dela ajusta a velocidade) -> reacao
 # do alpha cuja partida e vazia (0x45, a do arremesso do Ryu); a velocidade passa a ser ajustada pelo codigo do soco.
 THROW_REACTIONS = {0x56: 0x45}
@@ -261,10 +269,16 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
         busy = set(known.values()) | (set(throw_extra.values()) if known is rec_map else set())
         known.update(allocate(more - set(known), [i for i in free if i not in busy], what))
 
+    # registros do Cannon (regra 9): so se nenhuma entrada ou arremesso ja os recebeu; os proximos slots livres, depois de tudo
+    busy = set(rec_map.values()) | set(throw_extra.values())
+    cannon_extra = allocate(set(CANNON_RECORDS) - set(rec_map) - set(throw_extra),
+                            [i for i in free_r if i not in busy], "registros do Cannon")
+    cannon_map = {c: rec_map.get(c, throw_extra.get(c, cannon_extra.get(c))) for c in CANNON_RECORDS}
+
     sec6 = bytearray(s6)
     sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]
     b1_used = {}
-    for src, dst in sorted({**rec_map, **throw_extra}.items()):
+    for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
             translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None)
@@ -294,7 +308,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     sec7 = struct.pack("<1024I", *table) + bytes(body)
     info = {
         "registros": len(rec_map), "esferas_ataque": len(atk_map), "esferas_corpo": len(body_map),
-        "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
+        "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "registros_cannon": cannon_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
         "ids_do_ex2": sorted(chosen), "ids_do_ex2_sem_entrada": sorted(set(sources) - set(chosen)),
         "ids_extras": sorted(i for i in chosen if i >= anim_info["primeiro_extra"]),
         "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),

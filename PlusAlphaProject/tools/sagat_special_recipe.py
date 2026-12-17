@@ -1371,23 +1371,29 @@ def is_branch(w):
     return op in (1, 2, 3, 4, 5, 6, 7) or (op == 0 and (w & 63) in (8, 9))
 
 
-def routine_problems(rec, name):
-    """Conferencias de uma rotina: alvos, atraso de carga, atraso de desvio, registradores salvos, quadro de pilha, vetor."""
+def routine_problems(rec, name, local=None, targets=(), vector=None, thunk_to=None):
+    """Conferencias de uma rotina: alvos, atraso de carga, atraso de desvio, registradores salvos, quadro de pilha, vetor.
+    Os parametros opcionais deixam outra receita (sagat_super_recipe.py) reaproveitar a conferencia: `local` = enderecos
+    de sub-rotinas proprias (padrao: LOCAL_JAL desta receita), `targets` = chamadas a mais ao executavel, `vector` =
+    {rotina: deslocamentos do vetor do motor permitidos} (padrao: ALLOWED_VECTOR), `thunk_to` = destino do `j` dos thunks."""
     out = []
     start, end = rec.ranges[name]
     words = rec.routine_words(name)
     n = len(words)
-    local = {rec.labels[x] for x in LOCAL_JAL}
+    local = {rec.labels[x] for x in LOCAL_JAL} if local is None else set(local)
+    allowed_vector = ALLOWED_VECTOR if vector is None else vector
+    thunk_to = rec.labels.get("shot") if thunk_to is None else thunk_to
+    exe_targets = EXE_TARGETS | set(targets)
     ryu = RYU_DECIDE + rec.d
     for k, w in enumerate(words):
         pc = start + 4 * k
         op = w >> 26
         t = branch_target(w, pc)
         if op == 3:
-            if t not in EXE_TARGETS and t not in local and t != ryu:
+            if t not in exe_targets and t not in local and t != ryu:
                 out.append(f"{name}: jal para 0x{t:08X} desconhecido em 0x{pc:08X}")
         elif op == 2:
-            ok = start <= t < end or (name.startswith("thunk") and t == rec.labels["shot"])
+            ok = start <= t < end or (name.startswith("thunk") and t == thunk_to)
             if not ok:
                 out.append(f"{name}: j para 0x{t:08X} fora da rotina em 0x{pc:08X}")
         elif t is not None and not start <= t < end:
@@ -1405,7 +1411,7 @@ def routine_problems(rec, name):
         # acesso ao vetor do motor (+0x1370..+0x13BC): so as duas posicoes do Hadouken, e so no Tiger Shot
         if op in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 9):
             off = w & 0xFFFF
-            if VECTOR_RANGE[0] <= off < VECTOR_RANGE[1] and off not in ALLOWED_VECTOR.get(name, ()):
+            if VECTOR_RANGE[0] <= off < VECTOR_RANGE[1] and off not in allowed_vector.get(name, ()):
                 out.append(f"{name}: acesso a +0x{off:X} (vetor do motor) em 0x{pc:08X}")
     if name == "thunk_hi" or name == "thunk_lo":
         if words[-2] >> 26 != 2:

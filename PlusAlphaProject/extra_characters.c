@@ -24,10 +24,15 @@
  * translated from the EX2 overlay, behind a wrapper of Ryu's decision routine
  * and five entries of the state dispatch table (sagat_special_recipe.h;
  * counters sagat.specials_patched, sagat.specials_guard,
- * sagat.specials_mismatch). Supers stay Ryu's. The Tiger Shot ball is born and
+ * sagat.specials_mismatch). The Tiger Shot ball is born and
  * drawn at Sagat's fist height; two single words of Ryu's fireball routine
  * (the waiting-phase y and the launch-time draw offset) become nops, guarded
- * like every other patch.
+ * like every other patch. The same step then writes his Guard Break and Tiger
+ * Cannon (236236+P; tools/sagat_super_recipe.py):
+ * two state dispatch entries (Ryu's Guard Break and Shinku-Hadou-Ken) and one
+ * word of the specials' decision wrapper, which then also tests the 236236+K
+ * command (reserved for the Tiger Cyclone: switched off, mask 0, until it exists) (sagat_super_recipe.h; counters sagat.supers_patched,
+ * sagat.supers_guard, sagat.supers_mismatch). The other supers stay Ryu's.
  *
  * Evil Sakura (Select on Sakura, id 0x19):
  *
@@ -46,9 +51,10 @@
  *     variant no longer plays (listed in es_pac_free).
  *
  * Everything the plugin writes is listed in evil_sakura_recipe.h and
- * sagat_throw_recipe.h and sagat_special_recipe.h, generated and checked by
- * tools/evil_sakura_recipe.py, tools/sagat_throw_recipe.py and
- * tools/sagat_special_recipe.py. The recipes hold positions,
+ * sagat_throw_recipe.h, sagat_special_recipe.h and sagat_super_recipe.h,
+ * generated and checked by tools/evil_sakura_recipe.py,
+ * tools/sagat_throw_recipe.py, tools/sagat_special_recipe.py and
+ * tools/sagat_super_recipe.py. The recipes hold positions,
  * sizes, CRCs and new words only; no game bytes are stored in the port.
  * Inactive plans (and online matches, where the mod plan is cleared) leave
  * the stock behavior. */
@@ -57,6 +63,7 @@
 #include "evil_sakura_recipe.h"
 #include "ex2_fighter.h"
 #include "sagat_special_recipe.h"
+#include "sagat_super_recipe.h"
 #include "sagat_throw_recipe.h"
 
 #include <math.h>
@@ -806,6 +813,57 @@ static void sagat_apply_specials(uint32_t side) {
     psx_mod_counter_add("sagat.specials_patched", 1);
 }
 
+/* --- Sagat: Guard Break and the Tiger Cannon, same step, after the specials ---------------------------- */
+
+/* The block (the Cannon ball lines, the 236236+K command, scratch and the translated routines) goes right after the
+ * specials block; then two dispatch entries (state 2, Ryu's Guard Break; 5, Ryu's Shinku-Hadou-Ken) and, last, the one word of the specials' decision wrapper that called
+ * Ryu's decision routine, which now calls a wrapper that runs it and then tests 236236+K before the specials'
+ * 236+K. Nothing is written unless the converted PAC cites the same animation ids and hit records the code was built
+ * with (the Guard Break animation, the Tiger Shot animations the Cannon reuses and the Cannon ball record), the
+ * area is free of the overlay read and every guarded word is the stock one (or ours, when the side is set up
+ * again). With the specials block missing the decision word is not the expected one, so nothing is written. */
+_Static_assert(SU_BLOCK_BASE_SIDE1 >= SP_BLOCK_BASE_SIDE1 + sizeof(sp_block_side1) &&
+                   SU_BLOCK_BASE_SIDE2 >= SP_BLOCK_BASE_SIDE2 + sizeof(sp_block_side2),
+               "the super block overlaps the special block");
+
+static void sagat_apply_supers(uint32_t side) {
+    if (!s_sagat_side[side]) return;
+    const int live = sagat_pac_live(side);
+    if (!live) return;
+    const Ex2Pac* pac = &s_sagat[live - 1];
+    if (pac->super_anim[0] != su_expect_anim[0] || pac->special_anim[0] != su_expect_shot_anim[0] ||
+        pac->special_anim[1] != su_expect_shot_anim[1]) {
+        psx_mod_counter_add("sagat.supers_mismatch", 1);
+        return;
+    }
+    if (pac->super_rec[0] != su_expect_rec[0]) {
+        psx_mod_counter_add("sagat.supers_mismatch", 1);
+        return;
+    }
+    const uint32_t base = side ? SU_BLOCK_BASE_SIDE2 : SU_BLOCK_BASE_SIDE1;
+    const uint32_t* block = side ? su_block_side2 : su_block_side1;
+    const uint32_t words = side ? (uint32_t)(sizeof(su_block_side2) / sizeof(su_block_side2[0]))
+                                : (uint32_t)(sizeof(su_block_side1) / sizeof(su_block_side1[0]));
+    const SuPatch* patch = side ? su_patches_side2 : su_patches_side1;
+    const uint32_t patches = side ? (uint32_t)(sizeof(su_patches_side2) / sizeof(su_patches_side2[0]))
+                                  : (uint32_t)(sizeof(su_patches_side1) / sizeof(su_patches_side1[0]));
+    if (base < es_ovl_base[side] + SG_OVL_READ || base + 4u * words > es_pac_base[side]) {
+        psx_mod_counter_add("sagat.supers_guard", 1);
+        return;
+    }
+    for (uint32_t k = 0; k < patches; ++k) {
+        const uint32_t now = psx_mod_read_word(patch[k].addr);
+        if (now != patch[k].old && now != patch[k].value) {
+            psx_mod_counter_add("sagat.supers_guard", 1);
+            return;
+        }
+    }
+    for (uint32_t k = 0; k < words; ++k) es_store(side, base + 4u * k, block[k]);
+    for (uint32_t k = 0; k < patches; ++k)       /* in table order: the dispatch words, then the decision call last */
+        es_store(side, patch[k].addr, patch[k].value);
+    psx_mod_counter_add("sagat.supers_patched", 1);
+}
+
 static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
     const uint32_t offset = cpu->gpr[16] - ES_PLAYER;
     const uint32_t side = offset / ES_PLAYER_STEP;
@@ -815,6 +873,7 @@ static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
     else if (xc_loading(side, XC_SAGAT)) {
         sagat_apply_throws(side);
         sagat_apply_specials(side);
+        sagat_apply_supers(side);
     }
 }
 
