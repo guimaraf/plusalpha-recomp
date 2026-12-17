@@ -151,6 +151,13 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 - As cópias só podem ter como destino a área livre depois do overlay ou os trechos de `es_pac_free` do PAC do lado.
 - Contadores (`{"cmd":"mod_counters"}` na porta de debug): `evil_sakura.selected`, `colors_applied`, `colors_guard`, `teleport_applied`, `teleport_guard` e `teleport_no_source` (os três últimos cobrem também o Hadouken no ar, aplicado no mesmo passo).
 
+### Nome na luta (2026-12-17, aprovado no teste manual)
+
+Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado da Evil Sakura ("E.Saku"; o mesmo mecanismo mostra "Sagat" no lado do Sagat e "E.Ryu" no Evil Ryu, ver `IMPORTAR_LUTADOR_EX2.md`) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. Seleção, tela de VS e vitória mantêm o nome original.
+
+- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `fighter_names_recipe.h` e `check` confere formato e paleta.
+- Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
+
 ## Trabalho futuro
 
 - **Hadouken do Akuma (pedido do usuário, 2026-12-16):** acrescentar à Evil Sakura o Hadouken do Akuma em que ele faz uma meia-lua completa para trás, concentra e depois lança. A ideia é aproveitar tudo do Akuma: comando, animações, código do golpe, projétil, efeitos, colisores e números, pelo mesmo caminho do teleporte (código do overlay do Akuma levado para a janela da Sakura e animações no banco dela). A confirmar antes:
@@ -163,7 +170,7 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 
 - **Interpretador:** o overlay da Sakura alterado deixa de casar com a versão compilada e roda no interpretador enquanto a Evil Sakura está em jogo. A Sakura normal e os outros lutadores não mudam. Medida de 2026-12-15: numa sessão com a Evil Sakura no lado 1, 43 PCs do overlay dela foram interpretados, com 3.576.683 instruções, cerca de 52% de todas as instruções interpretadas da sessão (contagem desde o boot, menus incluídos). Com o mod desligado, nenhum PC de overlay é interpretado. A próxima etapa planejada é compilar também a versão alterada do overlay como variante, para a Evil Sakura rodar nativa; isso está anotado em `features.md` (arquivo local).
 - **Online:** o framework limpa o plano de mods no netplay, então a variante não existe nas partidas online.
-- **Nome, retrato e voz:** são os da Sakura. Nome e retrato próprios exigiriam arte nova no atlas da tela de seleção.
+- **Nome, retrato e voz:** o nome na luta é "E.Saku" (ver "Nome na luta"); retrato, seleção, VS e voz são os da Sakura.
 
 ## Ferramenta
 

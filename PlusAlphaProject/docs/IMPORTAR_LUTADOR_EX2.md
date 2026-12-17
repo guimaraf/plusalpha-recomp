@@ -496,6 +496,13 @@ Sites para rastrear na porta de debug: `0x80168788` (a0 = `id * 4` depois do `sl
 
 `python tools/sagat_{throw,special,super,voice}_recipe.py check`; `python -m unittest tools/tests/test_sagat_*_recipe.py tools/tests/test_ex2_to_alpha.py tools/tests/test_ex2_fighter_parity.py`; compilação sintática de `extra_characters.c` e `ex2_fighter.c` (`gcc -fsyntax-only -std=gnu11 -Wall -Wextra`). O build pesado e as rotas ficam para o operador.
 
+### Nome na luta (2026-12-17, aprovado no teste manual)
+
+Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado do Sagat ("Sagat"), o lado da Evil Sakura ("E.Saku") e o Evil Ryu, id `0x12` ("E.Ryu", sempre que o plugin está ativo) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. Seleção, tela de VS e vitória mantêm o nome original.
+
+- Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `fighter_names_recipe.h` e `check` confere formato e paleta.
+- Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
+
 ## Fatos úteis sobre o EX2
 
 - **Código do EX2 recompilado:** o código C gerado do port do EX2 cobre só o executável (a partir de `0x80130000`), e o arquivo de símbolos tem um único nome. Os golpes ficam nos overlays `OVL/PLxx_1.OVL`, carregados em `0x8002C000`, fora desse código.
