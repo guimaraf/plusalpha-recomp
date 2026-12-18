@@ -11,19 +11,21 @@ A Evil Sakura tem:
 - **olhos vermelhos**, preenchidos como os do Evil Ryu;
 - o **teleporte** do Akuma e do Evil Ryu, com os mesmos comandos e a mesma animação: 623 ou 421 + três socos, 623 ou 421 + três chutes;
 - **Hadouken roxo escuro**, como o do Akuma;
-- **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
+- **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
+- **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela, com a voz `0x18`. Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
+- **normais trocados**: chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
 - o **fim do especial secreto** (nível 3, `LP LP 6 LK HP`) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
 
-O restante é a Sakura: vozes, golpes, nome, retrato, cenário e música continuam os dela. Sakura normal contra Evil Sakura funciona, e as duas podem ser Evil Sakura. Arcade, Survival, Team Battle, Practice e as partidas online continuam com a Sakura original.
+O restante é a Sakura: vozes, os demais golpes, nome, retrato, cenário e música continuam os dela. Sakura normal contra Evil Sakura funciona, e as duas podem ser Evil Sakura. Arcade, Survival, Team Battle, Practice e as partidas online continuam com a Sakura original.
 
 ## Arquivos
 
 | Arquivo | Papel |
 |---|---|
 | `PlusAlphaProject/extra_mods/extra_characters/extra_characters.c` | Plugin `explusalpha.extra-characters` (antes `evil_sakura.c` e `explusalpha.evil-sakura`): núcleo com a seleção comum dos extras e o despacho dos passos de carga (interface em `extra_characters.h`) |
-| `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/evil_sakura.c` | Cores, teletransporte e Hadouken aéreo da Evil Sakura |
+| `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/evil_sakura.c` | Cores, teletransporte, Hadouken aéreo, Shakunetsu e normais trocados da Evil Sakura |
 | `PlusAlphaProject/extra_mods/extra_characters/evil_sakura/evil_sakura_recipe.h` | Receita gerada: posições, tamanhos, CRCs, palavras novas e cores |
 | `PlusAlphaProject/tools/evil_sakura_recipe.py` | Gera e confere a receita (`check`, `header`, `preview`, `live`) |
 | `PlusAlphaProject/mods/preloaded/packages/explusalpha.versus.extra-characters/1.0.0/manifest.toml` | Feature `extra-characters` e plugin (antes pacote `explusalpha.versus.evil-sakura`, feature `evil-sakura`; quem tinha o mod ligado precisa ligar de novo) |
@@ -38,7 +40,7 @@ A variante **mantém o id `0x19`**. O id `0x1A` já tem uso no jogo (célula Ran
 
 ### Sem bytes do jogo no repositório
 
-O código e as animações do teleporte são copiados **do disco do próprio jogador**, em tempo de execução, dos arquivos do Ryu (`OVL/PL0C_1.OVL` e `PL/P0C.PAC`) e do PAC da Sakura (`PL/P19.PAC`) e do PAC da Kairi (`PL/P00.PAC`, só para as poses de vitória). O Hadouken no ar vem dos arquivos do Akuma (`OVL/PL10_1.OVL` e `PL/P10.PAC`). A receita guarda só posições, tamanhos, o CRC de cada trecho e as palavras que a ferramenta calcula (saltos e endereços). As cores novas são calculadas pela ferramenta a partir das paletas da Sakura.
+O código e as animações do teleporte são copiados **do disco do próprio jogador**, em tempo de execução, dos arquivos do Ryu (`OVL/PL0C_1.OVL` e `PL/P0C.PAC`) e do PAC da Sakura (`PL/P19.PAC`) e do PAC da Kairi (`PL/P00.PAC`, só para as poses de vitória) e do PAC da Blair (`PL/P05.PAC`, chute forte em pé). O Hadouken no ar e o Shakunetsu vêm dos arquivos do Akuma (`OVL/PL10_1.OVL` e `PL/P10.PAC`); o Hadouken no ar usa só o código dele e a animação `0x308` é da própria Sakura. A receita guarda só posições, tamanhos, o CRC de cada trecho e as palavras que a ferramenta calcula (saltos e endereços). As cores novas são calculadas pela ferramenta a partir das paletas da Sakura.
 
 ### Seleção (SLUS-00548)
 
@@ -128,7 +130,7 @@ Aplicado na primeira instrução depois da leitura do overlay (`0x8018ED60`, den
 Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`), com a magia da própria Sakura.
 
 - **Comando:** 236 + soco no ar. O teste é encadeado depois dos quatro blocos do teleporte (o desvio do fim deles vai para `air_block`, que devolve o controle a `0x80044BE0`). Ele usa o registro de comando livre `0x1364`, a tabela 236+P da própria Sakura (`0x80043064`, idêntica à do Zanku em `0x800431A0`), exige `0x1513 == 3` (no ar), a permissão `0x8015D718` com classe 6 e que não haja outra magia dela ativa (o mesmo teste que o Akuma e a Sakura fazem). No sucesso entra no estado `0x13` com o id `0xE` e termina no código do Hadouken da Sakura (`0x80044D6C`), que grava a força e o ganho de barra.
-- **Handler (id `0xE`):** cópia do handler do Akuma (`0x80046E44..0x800470F8` e `0x800471D0..0x800471FC`), com os desvios relocados. Ajustes: animação única `0x337`; a magia criada é a da Sakura (tipo `0xE`, sem carga); voz `0x18` (a "Hadouken" dela; a do Akuma é `0x14`); as velocidades do recuo vêm de uma cópia da tabela do Akuma (`0x80043130`); o cancelamento em golpe no ar do Akuma (`0x800470F8..0x800471D0`, que leva ao Tenmakujinkyaku) não é copiado. Três chamadas passam por rotinas curtas: no início zera `0x13A0`, `0x13A4` e `0x13A8` (sinal de soltar, carga e voltas); ao criar a magia zera o byte 3 dela; no quadro 10 liga `0x13A0`, o sinal que solta a magia da Sakura.
+- **Handler (id `0xE`):** cópia do handler do Akuma (`0x80046E44..0x800470F8` e `0x800471D0..0x800471FC`), com os desvios relocados. Ajustes: animação única `0x308` (a própria Sakura; era a `0x337`, cópia do Zanku, até 2026-12-16); a magia criada é a da Sakura (tipo `0xE`, sem carga); voz `0x18` (a "Hadouken" dela; a do Akuma é `0x14`); as velocidades do recuo vêm de uma cópia da tabela do Akuma (`0x80043130`); o cancelamento em golpe no ar do Akuma (`0x800470F8..0x800471D0`, que leva ao Tenmakujinkyaku) não é copiado. Três chamadas passam por rotinas curtas: no início zera `0x13A0`, `0x13A4` e `0x13A8` (sinal de soltar, carga e voltas); ao criar a magia zera o byte 3 dela; no quadro 10 liga `0x13A0`, o sinal que solta a magia da Sakura.
 - **Física (igual à do Akuma, medida nos dois):** ao entrar, vy = 4 px/quadro para cima com gravidade `-0x2000` e sem velocidade horizontal; o quadro 7 fica parado 4 ticks; no quadro 10 a magia sai e ela recua (10, 11 ou 12 px/quadro para trás, conforme o botão) e sobe (26 px/quadro, gravidade `-0x12000`); aterrissa no estado `0xC`.
 - **Magia:** a da Sakura, sem carga (velocidade 304, duração 44, a menor). Dois ganchos no código dela: ao soltar (`0x80049BB8`, `jal 0x80159E90` → `proj_release`), se o dono está no id `0xE`, a direção passa a ser a do Zanku para aquela força e a rapidez fica a do Hadouken dela, então o percurso é o mesmo da magia do chão; o ponto de saída passa a ser o do Akuma (`0xE00` à frente em vez de `0x1700`, a mão da pose do ar). Em voo (`0x80049E5C`, `jal 0x80159FD8` → `proj_move`), a magia do ar some ao chegar a `y = -0x20`, como no fim da duração. A magia do chão ganha `vy = 0` explícito ao sair. Na criação (`0x80049934`, `jal 0x80194990` → `proj_tilt`, logo depois de a Sakura zerar `0x48`), a magia do ar recebe a inclinação que o Akuma dá à dele (`0x48`, tabela `0x80044A58`: `0x2B0`, `0x278` e `0x240`, cerca de 60, 55 e 51 graus para fraco, médio e forte), então o sprite fica na diagonal em que desce; a do chão continua com 0.
 
@@ -139,17 +141,66 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 | Forte | 182 | `-0xF3333` | 11,4 e 15,2 |
 
   São a direção do Zanku (8/20, 10/18, 12/16 px por quadro) com a rapidez de 19 px/quadro do Hadouken da Sakura; a ferramenta calcula a partir do executável (tabela `0x801B2990`) e do overlay do Akuma (`0x80044A4C`) e o `check` confere.
-- **Animação `0x337`:** a do Zanku (`P10.PAC`, índice `0x16`; os ids `0x316..0x31B` do Akuma usam o mesmo registro), copiada até o quadro 79 com terminador "para". Medido: o golpe aterrissa no quadro ~70 quando sai no alto do pulo. Entrada da tabela de caixas zerada, como a do Akuma.
-- **Espaço:** o código novo fica na área livre logo depois do teleporte (`0x19F4..0x1FE4`). As animações liberadas pela Evil Sakura (`0x315`, `0x324`, `0x325`, `0x32E`, que ela não toca mais) cedem as poses e os registros (cerca de 9 KB em seis trechos, `es_pac_free` no cabeçalho), e o índice delas passa a apontar para `0x333`, `0x334` e `0x336`. A `0x316` fica: o executável a usa em reações de dano (estado `0x1C`) com o banco do atacante. A ferramenta distribui os registros e as poses (em pedaços de quadros consecutivos) entre o resto da área livre e esses trechos, e confere que nenhum byte de outra animação é tocado. Sobra cerca de 1 KB. O fim do arquivo do overlay (`0x8004AC74..0x8004B000`) não é usado.
-- **CPU:** o número do golpe para a IA é `0xE`, que a IA da Sakura nunca escolhe.
+- **Animação:** desde 2026-12-17 é a `0x308` da própria Sakura (43 quadros; a pose para no último quadro até o pouso, que é decidido por `0x8015D368` e não pelo fim da animação). Não há mais cópia do Zanku no banco: a `0x337` agora é a animação do Shakunetsu (ver a seção própria). A entrada da `0x308` na tabela de caixas é zerada, porque ela agora só serve a esse golpe (o soco fraco no ar passou a ser a `0x20B`). Até 2026-12-16 a animação era a do Zanku (`P10.PAC`, índice `0x16`, 80 quadros, terminador "para"); a validação daquela época está nas seções de validação abaixo.
+- **Espaço:** o código novo fica na área livre logo depois do teleporte. As animações liberadas pela Evil Sakura (`0x315`, `0x324`, `0x325`, `0x32E`, que ela não toca mais) cedem as poses e os registros (cerca de 9 KB em seis trechos, `es_pac_free` no cabeçalho), e o índice delas passa a apontar para `0x333`, `0x334` e `0x336`. A `0x316` fica: o executável a usa em reações de dano (estado `0x1C`) com o banco do atacante. A ferramenta distribui os registros e as poses (em pedaços de quadros consecutivos) entre o resto da área livre e esses trechos, e confere que nenhum byte de outra animação é tocado. Posição e sobra atuais, depois do Shakunetsu e dos normais: ver "Espaço" na seção do Shakunetsu.
+- **CPU:** o número do golpe para a IA é `0xE`, que a IA da Sakura nunca escolhe. O Shakunetsu usa o `0xF`, que ela também nunca escolhe.
 - **Atraso de carga do R3000A:** o processador não espera um `lw`/`lh`/`lbu` terminar; o registro carregado só pode ser lido duas instruções depois. O `check` confere isso em todo o código novo e no handler copiado. A rotina curta da vitória da rodada anterior lia o valor logo depois do `lhu` e ganhou um `nop` (o interpretador do runtime entrega o valor na hora, por isso o defeito não aparecia no jogo).
+
+### Normais trocados (2026-12-17)
+
+Só na Evil Sakura. A tabela de ids dos normais fica em `0x80043128` (18 halfwords: em pé, agachado e no ar). As duas palavras trocadas, cada uma com guarda na palavra original, são:
+
+| Endereço | Antes | Depois | Efeito |
+|---|---|---|---|
+| `0x80043130` | `0x03040303` | `0x03040202` | chute médio em pé: `0x303` → `0x202` (banco comum) |
+| `0x80043140` | `0x03090308` | `0x0309020B` | soco fraco no ar: `0x308` → `0x20B` (banco comum) |
+
+- **Chute forte em pé:** continua o id `0x304`, mas a animação passa a ser a da Blair (`PL/P05.PAC`, banco 3, índice 4; 40 quadros, termina "para").
+  - **Armadilha:** no banco da Sakura, o índice da `0x304` e o da `0x322` (chute final do Haru-Ichiban) apontam para o mesmo registro (`0x5AC`). Por isso a cópia da Blair (registro e poses) vai para espaço livre e só `bank[4]` é reapontado; `bank[0x22]` continua `0x5AC`. O `check` confere os dois índices.
+  - A `0x303` foi liberada: o índice 3 aponta para a `0x333`, e o espaço dela volta ao pool.
+- **Caixas:** o esqueleto da Sakura e o da Blair são idênticos (19 ossos), então as esferas se copiam 1:1.
+  - Esferas `0x10..0x13` da Blair (32 B) para o chute médio `0x202`, porque as da Sakura estavam no osso 17, a perna errada.
+  - Entrada de seção 7 da `0x304` (22 B) e esferas `0x14..0x16` (24 B) da Blair.
+  - A entrada `0x20B` da Sakura já era igual à da `0x308` antiga.
+  - A entrada da `0x308` é zerada (ver "Hadouken no ar").
+  - Os registros de dano 4 e 5 continuam os da Sakura.
+- **Atenção ao jogar:** o chute médio novo é mais curto que o antigo. O handler em pé termina no fim da animação, então a recuperação encurta junto.
+
+### Shakunetsu Hadouken (2026-12-17)
+
+Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id `0xF` do estado `0x13`. O Messatsu Gohado e um segundo especial de Hadouken foram descartados pelo usuário: seriam redundantes com o Hadouken e o Shinku dela.
+
+- **Comando:** 63214 + soco, no chão, sem gastar barra. Registro de comando livre `0x1368` e tabela 63214+P (tipo 0, `2000 6000 4000 C000 8000`, máscara `0980`). O `shk_block` é encadeado depois do bloco do Hadouken no ar. Teste igual ao do Akuma: não no ar, permissão classe 6 e magia livre. Ganho de barra +5, como o Akuma.
+- **Handler:** cópia do handler do Akuma (`0x80046B8C..0x80046E44`, 174 palavras), relocada. Animação `0x337` nos três sítios (`0x80046C64`, `0x80046CAC`, no delay slot de um `jal`, e `0x80046DF4`, que viram `ori a1,zero,0x337`). A magia é a tipo `0xE` da Sakura, com a voz `0x18`.
+- **Animação `0x337`:** no Akuma, as três forças `0x313..0x315` apontam para o mesmo registro (`P10.PAC`, índice `0x13`, 80 quadros). Copiado uma vez, terminador "para".
+- **Caixas da `0x337`:** a entrada do Akuma, reescrita para o registro 62, a esfera de ataque 7 e o corpo extra 12, nos lugares livres. Ocupa o espaço da entrada da `0x303`; a palavra `box[0x303]` foi zerada. Os registros de dano 51..53 do Akuma foram copiados para 62..64.
+- **Magia:** é marcada com `+0xA = 3` no `proj_release` (0 em todo outro lançamento). Para a magia marcada, o lançamento grava a velocidade do tipo 8 do executável (`0x100`, `0x120` e `0x140`), vida `0x60`, raio `0x20`, sprite `0x4C`, `+0xE = 0` e `+0x72 = 62`.
+- **Estágio de acerto:** `shk_disp2` substitui o `jal 0x80049E7C` em `0x80049710`. A magia marcada vai para o `shk_stage2`, cópia reduzida do estágio 2 do Akuma: pausa de 3 tiques, velocidade `>>3`/`<<3`, `+0x72++`. No último acerto ela chama a explosão da Sakura (`0x80049EE8`). As outras magias seguem o caminho original. O choque com outra magia é do executável, igual para todas.
+- **CPU:** o número do golpe para a IA é `0xF`, que a IA da Sakura nunca escolhe.
+- **Nocaute:** a rotina do golpe final lê além da tabela por golpe com os ids `0xE` e `0xF`, como o teleporte já fazia; os bytes lidos são os mesmos do nocaute com o Hadouken no ar. Sem trava.
+- **Endereços finais (lado 1; o lado 2 soma `0x49A00`):**
+
+| Item | Endereço |
+|---|---|
+| tabela de handlers (16 entradas) | `0x8004B000` |
+| `shk_block` | `0x8004CA7C` |
+| `proj_release` | `0x8004CBF8` |
+| `shk_disp2` | `0x8004CD04` |
+| `shk_stage2` | `0x8004CD1C` |
+| handler do Hadouken no ar | `0x8004CF80` |
+| handler do Shakunetsu | `0x8004D260` |
+| registro da `0x337` | `0x8004E140` |
+| registro da `0x304` (Blair) | `0x8004E3D8` |
+
+- **Espaço:** o código vai até `+0x2518` dos `+0x3800` da janela (`check`). Sobram 444 bytes em 9 trechos. O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
 
 ### Garantias do plugin
 
 - Só age com o modo Versus (`0x801DC9D0 == 1`), o id `0x19` e a variante confirmada naquele lado.
 - Antes de escrever, confere o CRC de cada trecho de origem e as palavras originais dos pontos de encaixe. Se algo não bate, não escreve nada e a Sakura fica normal.
 - O jogo tem um segundo carregador de lutadores (`0x8018E778`), sem gancho de cores. O único chamador (`0x8016CBA8`) fixa o lado 1 no Ryu (id `0x0C`), então ele não serve ao Versus com a Sakura escolhida pelo jogador.
-- As cópias só podem ter como destino a área livre depois do overlay ou os trechos de `es_pac_free` do PAC do lado.
+- As cópias só podem ter como destino a área livre depois do overlay, o fim do arquivo do overlay (`ES_OVL_TAIL`, só dados), os trechos de `es_pac_free` do PAC do lado ou os trechos de `es_pac_patch` (cópias dentro do PAC, `ES_OP_PATCH`).
+- Ops de remendo: `ES_OP_CRC` guarda os bytes que serão trocados (devem ser os do disco ou já os nossos), `ES_OP_PATCH` copia dentro de `es_pac_patch` e `ES_OP_W8` grava um byte. Todas as guardas rodam antes da primeira escrita.
 - Contadores (`{"cmd":"mod_counters"}` na porta de debug): `evil_sakura.selected`, `colors_applied`, `colors_guard`, `teleport_applied`, `teleport_guard` e `teleport_no_source` (os três últimos cobrem também o Hadouken no ar, aplicado no mesmo passo).
 
 ### Nome na luta (2026-12-17, aprovado no teste manual)
@@ -161,11 +212,9 @@ Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos
 
 ## Trabalho futuro
 
-- **Hadouken do Akuma (pedido do usuário, 2026-12-16):** acrescentar à Evil Sakura o Hadouken do Akuma em que ele faz uma meia-lua completa para trás, concentra e depois lança. A ideia é aproveitar tudo do Akuma: comando, animações, código do golpe, projétil, efeitos, colisores e números, pelo mesmo caminho do teleporte (código do overlay do Akuma levado para a janela da Sakura e animações no banco dela). A confirmar antes:
-  - o nome e o comando exatos na Command List do Akuma (`0x801B7CCC`) e as animações dele na gravação do Model View (`local/model_view/clips/`);
-  - se o comando não conflita com os golpes que a Sakura já tem;
-  - o espaço: a receita do teleporte já usa cerca de 6,6 KB dos `0x3800` livres da janela do overlay;
-  - a versão compilada: segundo a filosofia do projeto, o código alterado deve rodar nativo (ver "Interpretador" em Limites).
+- **Descartado (2026-12-17):** o Messatsu Gohado e o "Hadouken do Akuma" de meia-lua completa, pedidos antes. Outro especial de Hadouken seria redundante com o que ela já tem; o Shakunetsu entrou como especial (ver a seção própria).
+- **Próximos passos do balanceamento, ainda não iniciados:** vida igual à do Akuma e dano +5%. Ganchos já mapeados: vida no PC `0x80159584`, dano final no PC `0x8015C5EC` e tabela de defesa na entrada `+0x34` do overlay.
+- **Versão compilada:** segundo a filosofia do projeto, o código alterado deve rodar nativo (ver "Interpretador" em Limites).
 
 ## Limites
 
@@ -250,3 +299,19 @@ O padrão do atalho de controle do seletor de save states passou de Select + R1 
 - **Teste manual do dono:** "ficou muito, mas muito bom". Pediu um ajuste: o sprite da magia no ar estava na horizontal e devia ficar na diagonal, girado como o do Akuma. Feito com a inclinação do Akuma (`0x48`); medido: 688, 632 e 576 no ar (fraco, médio e forte, nos dois lados) e 0 no chão; nas capturas, a magia fica inclinada na direção em que desce.
 - **Testes das ferramentas:** 205 de 207, com as mesmas duas falhas antigas de seeds.
 - **Evidências** (fora do repositório): `relatorios/evil_sakura/v3/`.
+
+## Validação (2026-12-17, normais trocados e Shakunetsu)
+
+- **Build:** `build-auto-20261215-152207` (incremental, 36,8 s). Auditoria de codegen `STATUS : CLEAN` (`.tmp/claude/evil_sakura/rotas/build_log.txt`, `audit_log.txt`).
+- **`check`:** receita conferida, OK (444 bytes livres em 9 trechos; código até `+0x2518` de `+0x3800`; fim do arquivo do overlay: 908 bytes).
+- **Testes das ferramentas:** 503 testes, 2 falhas (as mesmas duas de seeds que já existiam antes). Os 13 testes novos estão em `tools/tests/test_evil_sakura_recipe.py` e passam.
+- **Rotas no monitor 1, Evil Sakura (P1) contra Sakura normal (P2)** (`rota_A2`, `rota_BC`, `rota_K`):
+  - animações vistas no P1: `0x202` (chute médio), `0x304` (chute forte da Blair), `0x20B` (soco fraco no ar), `0x308` no Hadouken no ar (fraco, médio e forte) e `0x337` no Shakunetsu (fraco, médio e forte, especial `15`);
+  - nos três Shakunetsu a magia chega ao registro 64 e ao estágio 6 (o registro começa em 62 e sobe um a cada acerto que não é o último, então chegar a 64 e explodir no estágio 6 exige 3 acertos; no fraco, a amostra também pegou o 63 com 2 acertos restantes); a barra do P1 sobe (106 ao fim da rota do nocaute);
+  - continuam: Hadouken do chão, Shouoken, teleporte (623 e 421), Haru-Ichiban (`0x322`) e Shinku;
+  - Sakura normal no P2: `0x303` no chute médio em pé e `0x308` no soco no ar;
+  - nocaute com o Shakunetsu sem trava (rota `K_shk`; a de comparação, `K_hadou`, é o nocaute com o Hadouken no ar);
+  - nenhum PC do executável interpretado, contadores sem `*_guard`, saves intactos.
+- **Revisão independente:** sem achados bloqueantes. **Verificador independente:** aprovado.
+- **Teste manual do dono (2026-12-17):** todos os golpes "perfeitos". Normais trocados, colisões e links bons; o Shakunetsu e a magia "muito estilosos, do jeito que eu queria". **A Evil Sakura está concluída.**
+- **Evidências** (fora do repositório): `relatorios/evil_sakura/v4/`.

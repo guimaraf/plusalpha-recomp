@@ -1,0 +1,256 @@
+"""Testes de tools/evil_sakura_recipe.py: a receita da Evil Sakura (normais, Hadouken no ar e Shakunetsu).
+
+As partes puras usam so a ferramenta. As conferencias com o disco (`check`, o layout, a simulacao das rotinas novas
+no simulador MIPS minimo) precisam de disc-a e do capstone e sao puladas sem eles."""
+import sys
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(TOOLS), str(TOOLS / "tests")]
+
+import evil_sakura_recipe as R  # noqa: E402
+from mips_sim import Sim  # noqa: E402
+
+
+def have_capstone():
+    try:
+        import capstone  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def have_disc():
+    try:
+        import bloco_b_collector as BC
+        return BC.build_iso() is not None
+    except Exception:
+        return False
+
+
+HAVE = have_capstone() and have_disc()
+
+
+class Pure(unittest.TestCase):
+    def test_table_sizes_fit_the_handler_table(self):
+        self.assertEqual(R.G_HANDLERS_N * 4, R.G_CMD - R.G_HANDLERS)           # 16 ids cabem nos 0x40 bytes
+        self.assertLess(R.SHK_ID, R.G_HANDLERS_N)
+        self.assertNotIn(R.SHK_SLOT, (R.AIR_SLOT, 0x1360, 0x1344, 0x134C))
+        self.assertLess(R.SHK_SLOT, 0x136C)                                     # o motor reinicia 0x1370..0x1393
+
+    def test_normal_words_swap_only_the_wanted_ids(self):
+        for _addr, old, new in R.NORMAL_WORDS:
+            self.assertEqual(old >> 16, new >> 16)                              # o id de cima nao muda
+        self.assertEqual({(o & 0xFFFF, n & 0xFFFF) for _a, o, n in R.NORMAL_WORDS},
+                         {(0x303, 0x202), (0x308, 0x20B)})
+
+    def test_new_routines_are_labelled(self):
+        dummy = {k: 0 for k in R.CODE_SYMS}
+        dummy["GROUND_Y"] = R.GROUND_Y
+        _words, labels = R.asm(R.AIR_ASM, 0, dummy)
+        for name in ("air_block", "shk_block", "air_resume", "shk_disp2", "shk_stage2", "proj_release"):
+            self.assertIn(name, labels)
+        self.assertLess(labels["air_block"], labels["shk_block"])
+        self.assertLess(labels["shk_block"], labels["air_resume"])
+
+
+@unittest.skipUnless(HAVE, "precisa de disc-a e do capstone")
+class WithDisc(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.files = R.load_files()
+
+    def test_check_passes_for_both_sides(self):
+        self.assertTrue(R.check(self.files))
+
+    def test_layout_keeps_inside_free_space(self):
+        code, end = R.code_layout(self.files)
+        self.assertLessEqual(end, R.OVL_WINDOW - R.SAKURA_OVL_SIZE)
+        lay, alloc = R.data_layout(self.files, end)
+        self.assertEqual(sorted(a["slot"] for a in lay), [4] + list(range(R.NEW_FIRST, R.NEW_TOTAL)))
+        self.assertTrue(all(r[2] >= 0 for r in alloc.room()))
+        by_id = {a["id"]: a for a in lay}
+        self.assertEqual(by_id[R.SHK_ANIM]["n"], 80)
+        self.assertEqual(by_id[0x304]["old"], 0x5AC)
+
+    def test_replaced_index_does_not_touch_the_shared_record(self):
+        # o indice 4 e o 0x22 dividem o registro 0x5AC da Sakura: so o ponteiro do 4 muda
+        sak = self.files["sak_pac"]
+        self.assertEqual(R.bank_offsets(sak)[4], R.bank_offsets(sak)[0x22])
+        rec = R.Recipe(0, self.files)
+        mem = R.stock_mem(0, self.files)
+        rec.apply(mem)
+        self.assertEqual(mem.r32(rec.bank + 4 * 0x22), 0x5AC)
+        self.assertNotEqual(mem.r32(rec.bank + 4 * 4), 0x5AC)
+
+    def test_apply_is_idempotent(self):
+        for side in (0, 1):
+            rec = R.Recipe(side, self.files)
+            once = R.stock_mem(side, self.files)
+            rec.apply(once)
+            twice = R.stock_mem(side, self.files)
+            rec.apply(twice)
+            rec.apply(twice)
+            self.assertEqual([bytes(b) for _a, b in once.regions], [bytes(b) for _a, b in twice.regions])
+
+    def test_a_changed_disc_byte_stops_the_box_patch(self):
+        rec = R.Recipe(0, self.files)
+        mem = R.stock_mem(0, self.files)
+        pt = R.box_plan(self.files)["patches"][0]
+        mem.write(rec.pac + pt["dst"], b"\x7e")                            # um byte que nao e o do disco
+        with self.assertRaises(ValueError):
+            rec.apply(mem)
+
+
+class Machine(Sim):
+    """Sim com ganchos por endereco (para `j` a rotinas do jogo, que o Sim base so segue)."""
+
+    def __init__(self):
+        super().__init__()
+        self.hooks = {}
+
+    def step(self, pc):
+        if pc in self.hooks:
+            return self.hooks[pc](self)
+        return super().step(pc)
+
+
+END = 0xFFFFFFF0
+
+
+@unittest.skipUnless(HAVE, "precisa de disc-a e do capstone")
+class Behavior(unittest.TestCase):
+    """Roda as rotinas novas no simulador MIPS com a memoria de uma luta simulada."""
+
+    PLAYER = 0x801D4EA0
+    OPP = PLAYER + 0x1528
+    PROJ = 0x801DF158
+
+    @classmethod
+    def setUpClass(cls):
+        cls.files = R.load_files()
+
+    def machine(self, side=0):
+        rec = R.Recipe(side, self.files)
+        mem = R.stock_mem(side, self.files)
+        rec.apply(mem)
+        sim = Machine()
+        for base, buf in mem.regions:
+            sim.load(base, bytes(buf))
+        d = rec.d
+        sim.calls = []
+
+        def jal_stub(name):
+            def f(s):
+                sim.calls.append((name, s.r[4]))
+                return 0
+            return f
+
+        def end_hook(name):
+            def f(s):
+                sim.calls.append((name, s.r[2]))
+                return END
+            return f
+        for name, addr in (("hit", R.F_HIT_CONFIRM), ("move", R.F_MOVE), ("vel", R.F_VEL),
+                           ("explode", R.S_EXPLODE + d)):
+            sim.stubs[addr] = jal_stub(name)
+        sim.hooks[R.F_VEL] = end_hook("vel")                                    # `j F_VEL` (rotina que soltou a magia)
+        sim.hooks[R.S_ORIG_STAGE2 + d] = end_hook("orig")
+        sim.hooks[R.S_HOOK_RESUME + d] = end_hook("resume")
+        sim.hooks[R.S_BAR_GAIN + d] = end_hook("bar")
+        sim.hooks[R.S_EXIT + d] = end_hook("exit")
+        return rec, sim
+
+    def test_marked_magic_takes_three_hits_and_each_next_record(self):
+        for side in (0, 1):
+            rec, sim = self.machine(side)
+            m, o = self.PROJ, self.PLAYER
+            sim.poke(m + 4, 1, 2)                       # estado 2 (acerto)
+            sim.poke(m + 0xA, 2, R.SHK_HITS)
+            sim.poke(m + 0x40, 4, 256)
+            sim.poke(m + 0x72, 1, R.SHK_REC)
+            sim.poke(m + 0x10B4, 4, o)
+            sim.poke(m + 0x10BC, 2, R.SHK_ANIM)
+            sim.poke(o + 0x1D6, 2, R.SHK_ANIM)
+            for hit in range(1, 4):
+                sim.calls.clear()
+                sim.call(rec.code["shk_disp2"], (m,))
+                if hit < 3:
+                    self.assertEqual(sim.rd(m + 0xA, 2), R.SHK_HITS - hit)
+                    self.assertEqual((sim.rd(m + 0xC, 2), sim.rd(m + 5, 1), sim.rd(m + 0x40, 4)), (3, 1, 32))
+                    self.assertEqual([c[0] for c in sim.calls], ["hit", "vel"])
+                    for _tick in range(3):               # pausa de 3 ticks e volta ao voo
+                        sim.call(rec.code["shk_disp2"], (m,))
+                    self.assertEqual((sim.rd(m + 4, 1), sim.rd(m + 5, 1), sim.rd(m + 0x40, 4)), (1, 1, 256))
+                    self.assertEqual(sim.rd(m + 0x72, 1), R.SHK_REC + hit)
+                    self.assertTrue(sim.rd(m + 0x10C1, 1) & 2)
+                    sim.poke(m + 4, 1, 2)                # o proximo acerto
+                    sim.poke(m + 5, 1, 0)
+                else:
+                    self.assertEqual(sim.rd(m + 0xA, 2), 0)
+                    self.assertEqual([c[0] for c in sim.calls], ["hit", "explode"])
+            self.assertTrue(sim.rd(o + 0x1521, 1) & 0x80)
+
+    def test_unmarked_magic_goes_to_the_original_hit_state(self):
+        rec, sim = self.machine()
+        sim.poke(self.PROJ + 0xA, 2, 0)
+        sim.call(rec.code["shk_disp2"], (self.PROJ,))
+        self.assertEqual([c[0] for c in sim.calls], ["orig"])
+
+    def test_release_sets_the_shakunetsu_fields_only_for_its_id(self):
+        rec, sim = self.machine()
+        m, o = self.PROJ, self.PLAYER
+        sim.poke(m + 0x10B4, 4, o)
+        sim.poke(m + 0xA, 2, 7)                     # lixo de um uso anterior da vaga
+        sim.poke(o + 0x1517, 1, R.SHK_ID)
+        sim.poke(o + 0x1518, 1, 2)
+        sim.call(rec.code["proj_release"], (m,))
+        self.assertEqual((sim.rd(m + 0x40, 4), sim.rd(m + 0xA, 2), sim.rd(m + 8, 2), sim.rd(m + 0x10C0, 1),
+                          sim.rd(m + 0xB4, 2), sim.rd(m + 0x72, 1)),
+                         (0x140, R.SHK_HITS, R.SHK_LIFE, R.SHK_RADIUS, R.SHK_RADIUS + 0x2C, R.SHK_REC))
+        self.assertEqual([c[0] for c in sim.calls], ["vel"])
+        sim.calls.clear()
+        sim.poke(o + 0x1517, 1, 1)                  # Hadouken comum: limpa a marca e nao mexe no resto
+        sim.poke(m + 0x40, 4, 304)
+        sim.poke(m + 8, 2, 44)
+        sim.call(rec.code["proj_release"], (m,))
+        self.assertEqual((sim.rd(m + 0x40, 4), sim.rd(m + 0xA, 2), sim.rd(m + 8, 2)), (304, 0, 44))
+
+    def test_command_block_starts_the_move_with_bar_gain_five(self):
+        rec, sim = self.machine()
+        o = self.PLAYER
+        sim.poke(o + 0x1513, 1, 0)                  # no chao
+        sim.poke(o + 0x1515, 1, 10)
+        sim.poke(o + 0x68, 4, self.OPP)
+        sim.poke(self.OPP + 0x1514, 1, 1)
+        sim.poke(0x801D39C4, 2, 1)
+        seen = []
+
+        def f_cmd(s):
+            seen.append(("cmd", s.r[5] - o, s.r[6]))   # (registro de comando, tabela)
+            sim.poke(s.r[7], 1, 1)                     # forca 1 no byte devolvido
+            return 1
+        sim.stubs[R.F_CMD] = f_cmd
+        sim.stubs[R.F_CAN_SPECIAL] = lambda s: (seen.append(("perm", s.r[5], s.r[6])) or 1)
+        sim.stubs[R.F_PROJ_SLOT] = lambda s: self.PROJ
+        sim.stubs[R.F_SET_STATE] = lambda s: (seen.append(("state", s.r[5])) or 1)
+        sim.r[16] = o
+        sim.call(rec.code["shk_block"], ())
+        self.assertEqual(seen[0], ("cmd", R.SHK_SLOT, rec.code["shk_cmd"]))
+        self.assertIn(("perm", 6, R.SHK_ID), seen)
+        self.assertIn(("state", 0x13), seen)
+        self.assertEqual((sim.rd(o + 0x1517, 1), sim.rd(o + 0x1518, 1)), (R.SHK_ID, 1))
+        self.assertEqual(sim.calls[-1], ("bar", 10 + R.BAR_GAIN))           # entrega 0x1515 + 5 ao ganho de barra do jogo
+
+    def test_command_block_falls_to_the_original_code_when_the_move_is_not_done(self):
+        rec, sim = self.machine()
+        sim.stubs[R.F_CMD] = lambda s: 0
+        sim.r[16] = self.PLAYER
+        sim.call(rec.code["shk_block"], ())
+        self.assertEqual(sim.calls[-1][0], "resume")                       # voltou a 0x80044BE0
+        self.assertEqual(sim.rd(0x801FF000 + 0x10, 4), 2)                  # com as instrucoes originais refeitas
+
+
+if __name__ == "__main__":
+    unittest.main()

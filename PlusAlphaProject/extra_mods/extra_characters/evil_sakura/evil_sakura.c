@@ -7,12 +7,20 @@
  *     (command tables, decision blocks, per-frame handler and the three
  *     animations) is copied from Ryu's files on the player's own disc into
  *     the unused tail of Sakura's overlay window and hooked into her code;
- *   - air Hadouken: in the same step, Akuma's Zanku Hadouken handler and
- *     animation are copied from Akuma's files and wired to a new air command
- *     (236+P while airborne). It throws Sakura's own small fireball, angled
- *     down like Akuma's, with her ground fireball's speed and lifetime. Some
- *     animation data goes into the parts of Sakura's PAC that held poses the
- *     variant no longer plays (listed in es_pac_free).
+ *   - air Hadouken: in the same step, Akuma's Zanku Hadouken handler is
+ *     copied from Akuma's overlay and wired to a new air command (236+P while
+ *     airborne). It plays Sakura's own animation 0x308 and throws her own small
+ *     fireball, angled down like Akuma's, with her ground fireball's speed and
+ *     lifetime. Some animation data goes into the parts of Sakura's PAC that
+ *     held poses the variant no longer plays (listed in es_pac_free) and into
+ *     the unused tail of the overlay file;
+ *   - Shakunetsu Hadouken: Akuma's handler and animation (63214+P on the
+ *     ground, special id 0xF) with Sakura's purple fireball, three hits;
+ *   - normals: the standing medium kick uses the common animation 0x202, the
+ *     standing heavy kick uses Blair's animation and hit spheres (PL/P05.PAC)
+ *     and the jumping light punch uses the common animation 0x20B. Spheres,
+ *     records and box entries are patched in place (es_pac_patch), each
+ *     guarded by the CRC of the bytes it replaces.
  *
  * Everything written is listed in evil_sakura_recipe.h (generated and checked
  * by tools/evil_sakura_recipe.py). The entry points are called from
@@ -106,17 +114,30 @@ int es_ryu_pac(const uint8_t** data, uint32_t* size) {
     return 1;
 }
 
-/* A copy lands in the unused tail of the overlay window or in a freed part of
- * the side's PAC, never anywhere else. */
+/* A copy lands in the unused tail of the overlay file, in the unused tail of the
+ * overlay window or in a freed part of the side's PAC, never anywhere else. */
 static int es_copy_target_ok(uint32_t side, uint32_t dst, uint32_t bytes) {
     const uint32_t gap = es_ovl_base[side] + ES_OVL_SIZE;
     const uint32_t ranges = (uint32_t)(sizeof(es_pac_free) / sizeof(es_pac_free[0]));
     if (dst >= gap && dst - gap <= ES_OVL_WINDOW - ES_OVL_SIZE &&
         bytes <= ES_OVL_WINDOW - ES_OVL_SIZE - (dst - gap))
         return 1;
+    if (dst >= gap - ES_OVL_TAIL && dst < gap && bytes <= gap - dst) return 1;
     for (uint32_t i = 0; i < ranges; ++i) {
         const uint32_t lo = es_pac_base[side] + es_pac_free[i][0];
         const uint32_t hi = es_pac_base[side] + es_pac_free[i][1];
+        if (dst >= lo && dst <= hi && bytes <= hi - dst) return 1;
+    }
+    return 0;
+}
+
+/* A byte patch lands only in a listed part of the side's PAC (hit spheres, damage
+ * records, box entries). */
+static int es_patch_target_ok(uint32_t side, uint32_t dst, uint32_t bytes) {
+    const uint32_t ranges = (uint32_t)(sizeof(es_pac_patch) / sizeof(es_pac_patch[0]));
+    for (uint32_t i = 0; i < ranges; ++i) {
+        const uint32_t lo = es_pac_base[side] + es_pac_patch[i][0];
+        const uint32_t hi = es_pac_base[side] + es_pac_patch[i][1];
         if (dst >= lo && dst <= hi && bytes <= hi - dst) return 1;
     }
     return 0;
@@ -134,6 +155,16 @@ static int es_recipe_ok(uint32_t side, const EsOp* ops, uint32_t count) {
         } else if (op->op == ES_OP_W32_GUARD) {
             const uint32_t now = psx_mod_read_word(op->a);
             if (now != op->c && now != op->b) return 0;
+        } else if (op->op == ES_OP_PATCH) {
+            if (op->src >= ES_SRC_COUNT || op->a > es_src_size[op->src] ||
+                op->b > es_src_size[op->src] - op->a || !es_patch_target_ok(side, op->c, op->b) ||
+                es_crc32(0, s_src[op->src] + op->a, op->b) != op->d)
+                return 0;
+        } else if (op->op == ES_OP_W8) {
+            if (!es_patch_target_ok(side, op->a, 1)) return 0;
+        } else if (op->op == ES_OP_CRC) {      /* the bytes about to be replaced are the disc's (or already ours) */
+            const uint32_t now = es_ram_crc(op->a, op->b);
+            if (now != op->c && now != op->d) return 0;
         }
     }
     return 1;
@@ -173,6 +204,13 @@ void es_apply_teleport(uint32_t side) {
         case ES_OP_REBASE:
             for (uint32_t k = 0; k < op->b; ++k)
                 es_store(side, op->a + 8 * k, psx_mod_read_word(op->a + 8 * k) + op->c);
+            break;
+        case ES_OP_PATCH:
+            for (uint32_t k = 0; k < op->b; ++k)
+                psx_mod_write_byte(op->c + k, s_src[op->src][op->a + k]);
+            break;
+        case ES_OP_W8:
+            psx_mod_write_byte(op->a, (uint8_t)op->b);
             break;
         default:
             break;

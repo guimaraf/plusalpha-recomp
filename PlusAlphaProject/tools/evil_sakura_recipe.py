@@ -18,7 +18,13 @@ do lado 2):
   - acrescenta quatro animacoes de pose (indices 0x33..0x36): braco cruzado e final do especial
     secreto (Ryu, 0x24 e 0x38 de P0C) e a vitoria de round em duas partes (Kairi, 0x2D e 0x2E de
     P00); remenda os ids que o codigo da Sakura usa nessas cenas e troca o sorteio da pose de
-    vitoria por um teste de partida decidida (rotina curta na area livre).
+    vitoria por um teste de partida decidida (rotina curta na area livre);
+  - Hadouken no ar (236+P no pulo, id 0xE): handler do Zanku do Akuma com a animacao 0x308 da propria
+    Sakura e a magia dela;
+  - Shakunetsu (63214+P no chao, id 0xF): handler do Akuma com a animacao dele (indice 0x37, id 0x337),
+    a magia roxa da Sakura com tres acertos (estagio 2 proprio) e os registros de dano 62..64;
+  - normais: chute medio em pe usa a 0x202 comum, chute forte em pe usa a animacao e as caixas da
+    Blair (P05.PAC) e o soco fraco no ar usa a 0x20B comum.
 
 Cores (aplicadas ao PAC logo depois da leitura, antes de a textura ir para a VRAM): a paleta 1 da
 secao 4 (efeito do hadouken) e a paleta 0 (Hadouken normal) passam para roxo escuro; as paletas das
@@ -48,6 +54,7 @@ PAC_BASE = (0x8004E800, 0x80098200)        # PAC do lutador, lado 1 / lado 2
 SIDE_DELTA = OVL_BASE[1] - OVL_BASE[0]     # 0x49A00
 OVL_WINDOW = 0xB800                         # 0x8004E800 - 0x80043000
 SAKURA_OVL_SIZE = 0x8000
+OVL_TAIL = 0x38C                            # fim do arquivo do overlay (0x8004AC74..0x8004B000): zeros sem referencias
 
 # Arquivos de origem (caminho no disco).
 SRC_FILES = {
@@ -57,8 +64,9 @@ SRC_FILES = {
     "kairi_pac": "PL/P00.PAC",
     "aku_ovl": "OVL/PL10_1.OVL",
     "aku_pac": "PL/P10.PAC",
+    "blair_pac": "PL/P05.PAC",
 }
-SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac", "kairi_pac", "aku_ovl", "aku_pac"]
+SRC_ORDER = ["ryu_ovl", "ryu_pac", "sak_pac", "kairi_pac", "aku_ovl", "aku_pac", "blair_pac"]
 EXE_FILE = "SLUS_005.48"    # so para a ferramenta calcular as velocidades da magia no ar
 EXE_BASE = 0x80101000
 SAK_OVL = ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL")
@@ -99,8 +107,8 @@ PAC_W_BOX = 0x1C            # palavra 7 do cabecalho: tabela de caixas por id de
 SENTINEL = 0x08000000
 
 # --- Area livre (deslocamento a partir do fim do overlay da Sakura) --------------------------
-G_HANDLERS = 0x000          # 14 palavras
-G_HANDLERS_N = 14
+G_HANDLERS = 0x000          # 16 palavras (ids 0..0xF)
+G_HANDLERS_N = 16
 G_CMD = 0x040
 G_PARAMS = 0x070
 G_SCRIPT = 0x0B0
@@ -114,25 +122,39 @@ G_END = G_POSES + R_POSE_LEN
 
 # --- Animacoes novas (indices 0x33..0x37 do banco 3; ids 0x333..0x337) -----------------------
 # (id novo, fonte, indice na fonte, quadros esperados, quadros copiados). Um registro que termina
-# em "salta" (0x08000002) tem o operando remapeado para o id novo do registro de destino. A
-# animacao do Zanku do Akuma (0x337) e copiada so ate o quadro AIR_FRAMES - 1 e termina em "para":
-# o golpe aterrissa antes (medido: quadro ~70 com o golpe no alto do pulo).
-AIR_ANIM = 0x337
-AIR_FRAMES = 80
+# em "salta" (0x08000002) tem o operando remapeado para o id novo do registro de destino. O Shakunetsu
+# do Akuma (0x337, indice 0x13 de P10.PAC, 80 quadros, termina em "para") e copiado inteiro; as tres
+# forcas dele apontam para o mesmo registro.
+SHK_ANIM = 0x337
+AIR_ANIM = 0x308            # Hadouken no ar: a 0x308 da propria Sakura (43 quadros, termina em "para")
 NEW_ANIMS = ((0x333, "ryu_pac", 0x24, 40, None), (0x334, "ryu_pac", 0x38, 29, None),
              (0x335, "kairi_pac", 0x2D, 6, None), (0x336, "kairi_pac", 0x2E, 4, None),
-             (AIR_ANIM, "aku_pac", 0x16, 88, AIR_FRAMES))
+             (SHK_ANIM, "aku_pac", 0x13, 80, None))
 NEW_FIRST = S_ANIM_COUNT + 3            # indice 0x33
 NEW_TOTAL = NEW_FIRST + len(NEW_ANIMS)  # 0x38 = posicao do sentinela
+# Animacao que troca o registro de um indice que ja existe: (indice no banco, id, fonte, indice na
+# fonte, quadros esperados, valor antigo do indice). O indice 4 (0x304) da Sakura aponta para o mesmo
+# registro do indice 0x22 (0x322, chute final do Haru-Ichiban): o registro dela NAO e sobrescrito, so
+# o ponteiro do indice 4 passa para a copia da 0x304 da Blair; o indice 0x22 nao muda.
+REPLACED_ANIMS = ((4, 0x304, "blair_pac", 4, 39, 0x5AC),)
 POSE_LEN = 79                           # bytes de uma pose
 POSE_MAX = 82                           # a primeira pose de um bloco pode ter 3 bytes a mais
 TERM_STOP, TERM_REPEAT, TERM_JUMP = 0x08000000, 0x08000001, 0x08000002
+# Ids novos sem caixas de colisao (como no Ryu) e a 0x308, que passou a ser a animacao do golpe no ar
+# (senao o braco dela acertaria nos quadros 2..21). A 0x337 recebe a entrada de caixas do Akuma (SHK_*).
 BOX_WORDS = (0x333, 0x334, 0x335, 0x336, AIR_ANIM)
 
 # Animacoes da Sakura que a Evil Sakura deixou de usar (indice no banco 3 -> id que passa a tocar,
 # caso algum caminho ainda as chame). As poses e os registros delas viram area livre para dados.
 # A 0x316 fica: o executavel a usa em agarroes (estado 0x1C, com o banco de quem agarra).
-FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334}
+# A 0x303 (indice 3) saiu com a troca do chute medio em pe pela 0x202 comum.
+FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334, 0x03: 0x333}
+
+# --- Normais (tabela de ids do ataque em pe/agachado/no ar, lida so pelo handler de ataque) -------
+# (endereco do lado 1, palavra original, palavra nova): dois ids de 16 bits por palavra.
+#   0x80043130: ids 4 e 5 (chute medio e forte em pe): 0x303 -> 0x202 (banco comum), 0x304 fica
+#   0x80043140: ids 12 e 13 (soco fraco e medio no ar): 0x308 -> 0x20B (banco comum)
+NORMAL_WORDS = ((0x80043130, 0x03040303, 0x03040202), (0x80043140, 0x03090308, 0x0309020B))
 
 # --- Hadouken no ar (Zanku Hadouken do Akuma, PL10_1.OVL) -------------------------------------
 AIR_ID = 0xE                # id do especial (estado 0x13) da Evil Sakura
@@ -161,6 +183,36 @@ F_CMD, F_CAN_SPECIAL, F_SET_STATE = 0x8015830C, 0x8015D718, 0x8015E12C
 F_PROJ_SLOT, F_SPAWN, F_SET_ANIM = 0x80123CA8, 0x8014E3C4, 0x80115574
 F_VEL, F_MOVE = 0x80159E90, 0x80159FD8
 PROJ_SLOTS = 0x801DF158     # 2 magias por lado, 0x10C4 bytes cada; o lado soma 0x2188
+
+# --- Shakunetsu Hadouken do Akuma (PL10_1.OVL, estado 0x13, id 5 do Akuma) -------------------------
+# Especial de chao (63214+P) sem gastar barra; magia = a bola roxa da Sakura (tipo 0xE) com tres
+# acertos. A CPU nao o usa (o numero do golpe para a IA e o proprio id, que a IA da Sakura nunca escolhe).
+SHK_ID = 0xF                # id do especial (estado 0x13) da Evil Sakura
+SHK_SLOT = 0x1368           # registro de comando livre (o motor reinicia 0x1370..0x1393)
+SHK_VOICE = 0x18            # voz "Hadouken" da Sakura (a do Akuma no Shakunetsu e 0x19)
+SHK_CMD_SRC = 0x80043190    # tabela de comando 63214+P do Akuma (16 bytes: tipo 0, 5 passos, mascara 0x0980)
+SHK_CMD_LEN = 16
+SHK_LEN_SRC = 0x800433F0    # 4 bytes: quadro em que o golpe pula para o fim, por forca
+SHK_LEN_LEN = 4
+SHK_HANDLER = ((0x80046B8C, 0x80046E44),)        # 174 palavras
+SHK_TYPE = 0xE              # magia: a da Sakura
+SHK_HITS = 3                # acertos (+0xA da magia; o estagio 2 desconta um por acerto)
+SHK_REC = 62                # registro de dano da magia no 1o acerto (62, 63, 64: copias dos 51..53 do Akuma)
+SHK_REC_SRC = 51
+SHK_RECS = 3
+SHK_ATK = 7                 # esfera de ataque livre da Sakura que recebe a esfera 0x50 do Akuma
+SHK_ATK_SRC = 0x50
+SHK_BODY = 12               # esfera de corpo extra livre da Sakura que recebe a 0 do Akuma
+SHK_BODY_SRC = 0
+SHK_LIFE = 0x60             # duracao da magia (ticks), como no Akuma
+SHK_RADIUS = 0x20           # raio da magia (+0x10C0), como no Akuma
+SHK_PROJ_EXPECTED = (0x100, 0x120, 0x140)        # velocidade (+0x40) por forca, tipo 8 do executavel
+S_ORIG_STAGE2 = 0x80049E7C  # estagio 2 (acerto) da magia da Sakura, o que a jump table chama
+S_STAGE2_SITE = 0x80049710  # jal 0x80049E7C na jump table do estado da magia (indice 2)
+S_EXPLODE = 0x80049EE8      # explosao da magia da Sakura (estado 6 + efeito tipo 0xA)
+S_BAR_GAIN = 0x80044E48     # grava +v0 na barra (0x1515) e limita em 0x96
+F_HIT_CONFIRM = 0x80150310
+BAR_GAIN = 5                # barra ganha ao comecar o golpe (a do Hadouken da Sakura e 4; a do Akuma, 5)
 
 # Remendos no codigo da Sakura (enderecos do lado 1): (endereco, palavra original, descricao).
 # A palavra nova e calculada em _build; `jal` do sorteio passa a chamar a rotina curta.
@@ -557,21 +609,142 @@ class Alloc:
         return [(r[0], r[1], r[2] - r[1]) for r in self.free if r[2] - r[1] >= 4]
 
 
+# --- Caixas de colisao e registros de golpe (secoes 6 e 7 do PAC) --------------------------------
+# Secao 6 (palavra 6 do cabecalho): +0 20 esferas do corpo, +0xA0 256 registros de golpe de 32 bytes,
+# +0x20A0 256 esferas de ataque de 8 bytes, +0x28A0 256 esferas de corpo extras de 8 bytes.
+# Secao 7 (palavra 7): 1024 u32 (deslocamento da entrada a partir da secao, 0 = sem entrada) por id de
+# animacao; entrada = 13 bytes de cabecalho (3 registros, 6 esferas de ataque, 4 de corpo) e tres
+# listas de triplas terminadas por 0xFF.
+PAC_W_REC = 0x18
+REC_OFF, ATK_OFF, XBODY_OFF = 0xA0, 0x20A0, 0x28A0
+REC_SIZE, SPH_SIZE = 32, 8
+NO_BOX = 0xFF
+NORMAL_MK = 0x202           # chute medio em pe: esferas 0x10..0x13 (a Sakura as tinha no osso errado) da Blair
+NORMAL_MK_SPHERES = (0x10, 4)
+NORMAL_HK = 0x304           # chute forte em pe: entrada e esferas 0x14..0x16 da Blair
+NORMAL_HK_SPHERES = (0x14, 3)
+SHK_ENTRY_SRC = 0x313       # entrada de caixas do Akuma (as tres forcas sao identicas)
+SHK_ENTRY_HOME = 0x303      # a entrada que o id liberado deixou (25 bytes) abriga a do Shakunetsu (22)
+
+
+def box_entry_len(sec7, off):
+    p = off + 13
+    for _ in range(3):
+        while sec7[p] != NO_BOX:
+            p += 3
+        p += 1
+    return p - off
+
+
+def box_parts(pac):
+    """(secao 6, secao 7, tabela de entradas) de um PAC; a tabela e {id: deslocamento}."""
+    a6, a7, a8 = u32(pac, PAC_W_REC), u32(pac, PAC_W_BOX), u32(pac, PAC_W_BOX + 4)
+    sec7 = pac[a7:a8]
+    tab = struct.unpack_from("<1024I", sec7)
+    return a6, a7, tab, sec7
+
+
+def box_used(pac):
+    """({registros}, {esferas de ataque}, {esferas de corpo}) citados pelas entradas da secao 7."""
+    _a6, _a7, tab, sec7 = box_parts(pac)
+    rec, atk, body = set(), set(), set()
+    for off in {o for o in tab if o}:
+        h = sec7[off:off + 13]
+        rec |= {x for x in h[0:3] if x != NO_BOX}
+        atk |= {x for x in h[3:9] if x != NO_BOX}
+        body |= {x for x in h[9:13] if x != NO_BOX}
+    return rec, atk, body
+
+
+def box_plan(files):
+    """Remendos nas secoes 6 e 7 do PAC da Sakura: cada um copia bytes de uma fonte (a Blair para os
+    normais, o Akuma para o Shakunetsu) para o lugar do mesmo tipo de dado, sem tocar em mais nada.
+    Devolve {"patches": [...], "words": [(id, valor novo, valor antigo)]}. Posicoes no PAC da Sakura
+    (iguais nos dois lados); cada remendo guarda o CRC dos bytes que ele troca e dos que passam a valer."""
+    sak, blair, aku = files["sak_pac"], files["blair_pac"], files["aku_pac"]
+    s6, s7, s_tab, s_sec7 = box_parts(sak)
+    b6, b7, b_tab, b_sec7 = box_parts(blair)
+    a6, a7, a_tab, a_sec7 = box_parts(aku)
+    patches = []
+
+    def add(name, src, soff, length, dst, fix=()):
+        data = bytearray(files[src][soff:soff + length])
+        new = bytearray(data)
+        for off, val in fix:
+            new[off] = val
+        patches.append({"name": name, "src": src, "soff": soff, "len": length, "dst": dst, "fix": tuple(fix),
+                        "crc_src": zlib.crc32(bytes(data)) & 0xFFFFFFFF,
+                        "crc_old": zlib.crc32(sak[dst:dst + length]) & 0xFFFFFFFF,
+                        "crc_new": zlib.crc32(bytes(new)) & 0xFFFFFFFF})
+
+    # Normais. Chute medio em pe (0x202 comum): esferas da Blair no lugar das da Sakura (osso 17, errado).
+    first, count = NORMAL_MK_SPHERES
+    add("0x202 esferas", "blair_pac", b6 + ATK_OFF + SPH_SIZE * first, SPH_SIZE * count, s6 + ATK_OFF + SPH_SIZE * first)
+    # Chute forte em pe: entrada (22 bytes) e esferas da Blair.
+    hk_len = box_entry_len(b_sec7, b_tab[NORMAL_HK])
+    if hk_len > box_entry_len(s_sec7, s_tab[NORMAL_HK]):
+        raise ValueError("entrada 0x304 da Blair maior que a da Sakura")
+    add("0x304 entrada", "blair_pac", b7 + b_tab[NORMAL_HK], hk_len, s7 + s_tab[NORMAL_HK])
+    first, count = NORMAL_HK_SPHERES
+    add("0x304 esferas", "blair_pac", b6 + ATK_OFF + SPH_SIZE * first, SPH_SIZE * count, s6 + ATK_OFF + SPH_SIZE * first)
+    # Shakunetsu: registros de dano, esfera de ataque e esfera de corpo do Akuma em slots livres da Sakura e a
+    # entrada de caixas dele, reescrita para esses slots e posta no lugar da entrada do id 0x303 (liberado).
+    add("shk registros", "aku_pac", a6 + REC_OFF + REC_SIZE * SHK_REC_SRC, REC_SIZE * SHK_RECS, s6 + REC_OFF + REC_SIZE * SHK_REC)
+    add("shk esfera de ataque", "aku_pac", a6 + ATK_OFF + SPH_SIZE * SHK_ATK_SRC, SPH_SIZE, s6 + ATK_OFF + SPH_SIZE * SHK_ATK)
+    add("shk esfera de corpo", "aku_pac", a6 + XBODY_OFF + SPH_SIZE * SHK_BODY_SRC, SPH_SIZE, s6 + XBODY_OFF + SPH_SIZE * SHK_BODY)
+    e_len = box_entry_len(a_sec7, a_tab[SHK_ENTRY_SRC])
+    if e_len > box_entry_len(s_sec7, s_tab[SHK_ENTRY_HOME]):
+        raise ValueError("entrada do Shakunetsu maior que a do id liberado")
+    head = a_sec7[a_tab[SHK_ENTRY_SRC]:a_tab[SHK_ENTRY_SRC] + 13]
+    if (head[0], head[3], head[9]) != (SHK_REC_SRC, SHK_ATK_SRC, SHK_BODY_SRC):
+        raise ValueError("entrada do Shakunetsu do Akuma mudou")
+    add("shk entrada", "aku_pac", a7 + a_tab[SHK_ENTRY_SRC], e_len, s7 + s_tab[SHK_ENTRY_HOME],
+        fix=((0, SHK_REC), (3, SHK_ATK), (9, SHK_BODY)))
+    words = [(SHK_ANIM, s_tab[SHK_ENTRY_HOME], 0), (SHK_ENTRY_HOME, 0, s_tab[SHK_ENTRY_HOME])]
+    return {"patches": patches, "words": words}
+
+
+def box_free_ok(sak):
+    """Os slots que o Shakunetsu usa estao livres na Sakura: registro de preenchimento (FF 00..) ou esfera
+    zerada, e nenhuma entrada os cita."""
+    s6, _s7, _tab, _sec7 = box_parts(sak)
+    rec, atk, body = box_used(sak)
+    bad = []
+    for r in range(SHK_REC, SHK_REC + SHK_RECS):
+        if r in rec or sak[s6 + REC_OFF + REC_SIZE * r:s6 + REC_OFF + REC_SIZE * (r + 1)] != b"\xff" + bytes(REC_SIZE - 1):
+            bad.append(f"registro {r}")
+    if SHK_ATK in atk or any(sak[s6 + ATK_OFF + SPH_SIZE * SHK_ATK:][:SPH_SIZE]):
+        bad.append(f"esfera de ataque {SHK_ATK}")
+    if SHK_BODY in body or any(sak[s6 + XBODY_OFF + SPH_SIZE * SHK_BODY:][:SPH_SIZE]):
+        bad.append(f"esfera de corpo {SHK_BODY}")
+    return bad
+
+
+def box_patch_ranges(files):
+    """Trechos do PAC (deslocamento, fim) que os remendos de caixas podem escrever."""
+    plan = box_plan(files)
+    return sorted((pt["dst"], pt["dst"] + pt["len"]) for pt in plan["patches"])
+
+
 def data_layout(files, code_end):
     """Posicao de cada animacao nova: registro e pedacos de poses (quadros consecutivos copiados
     juntos). Devolve (lista de animacoes, regioes que sobraram)."""
     sak = files["sak_pac"]
-    regions = [("gap", code_end, OVL_WINDOW - SAKURA_OVL_SIZE)] + [("pac", lo, hi) for lo, hi in freed_regions(sak)]
+    regions = ([("gap", code_end, OVL_WINDOW - SAKURA_OVL_SIZE), ("gap", -OVL_TAIL, 0)]
+               + [("pac", lo, hi) for lo, hi in freed_regions(sak)])
     al = Alloc(regions)
     out = []
-    for aid, src, sidx, frames, keep in NEW_ANIMS:
+    todo = [(aid, src, sidx, frames, keep, NEW_FIRST + k, None)
+            for k, (aid, src, sidx, frames, keep) in enumerate(NEW_ANIMS)]
+    todo += [(aid, src, sidx, frames, None, slot, old) for slot, aid, src, sidx, frames, old in REPLACED_ANIMS]
+    for aid, src, sidx, frames, keep, slot, old_ptr in todo:
         pac = files[src]
         g = anim_geometry(pac, sidx)
         if g["n"] != frames:
             raise ValueError(f"animacao 0x{aid:X}: {g['n']} quadros em vez de {frames}")
         n = g["n"] + 1 if keep is None else keep
         rec_len = g["len"] if keep is None else 8 + 8 * (keep + 1)    # cortada: n pares + terminador "para"
-        a = dict(g, id=aid, src=src, sidx=sidx, keep=keep, frames_out=n, rec_len=rec_len)
+        a = dict(g, id=aid, src=src, sidx=sidx, keep=keep, frames_out=n, rec_len=rec_len, slot=slot, old=old_ptr)
         a["rec_at"] = al.take(rec_len)
         poses = anim_poses(pac, sidx, n)
         runs = []                          # quadros com poses contiguas na origem
@@ -707,15 +880,48 @@ air_block:
     jal   F_CMD
     addiu a3, sp, 0x18
     andi  v0, v0, 0xFFFF
-    beqz  v0, air_resume
+    beqz  v0, shk_block
     ori   v1, zero, 3
     lbu   v0, 0x1513(s0)            # 3 = no ar
     nop
-    bne   v0, v1, air_resume
+    bne   v0, v1, shk_block
     move  a0, s0
     ori   a1, zero, 6
     jal   F_CAN_SPECIAL
     ori   a2, zero, AIR_ID
+    beqz  v0, shk_block
+    nop
+    jal   can_fire
+    move  a0, s0
+    beqz  v0, shk_block
+    move  a0, s0
+    jal   F_SET_STATE
+    ori   a1, zero, 0x13
+    j     HADOUKEN_TAIL             # grava o id, a forca e o ganho de barra como no Hadouken
+    ori   v0, zero, AIR_ID
+
+# Teste do comando do Shakunetsu (63214+P no chao), encadeado depois do Hadouken no ar. A falha cai no
+# trecho original da Sakura (air_resume). Mesmo teste do Akuma: nao no ar, permissao de especial, magia
+# livre; o fim e o do Akuma (ganho de barra 5) e nao gasta barra.
+shk_block:
+    ori   v0, zero, SHK_ID          # numero do golpe para a CPU (a da Sakura nunca escolhe 0xF)
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    addiu a1, s0, SHK_SLOT
+    lui   a2, %hi(SHK_CMD)
+    addiu a2, a2, %lo(SHK_CMD)
+    jal   F_CMD
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xFFFF
+    beqz  v0, air_resume
+    ori   v1, zero, 3
+    lbu   v0, 0x1513(s0)            # 3 = no ar: o Shakunetsu e de chao
+    nop
+    beq   v0, v1, air_resume
+    move  a0, s0
+    ori   a1, zero, 6
+    jal   F_CAN_SPECIAL
+    ori   a2, zero, SHK_ID
     beqz  v0, air_resume
     nop
     jal   can_fire
@@ -724,8 +930,26 @@ air_block:
     move  a0, s0
     jal   F_SET_STATE
     ori   a1, zero, 0x13
-    j     HADOUKEN_TAIL             # grava o id, a forca e o ganho de barra como no Hadouken
-    ori   v0, zero, AIR_ID
+    ori   v0, zero, SHK_ID          # o resto repete o fim do teste do Hadouken (0x80044D68..) com a barra do Akuma
+    sb    v0, 0x1517(s0)
+    lbu   v0, 0x18(sp)
+    lw    v1, 0x68(s0)
+    sb    v0, 0x1518(s0)
+    lbu   v1, 0x1514(v1)
+    ori   v0, zero, 0xFF
+    beq   v1, v0, sk_exit
+    nop
+    lui   v0, 0x801D
+    lhu   v0, 0x39C4(v0)
+    nop
+    beqz  v0, sk_exit
+    nop
+    lbu   v0, 0x1515(s0)
+    j     BAR_GAIN
+    addiu v0, v0, BAR_PLUS
+sk_exit:
+    j     DECISION_EXIT
+    nop
 air_resume:
     ori   v0, zero, 2               # instrucoes trocadas pelo desvio em 0x80044BD8
     sw    v0, 0x10(sp)
@@ -784,15 +1008,43 @@ cf_out:
     addiu sp, sp, 0x18
 
 # No lugar de jal F_VEL quando a magia e solta (a0 = magia; 0x40 ja tem a velocidade do Hadouken).
-# Magia do ar: direcao do Zanku por forca; a do chao fica sem velocidade vertical.
+# Magia do ar: direcao do Zanku por forca; a do chao fica sem velocidade vertical. Magia do Shakunetsu
+# (dono no id SHK_ID): rapidez, duracao, raio e registro de dano do Akuma, marcada com +0xA = acertos
+# (as outras magias ficam com +0xA = 0, o que o despachante do estagio 2 testa).
 proj_release:
     lw    t0, 0x10B4(a0)
     sw    zero, 0x2C(a0)
     sw    zero, 0x38(a0)
+    sh    zero, 0xA(a0)
     lbu   t1, 0x1517(t0)
     ori   t2, zero, AIR_ID
-    bne   t1, t2, pr_go
+    beq   t1, t2, pr_air
+    ori   t3, zero, SHK_ID
+    bne   t1, t3, pr_go
     nop
+    lbu   t1, 0x1518(t0)            # Shakunetsu: forca 0..2 (3 repete a forte)
+    nop
+    andi  t1, t1, 3
+    sll   t1, t1, 2
+    lui   t2, %hi(SHK_PROJ)
+    addiu t2, t2, %lo(SHK_PROJ)
+    addu  t2, t2, t1
+    lw    t1, 0(t2)
+    ori   t3, zero, SHK_HITS
+    sw    t1, 0x40(a0)
+    sh    t3, 0xA(a0)
+    ori   t3, zero, SHK_LIFE
+    sh    t3, 8(a0)
+    ori   t3, zero, SHK_RADIUS
+    sb    t3, 0x10C0(a0)
+    ori   t3, zero, SHK_SPRITE
+    sh    t3, 0xB4(a0)
+    sh    zero, 0xE(a0)
+    ori   t3, zero, SHK_REC
+    sb    t3, 0x72(a0)
+    j     pr_go
+    nop
+pr_air:
     lw    t1, 0x10(t0)              # a Sakura solta a magia 0x1700 a frente; o Zanku, 0xE00 (a mao da
     lw    t3, 0x10(a0)              # pose do Akuma): x e z do ponto de saida * 0.609
     nop                             # R3000A: o valor carregado so vale uma instrucao depois
@@ -829,6 +1081,102 @@ proj_release:
 pr_go:
     j     F_VEL
     nop
+
+# No lugar de jal S_ORIG_STAGE2 na jump table da magia (estado 2 = acerto): a magia do Shakunetsu
+# (+0xA != 0) segue o estagio proprio; as outras, o original da Sakura.
+shk_disp2:
+    lhu   v0, 0xA(a0)
+    nop
+    bnez  v0, shk_stage2
+    nop
+    j     ORIG_STAGE2
+    nop
+
+# Estado de acerto da magia do Shakunetsu: copia reduzida do estado 2 do tipo 8 do Akuma
+# (0x8004DADC..0x8004DC50). Cada acerto desconta um de +0xA: se sobra, pausa de 3 ticks com a
+# velocidade /8 e depois volta ao voo (estado 1, velocidade *8, proximo registro de dano 62 -> 63 -> 64);
+# no ultimo explode como a magia da Sakura (estado 6 e efeito).
+shk_stage2:
+    addiu sp, sp, -0x18
+    sw    s0, 0x10(sp)
+    sw    ra, 0x14(sp)
+    move  s0, a0
+    lbu   v1, 5(s0)
+    ori   v0, zero, 1
+    beqz  v1, ss_hit
+    nop
+    beq   v1, v0, ss_pause
+    nop
+    j     ss_out
+    nop
+ss_hit:
+    lw    a0, 0x10B4(s0)            # dono
+    lh    v1, 0x10BC(s0)
+    lh    v0, 0x1D6(a0)
+    nop
+    bne   v1, v0, ss_conf
+    nop
+    lbu   v0, 0x1521(a0)
+    lhu   v1, 0x70(a0)
+    ori   v0, v0, 0x80
+    ori   v1, v1, 0x4000
+    sb    v0, 0x1521(a0)
+    sh    v1, 0x70(a0)
+ss_conf:
+    jal   F_HIT_CONFIRM
+    move  a0, s0
+    lhu   v0, 0xA(s0)
+    nop
+    addiu v0, v0, -1
+    sh    v0, 0xA(s0)
+    sll   v0, v0, 16
+    beqz  v0, ss_last
+    move  a0, s0
+    ori   v0, zero, 3
+    sh    v0, 0xC(a0)
+    lbu   v0, 5(a0)
+    lw    v1, 0x40(a0)
+    addiu v0, v0, 1
+    sra   v1, v1, 3
+    sb    v0, 5(a0)
+    sw    v1, 0x40(a0)
+    j     ss_vel
+    nop
+ss_last:
+    jal   EXPLODE
+    move  a0, s0
+    j     ss_out
+    nop
+ss_pause:
+    jal   F_MOVE
+    move  a0, s0
+    lhu   v0, 0xC(s0)
+    nop
+    addiu v0, v0, -1
+    sh    v0, 0xC(s0)
+    sll   v0, v0, 16
+    bnez  v0, ss_out
+    move  a0, s0
+    lbu   v0, 0x10C1(a0)
+    ori   v1, zero, 1
+    sb    v1, 4(a0)
+    sb    v1, 5(a0)
+    lw    v1, 0x40(a0)
+    ori   v0, v0, 2
+    sb    v0, 0x10C1(a0)
+    lbu   v0, 0x72(a0)
+    sll   v1, v1, 3
+    sw    v1, 0x40(a0)
+    addiu v0, v0, 1
+    sb    v0, 0x72(a0)
+ss_vel:
+    jal   F_VEL
+    move  a0, s0
+ss_out:
+    lw    ra, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x18
 
 # No lugar de jal F_MOVE na magia em voo: a magia do ar some ao chegar ao chao.
 proj_move:
@@ -917,32 +1265,60 @@ A_HANDLER_PATCHES = (
 )
 
 
-def a_handler_map(addr):
-    """Endereco no handler do Akuma -> deslocamento na copia (os dois trechos ficam juntos)."""
+# Handler do Shakunetsu (id 5 do Akuma, 174 palavras). (endereco no Akuma, palavra original, nova).
+# A especificacao citava a 3a troca da animacao em 0x80046CA8 (e o jal 0x801157a4); a palavra
+# `addiu a1,a1,0x313` esta no delay slot, em 0x80046CAC.
+SHK_HANDLER_PATCHES = (
+    (0x80046C64, 0x24A50313, ("ori", "a1", SHK_ANIM)),       # addiu a1,a1,0x313 (animacao por forca)
+    (0x80046C68, 0x0C04555D, ("jal", "w_init")),              # jal 0x80115574 (zera 0x13A0/0x13A4/0x13A8)
+    (0x80046C70, 0x34060019, ("ori", "a2", SHK_VOICE)),       # voz 0x19 -> 0x18
+    (0x80046CAC, 0x24A50313, ("ori", "a1", SHK_ANIM)),
+    (0x80046CDC, 0x3C018004, ("hi", "SHK_LEN")),              # lui at,0x8004 ; addiu at,at,0x33f0
+    (0x80046CE0, 0x242133F0, ("lo", "SHK_LEN")),
+    (0x80046D98, 0x90A71518, 0x00003821),                     # lbu a3,0x1518(a1) -> move a3,zero
+    (0x80046D9C, 0x0C0538F1, ("jal", "w_spawn")),             # jal 0x8014e3c4
+    (0x80046DA0, 0x34060008, ("ori", "a2", SHK_TYPE)),        # tipo 8 (Shakunetsu) -> 0xE (Sakura)
+    (0x80046DF4, 0x24A50313, ("ori", "a1", SHK_ANIM)),
+)
+
+
+def handler_map(ranges, addr):
+    """Endereco no handler do Akuma -> deslocamento na copia (os trechos ficam juntos)."""
     off = 0
-    for lo, hi in A_HANDLER:
+    for lo, hi in ranges:
         if lo <= addr < hi:
             return off + addr - lo
         off += hi - lo
     return None
 
 
+def a_handler_map(addr):
+    return handler_map(A_HANDLER, addr)
+
+
 A_HANDLER_LEN = sum(hi - lo for lo, hi in A_HANDLER)
+SHK_HANDLER_LEN = sum(hi - lo for lo, hi in SHK_HANDLER)
+CODE_SYMS = ("AIR_ID", "AIR_SLOT", "CMD", "HADOUKEN_TAIL", "HOOK_RESUME", "PROJ_SLOTS", "AIR_PROJ", "AIR_TILT",
+             "F_INIT_SPRITE", "F_CMD", "F_CAN_SPECIAL", "F_SET_STATE", "F_PROJ_SLOT", "F_SPAWN", "F_SET_ANIM",
+             "F_VEL", "F_MOVE", "SHK_ID", "SHK_SLOT", "SHK_CMD", "SHK_PROJ", "SHK_HITS", "SHK_LIFE", "SHK_RADIUS",
+             "SHK_SPRITE", "SHK_REC", "BAR_GAIN", "BAR_PLUS", "DECISION_EXIT", "ORIG_STAGE2", "EXPLODE",
+             "F_HIT_CONFIRM")
+# rotulos do montador que ficam locais (nao entram em `code`)
+LOCAL_LABELS = ("cf_", "pr_", "pm_", "pt_", "air_resume", "sk_", "ss_")
 
 
 def code_layout(files):
     """Posicao (a partir do fim do overlay) de cada rotina nova, logo depois do teleporte:
-    rotina da vitoria, rotinas montadas, tabela da magia no ar, velocidades do Akuma e handler."""
-    dummy = {k: 0 for k in ("AIR_ID", "AIR_SLOT", "CMD", "HADOUKEN_TAIL", "HOOK_RESUME", "PROJ_SLOTS",
-                            "AIR_PROJ", "AIR_TILT", "F_INIT_SPRITE", "F_CMD", "F_CAN_SPECIAL", "F_SET_STATE", "F_PROJ_SLOT",
-                            "F_SPAWN", "F_SET_ANIM", "F_VEL", "F_MOVE")}
+    rotina da vitoria, rotinas montadas, tabela da magia no ar, velocidades do Akuma, tabelas do
+    Shakunetsu, handler do Hadouken no ar e handler do Shakunetsu."""
+    dummy = {k: 0 for k in CODE_SYMS}
     dummy["GROUND_Y"] = GROUND_Y
     words, labels = asm(AIR_ASM, 0, dummy)
     off = G_END
     code = {"win_stub": off}
     off += 4 * len(win_stub())
     code["air_asm"] = off
-    code.update({k: off + v for k, v in labels.items() if not k.startswith(("cf_", "pr_", "pm_", "pt_", "air_resume"))})
+    code.update({k: off + v for k, v in labels.items() if not k.startswith(LOCAL_LABELS)})
     off += 4 * len(words)
     code["air_proj"] = off
     off += 32
@@ -950,9 +1326,31 @@ def code_layout(files):
     off += 24
     code["air_tilt"] = off
     off += 8
+    code["shk_proj"] = off              # velocidade (0x40) da magia do Shakunetsu por forca (4 palavras)
+    off += 16
+    code["shk_len"] = off               # quadro em que o golpe pula para o fim, por forca (4 bytes)
+    off += SHK_LEN_LEN
+    code["shk_cmd"] = off               # tabela de comando 63214+P
+    off += SHK_CMD_LEN
     code["air_handler"] = off
     off += A_HANDLER_LEN
+    code["shk_handler"] = off
+    off += SHK_HANDLER_LEN
     return code, off
+
+
+def shk_proj_table(files):
+    """Velocidade (0x40) da magia do Shakunetsu por forca (tipo 8 do executavel), com a 4a entrada igual a
+    forte. Confere tambem duracao, raio e registro de dano das tres linhas."""
+    exe = files["exe"]
+    e32 = lambda a: u32(exe, 0x800 + a - EXE_BASE)                      # noqa: E731
+    row = e32(EXE_PROJ_PARAMS + 4 * 8)
+    out = [e32(row + 8 * k) for k in range(3)]
+    for k in range(3):
+        meta = e32(row + 8 * k + 4)
+        if (meta & 0xFFFF, (meta >> 16) & 0xFF, meta >> 24) != (SHK_LIFE, SHK_REC_SRC, SHK_RADIUS):
+            raise ValueError(f"magia do Shakunetsu: linha {k} do executavel mudou (0x{meta:08X})")
+    return tuple(out) + (out[-1],)
 
 
 def air_proj_table(files):
@@ -1016,35 +1414,29 @@ class Recipe:
         return (self.gap if kind == "gap" else self.pac) + off
 
     def air_syms(self):
-        return {"AIR_ID": AIR_ID, "AIR_SLOT": AIR_SLOT, "CMD": S_HADOUKEN_CMD + self.d,
-                "HADOUKEN_TAIL": S_HADOUKEN_TAIL + self.d, "HOOK_RESUME": S_HOOK_RESUME + self.d,
-                "PROJ_SLOTS": PROJ_SLOTS, "AIR_PROJ": self.code["air_proj"], "GROUND_Y": GROUND_Y,
-                "AIR_TILT": self.code["air_tilt"], "F_INIT_SPRITE": F_INIT_SPRITE,
+        c, d = self.code, self.d
+        return {"AIR_ID": AIR_ID, "AIR_SLOT": AIR_SLOT, "CMD": S_HADOUKEN_CMD + d,
+                "HADOUKEN_TAIL": S_HADOUKEN_TAIL + d, "HOOK_RESUME": S_HOOK_RESUME + d,
+                "PROJ_SLOTS": PROJ_SLOTS, "AIR_PROJ": c["air_proj"], "GROUND_Y": GROUND_Y,
+                "AIR_TILT": c["air_tilt"], "F_INIT_SPRITE": F_INIT_SPRITE,
                 "F_CMD": F_CMD, "F_CAN_SPECIAL": F_CAN_SPECIAL, "F_SET_STATE": F_SET_STATE,
                 "F_PROJ_SLOT": F_PROJ_SLOT, "F_SPAWN": F_SPAWN, "F_SET_ANIM": F_SET_ANIM,
-                "F_VEL": F_VEL, "F_MOVE": F_MOVE}
+                "F_VEL": F_VEL, "F_MOVE": F_MOVE,
+                "SHK_ID": SHK_ID, "SHK_SLOT": SHK_SLOT, "SHK_CMD": c["shk_cmd"], "SHK_PROJ": c["shk_proj"],
+                "SHK_HITS": SHK_HITS, "SHK_LIFE": SHK_LIFE, "SHK_RADIUS": SHK_RADIUS,
+                "SHK_SPRITE": SHK_RADIUS + 0x2C, "SHK_REC": SHK_REC, "BAR_GAIN": S_BAR_GAIN + d,
+                "BAR_PLUS": BAR_GAIN, "DECISION_EXIT": S_EXIT + d, "ORIG_STAGE2": S_ORIG_STAGE2 + d,
+                "EXPLODE": S_EXPLODE + d, "F_HIT_CONFIRM": F_HIT_CONFIRM}
 
-    def _air_code(self):
-        """Rotinas montadas, tabelas e o handler do Zanku copiado do Akuma com os ajustes."""
-        words, labels = asm(AIR_ASM, self.code["air_asm"], self.air_syms())
-        for k, w in enumerate(words):
-            self.w32(self.code["air_asm"] + 4 * k, w)
-        for name in ("air_block", "can_fire", "proj_release", "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"):
-            if labels[name] != self.code[name]:
-                raise ValueError(f"rotulo {name} fora do lugar")
-        table = air_proj_table(self.files)
-        for k, (speed, vy) in enumerate(table + table[-1:]):          # 4a entrada = forte
-            self.w32(self.code["air_proj"] + 8 * k, speed)
-            self.w32(self.code["air_proj"] + 8 * k + 4, vy)
-        self.copy("aku_ovl", A_VEL - OVL_BASE[0], 24, self.code["a_vel"])
-        self.copy("aku_ovl", A_TILT - OVL_BASE[0], 8, self.code["air_tilt"])
-
+    def copy_handler(self, ranges, patches, dest, symtab):
+        """Copia um handler do overlay do Akuma para `dest` (palavras do overlay do Akuma sem ajuste
+        sao proibidas): desvios e saltos internos relocados, saltos para o executavel mantidos,
+        `patches` aplicados. symtab: nome -> endereco, para os pares hi/lo e os saltos novos."""
         aku = self.files["aku_ovl"]
-        h = self.code["air_handler"]
-        for lo, hi in A_HANDLER:
-            self.copy("aku_ovl", lo - OVL_BASE[0], hi - lo, h + a_handler_map(lo))
+        for lo, hi in ranges:
+            self.copy("aku_ovl", lo - OVL_BASE[0], hi - lo, dest + handler_map(ranges, lo))
         patched = {}
-        for addr, old, new in A_HANDLER_PATCHES:
+        for addr, old, new in patches:
             if u32(aku, addr - OVL_BASE[0]) != old:
                 raise ValueError(f"Akuma: palavra inesperada em 0x{addr:08X}")
             if isinstance(new, int):
@@ -1054,21 +1446,21 @@ class Recipe:
             elif new[0] == "jal":
                 word = j_word(self.code[new[1]], link=True)
             else:
-                target = self.code["a_vel"] + (4 if new[1].endswith("+4") else 0)
-                hh, ll = hi_lo(target)
+                name, _, plus = new[1].partition("+")
+                hh, ll = hi_lo(symtab[name] + (int(plus) if plus else 0))
                 word = lui(AT, hh) if new[0] == "hi" else addiu(AT, AT, ll)
             patched[addr] = word
-        for lo, hi in A_HANDLER:
+        for lo, hi in ranges:
             for a in range(lo, hi, 4):
                 w = u32(aku, a - OVL_BASE[0])
-                dst = h + a_handler_map(a)
+                dst = dest + handler_map(ranges, a)
                 op = w >> 26
                 if a in patched:
                     word = patched[a]
                 elif op in (2, 3):
                     tgt = (a & 0xF0000000) | ((w & 0x03FFFFFF) << 2)
-                    if a_handler_map(tgt) is not None:
-                        word = j_word(h + a_handler_map(tgt), link=op == 3)
+                    if handler_map(ranges, tgt) is not None:
+                        word = j_word(dest + handler_map(ranges, tgt), link=op == 3)
                     elif EXE_BASE <= tgt < 0x801C0000:
                         continue
                     else:
@@ -1076,10 +1468,10 @@ class Recipe:
                 elif op in (1, 4, 5, 6, 7):
                     off = w & 0xFFFF
                     tgt = a + 4 + ((off - 0x10000 if off & 0x8000 else off) << 2)
-                    m = a_handler_map(tgt)
+                    m = handler_map(ranges, tgt)
                     if m is None:
                         raise ValueError(f"Akuma: desvio para fora da copia em 0x{a:08X}")
-                    new_off = ((h + m) - (dst + 4)) >> 2
+                    new_off = ((dest + m) - (dst + 4)) >> 2
                     word = (w & 0xFFFF0000) | (new_off & 0xFFFF)
                 elif op == 15 and (w & 0xFFFF) in (0x8004, 0x8005):
                     raise ValueError(f"Akuma: endereco do overlay sem ajuste em 0x{a:08X}")
@@ -1087,6 +1479,29 @@ class Recipe:
                     continue
                 if word != w:
                     self.w32(dst, word)
+
+    def _air_code(self):
+        """Rotinas montadas, tabelas e os handlers copiados do Akuma (Zanku e Shakunetsu) com os ajustes."""
+        words, labels = asm(AIR_ASM, self.code["air_asm"], self.air_syms())
+        for k, w in enumerate(words):
+            self.w32(self.code["air_asm"] + 4 * k, w)
+        for name in ("air_block", "shk_block", "can_fire", "proj_release", "shk_disp2", "shk_stage2",
+                     "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"):
+            if labels[name] != self.code[name]:
+                raise ValueError(f"rotulo {name} fora do lugar")
+        table = air_proj_table(self.files)
+        for k, (speed, vy) in enumerate(table + table[-1:]):          # 4a entrada = forte
+            self.w32(self.code["air_proj"] + 8 * k, speed)
+            self.w32(self.code["air_proj"] + 8 * k + 4, vy)
+        self.copy("aku_ovl", A_VEL - OVL_BASE[0], 24, self.code["a_vel"])
+        self.copy("aku_ovl", A_TILT - OVL_BASE[0], 8, self.code["air_tilt"])
+        for k, speed in enumerate(shk_proj_table(self.files)):
+            self.w32(self.code["shk_proj"] + 4 * k, speed)
+        self.copy("aku_ovl", SHK_LEN_SRC - OVL_BASE[0], SHK_LEN_LEN, self.code["shk_len"])
+        self.copy("aku_ovl", SHK_CMD_SRC - OVL_BASE[0], SHK_CMD_LEN, self.code["shk_cmd"])
+        syms = {"A_VEL": self.code["a_vel"], "SHK_LEN": self.code["shk_len"]}
+        self.copy_handler(A_HANDLER, A_HANDLER_PATCHES, self.code["air_handler"], syms)
+        self.copy_handler(SHK_HANDLER, SHK_HANDLER_PATCHES, self.code["shk_handler"], syms)
 
     def copy(self, src, off, length, dst):
         data = self.files[src][off:off + length]
@@ -1102,6 +1517,19 @@ class Recipe:
         h, lo = hi_lo(target)
         self.w32(addr, lui(reg, h))
         self.w32(addr + 4, addiu(reg, reg, lo))
+
+    def _box_data(self, box):
+        """Caixas e registros dos normais e do Shakunetsu (so bytes das fontes, copiados em trechos do
+        mesmo tipo de dado, com o CRC do que eles trocam) e os ponteiros da tabela de entradas."""
+        plan = box_plan(self.files)
+        for pt in plan["patches"]:
+            dst = self.pac + pt["dst"]
+            self.ops.append(("crc", dst, pt["len"], pt["crc_old"], pt["crc_new"]))
+            self.ops.append(("patch", pt["src"], pt["soff"], pt["len"], dst, pt["crc_src"]))
+            for off, val in pt["fix"]:
+                self.ops.append(("w8", dst + off, val))
+        for bid, new, old in plan["words"]:
+            self.w32(box + (bid & 0x3FF) * 4, new, old)
 
     # receita ------------------------------------------------------------------------------
     def _build(self):
@@ -1146,6 +1574,7 @@ class Recipe:
         for i in TELEPORT_IDS:
             self.w32(tab + i * 4, h)
         self.w32(tab + AIR_ID * 4, self.code["air_handler"])          # Hadouken no ar
+        self.w32(tab + SHK_ID * 4, self.code["shk_handler"])          # Shakunetsu
 
         # 5. Animacoes: registro 0 da Sakura sai do lugar para o indice crescer tres entradas.
         self.copy("sak_pac", PAC_BANK + S_REC0_OFF, S_REC0_LEN, self.g(G_REC0))
@@ -1161,7 +1590,7 @@ class Recipe:
         for k, word in enumerate(win_stub()):
             self.w32(self.code["win_stub"] + 4 * k, word)
         self._air_code()
-        new_idx = {(a["src"], a["sidx"]): NEW_FIRST + k for k, a in enumerate(self.layout)}
+        new_idx = {(a["src"], a["sidx"]): a["slot"] for a in self.layout if a["old"] is None}
         for a in self.layout:
             dst_rec = self.at(a["rec_at"])
             if a["keep"] is None:
@@ -1188,8 +1617,9 @@ class Recipe:
         sak_pac = self.files["sak_pac"]
         for bid in BOX_WORDS:               # ids novos sem caixas, como no Ryu (guarda: valor do disco)
             self.w32(box + (bid & 0x3FF) * 4, 0, u32(sak_pac, u32(sak_pac, PAC_W_BOX) + (bid & 0x3FF) * 4))
-        for k, a in enumerate(self.layout):
-            self.w32(self.bank + (NEW_FIRST + k) * 4, rel(self.at(a["rec_at"])), None)
+        self._box_data(box)
+        for a in self.layout:               # indices novos (sem guarda) e o indice trocado (guarda: valor do disco)
+            self.w32(self.bank + a["slot"] * 4, rel(self.at(a["rec_at"])), a["old"])
         self.w32(self.bank + NEW_TOTAL * 4, SENTINEL, None)
         # Animacoes liberadas: o indice passa a apontar para uma animacao nova valida.
         by_id = {a["id"]: a for a in self.layout}
@@ -1214,10 +1644,17 @@ class Recipe:
         self.w32(PATCH_WIN_TRIGGER + self.d, ori(V0, 0, 0x336), old)
         old = u32(sak, PATCH_RAND - OVL_BASE[0])
         self.w32(PATCH_RAND + self.d, j_word(self.code["win_stub"], link=True), old)
-        # Magia da Sakura: velocidade ao soltar (direcao do Zanku no ar) e chegada ao chao.
+        # Magia da Sakura: velocidade ao soltar (direcao do Zanku no ar e rapidez do Shakunetsu), chegada
+        # ao chao e o estado de acerto (o despachante manda a magia marcada do Shakunetsu para o estagio proprio).
         for addr, name, target in ((S_PROJ_RELEASE, "proj_release", F_VEL), (S_PROJ_MOVE, "proj_move", F_MOVE),
-                                   (S_PROJ_INIT, "proj_tilt", F_INIT_SPRITE)):
+                                   (S_PROJ_INIT, "proj_tilt", F_INIT_SPRITE),
+                                   (S_STAGE2_SITE, "shk_disp2", S_ORIG_STAGE2 + self.d)):
             self.w32(addr + self.d, j_word(self.code[name], link=True), j_word(target, link=True))
+        # Normais: ids da tabela de ataque (palavras de dois ids; guarda: palavra original)
+        for addr, old, new in NORMAL_WORDS:
+            if u32(sak, addr - OVL_BASE[0]) != old:
+                raise ValueError(f"Sakura: palavra inesperada da tabela de normais em 0x{addr:08X}")
+            self.w32(addr + self.d, new, old)
 
     # aplicacao sobre uma imagem de memoria (dict endereco -> bytearray) ---------------------
     def apply(self, mem):
@@ -1240,6 +1677,18 @@ class Recipe:
                 _, addr, count, delta = op
                 for k in range(count):
                     mem.w32(addr + 8 * k, (mem.r32(addr + 8 * k) + delta) & 0xFFFFFFFF)
+            elif op[0] == "crc":
+                _, addr, length, crc_old, crc_new = op
+                if zlib.crc32(mem.read(addr, length)) & 0xFFFFFFFF not in (crc_old, crc_new):
+                    raise ValueError(f"guarda de CRC falhou em 0x{addr:08X}+0x{length:X}")
+            elif op[0] == "patch":
+                _, src, off, length, dst, crc = op
+                data = self.files[src][off:off + length]
+                assert zlib.crc32(data) & 0xFFFFFFFF == crc
+                mem.write(dst, data)
+            elif op[0] == "w8":
+                _, addr, val = op
+                mem.write(addr, bytes((val,)))
 
 
 class Mem:
@@ -1317,9 +1766,10 @@ def stock_mem(side, files):
 
 # --- conferencias estaticas --------------------------------------------------------------------
 def check_air(rec, mem, files, md, need, side):
-    """Hadouken no ar: desvio do teste de comando, tabela da magia, codigo novo, ganchos e copias."""
+    """Hadouken no ar e Shakunetsu: desvio do teste de comando, tabelas, codigo novo, ganchos e copias."""
     tag = f"lado {side + 1}"
     c = rec.code
+    d = rec.d
     stub = rec.g(G_STUB)
     need(mem.r32(stub) == j_word(c["air_block"]) and mem.r32(stub + 4) == 0, f"{tag}: desvio para o teste no ar")
     table = air_proj_table(files)
@@ -1329,15 +1779,18 @@ def check_air(rec, mem, files, md, need, side):
     need(mem.read(c["a_vel"], 24) == files["aku_ovl"][A_VEL - OVL_BASE[0]:][:24], f"{tag}: velocidades do Akuma")
     tilt = struct.unpack("<3h", mem.read(c["air_tilt"], 6))
     need(tilt == AIR_TILT_EXPECTED, f"{tag}: inclinacao da magia no ar {tilt}")
-    for addr, name in ((S_PROJ_RELEASE, "proj_release"), (S_PROJ_MOVE, "proj_move"), (S_PROJ_INIT, "proj_tilt")):
-        need(mem.r32(addr + rec.d) == j_word(c[name], link=True), f"{tag}: gancho da magia em 0x{addr:08X}")
+    for addr, name in ((S_PROJ_RELEASE, "proj_release"), (S_PROJ_MOVE, "proj_move"), (S_PROJ_INIT, "proj_tilt"),
+                       (S_STAGE2_SITE, "shk_disp2")):
+        need(mem.r32(addr + d) == j_word(c[name], link=True), f"{tag}: gancho da magia em 0x{addr:08X}")
 
     # Codigo novo: tudo decodifica; desvios ficam na propria regiao; saltos para o executavel, para
     # o proprio codigo ou para os pontos de volta conhecidos da Sakura.
-    known = {S_HOOK_RESUME + rec.d, S_HADOUKEN_TAIL + rec.d}
-    own = set(c[k] for k in ("air_block", "can_fire", "proj_release", "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"))
+    known = {S_HOOK_RESUME + d, S_HADOUKEN_TAIL + d, S_EXIT + d, S_BAR_GAIN + d, S_ORIG_STAGE2 + d, S_EXPLODE + d}
+    own = set(c[k] for k in ("air_block", "shk_block", "can_fire", "proj_release", "shk_disp2", "shk_stage2",
+                             "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"))
     for name, start, end in (("rotinas", c["air_asm"], c["air_proj"]),
-                             ("handler", c["air_handler"], c["air_handler"] + A_HANDLER_LEN)):
+                             ("handler", c["air_handler"], c["air_handler"] + A_HANDLER_LEN),
+                             ("handler do Shakunetsu", c["shk_handler"], c["shk_handler"] + SHK_HANDLER_LEN)):
         code = mem.read(start, end - start)
         decoded = list(md.disasm(code, start))
         need(len(decoded) == (end - start) // 4, f"{tag} {name}: instrucao que nao decodifica")
@@ -1356,7 +1809,7 @@ def check_air(rec, mem, files, md, need, side):
                 nxt = u32(code, ins.address - start + 4)
                 lo = nxt & 0xFFFF
                 tgt = ((w & 0xFFFF) << 16) + (lo - 0x10000 if lo & 0x8000 else lo)
-                need(c["air_proj"] <= tgt < c["air_handler"] or tgt == S_HADOUKEN_CMD + rec.d,
+                need(c["air_proj"] <= tgt < c["air_handler"] or tgt == S_HADOUKEN_CMD + d,
                      f"{tag} {name}: endereco 0x{tgt:08X} fora das tabelas novas")
     # R3000A sem interlock: o registro de um load nao pode ser lido na instrucao seguinte.
     def reads(w):
@@ -1368,23 +1821,60 @@ def check_air(rec, mem, files, md, need, side):
         if op in (0x28, 0x29, 0x2B, 4, 5):
             return {(w >> 21) & 31, (w >> 16) & 31}
         return {(w >> 21) & 31}
-    for start, end in ((c["win_stub"], c["air_proj"]), (c["air_handler"], c["air_handler"] + A_HANDLER_LEN)):
+    for start, end in ((c["win_stub"], c["air_proj"]), (c["air_handler"], c["air_handler"] + A_HANDLER_LEN),
+                       (c["shk_handler"], c["shk_handler"] + SHK_HANDLER_LEN)):
         for a in range(start, end - 4, 4):
             w = mem.r32(a)
             if w >> 26 in (0x20, 0x21, 0x23, 0x24, 0x25) and (w >> 16) & 31 in reads(mem.r32(a + 4)) - {0}:
                 need(False, f"{tag}: uso do registro carregado logo depois do load em 0x{a:08X}")
-    # O handler copiado: as palavras que nao foram remendadas sao as do Akuma.
+    # Os handlers copiados: as palavras que nao foram remendadas sao as do Akuma.
     aku = files["aku_ovl"]
-    changed = 0
-    for lo, hi in A_HANDLER:
-        for a in range(lo, hi, 4):
-            if mem.r32(c["air_handler"] + a_handler_map(a)) != u32(aku, a - OVL_BASE[0]):
-                changed += 1
-    need(changed <= len(A_HANDLER_PATCHES) + 12, f"{tag}: handler do Akuma com {changed} palavras trocadas")
+    for ranges, patches, base, label in ((A_HANDLER, A_HANDLER_PATCHES, c["air_handler"], "Zanku"),
+                                         (SHK_HANDLER, SHK_HANDLER_PATCHES, c["shk_handler"], "Shakunetsu")):
+        changed = 0
+        for lo, hi in ranges:
+            for a in range(lo, hi, 4):
+                if mem.r32(base + handler_map(ranges, a)) != u32(aku, a - OVL_BASE[0]):
+                    changed += 1
+        need(changed <= len(patches) + 12, f"{tag}: handler {label} do Akuma com {changed} palavras trocadas")
 
-    # Copias: destino na area livre ou nos trechos liberados do PAC, sem sobreposicao.
+    # Encadeamento dos testes de comando: air_block cai em shk_block, que cai no trecho original (air_resume).
+    words, labels = asm(AIR_ASM, c["air_asm"], rec.air_syms())
+    base = c["air_asm"]
+    wd = lambda lab: words[(labels[lab] - base) // 4]                      # noqa: E731
+    first = {n: labels[n] for n in ("air_block", "shk_block", "air_resume", "sk_exit")}
+    for lo_l, hi_l, goal, what in (("air_block", "shk_block", {labels["shk_block"]}, "air_block"),
+                                   ("shk_block", "air_resume", {labels["air_resume"], labels["sk_exit"]}, "shk_block")):
+        for a in range(first[lo_l], first[hi_l], 4):
+            w = mem.r32(a)
+            if w >> 26 in (4, 5, 6, 7):
+                off = w & 0xFFFF
+                tgt = a + 4 + ((off - 0x10000 if off & 0x8000 else off) << 2)
+                need(tgt in goal, f"{tag}: desvio de {what} em 0x{a:08X} vai para 0x{tgt:08X}")
+    need([mem.r32(first["air_resume"] + 4 * k) for k in range(4)] ==
+         [ori(V0, 0, 2), 0xAFA20010, j_word(S_HOOK_RESUME + d), 0x02002021],
+         f"{tag}: trecho original (air_resume) diferente das instrucoes trocadas pelo desvio")
+    # Magia do Shakunetsu: tabela de velocidades, tabela de comando, tabela do quadro final e rotina de soltar.
+    need(tuple(mem.r32(c["shk_proj"] + 4 * k) for k in range(4)) == SHK_PROJ_EXPECTED + SHK_PROJ_EXPECTED[-1:],
+         f"{tag}: velocidades da magia do Shakunetsu")
+    need(mem.read(c["shk_cmd"], SHK_CMD_LEN) == aku[SHK_CMD_SRC - OVL_BASE[0]:][:SHK_CMD_LEN], f"{tag}: tabela de comando 63214+P")
+    cmd = mem.read(c["shk_cmd"], SHK_CMD_LEN)
+    need(struct.unpack_from("<HH", cmd) == (0, 5) and struct.unpack_from("<5H", cmd, 4) == (0x2000, 0x6000, 0x4000, 0xC000, 0x8000)
+         and struct.unpack_from("<H", cmd, 14)[0] == 0x0980, f"{tag}: passos de 63214+P (6 3 2 1 4, mascara 0x0980)")
+    need(mem.read(c["shk_len"], SHK_LEN_LEN) == aku[SHK_LEN_SRC - OVL_BASE[0]:][:SHK_LEN_LEN], f"{tag}: tabela do quadro final")
+    pr = [(mem.r32(a) >> 26, mem.r32(a) & 0xFFFF) for a in range(c["proj_release"], c["shk_disp2"], 4)]
+    for op, off, what in ((0x2B, 0x40, "velocidade"), (0x29, 0xA, "acertos"), (0x29, 8, "duracao"), (0x28, 0x10C0, "raio"),
+                          (0x29, 0xB4, "tamanho do sprite"), (0x29, 0xE, "escala de carga"), (0x28, 0x72, "registro de dano")):
+        need((op, off) in pr, f"{tag}: proj_release sem a gravacao de {what}")
+    need(all(mem.r32(c["shk_disp2"] + 4 * k) == w for k, w in enumerate((
+        0x9482000A, 0, 0x14400000 | (((c["shk_stage2"] - (c["shk_disp2"] + 12)) >> 2) & 0xFFFF), 0, j_word(S_ORIG_STAGE2 + d), 0))),
+        f"{tag}: despachante do estagio 2")
+
+    # Copias: destino na area livre (com o fim do arquivo) ou nos trechos liberados do PAC, sem sobreposicao;
+    # remendos de caixas so nos trechos listados.
     free = [(rec.pac + lo, rec.pac + hi) for lo, hi in freed_regions(files["sak_pac"])]
-    gap = (rec.gap, rec.gap + OVL_WINDOW - SAKURA_OVL_SIZE)
+    gap = (rec.gap - OVL_TAIL, rec.gap + OVL_WINDOW - SAKURA_OVL_SIZE)
+    patch_ok = [(rec.pac + lo, rec.pac + hi) for lo, hi in box_patch_ranges(files)]
     spans = []
     for op in rec.ops:
         if op[0] == "copy":
@@ -1392,9 +1882,120 @@ def check_air(rec, mem, files, md, need, side):
             inside = gap[0] <= dst and dst + length <= gap[1] or any(lo <= dst and dst + length <= hi for lo, hi in free)
             need(inside and dst % 4 == 0 and length % 4 == 0, f"{tag}: copia fora das areas livres em 0x{dst:08X}")
             spans.append((dst, dst + length))
+        elif op[0] == "patch":
+            _, _src, _off, length, dst, _crc = op
+            need(any(lo <= dst and dst + length <= hi for lo, hi in patch_ok), f"{tag}: remendo de caixas fora dos trechos em 0x{dst:08X}")
+            spans.append((dst, dst + length))
+        elif op[0] == "w8":
+            need(any(lo <= op[1] < hi for lo, hi in patch_ok), f"{tag}: w8 fora dos trechos em 0x{op[1]:08X}")
     spans.sort()
     for (a0, a1), (b0, _b1) in zip(spans, spans[1:]):
         need(a1 <= b0, f"{tag}: copias sobrepostas em 0x{b0:08X}")
+
+
+def check_extra(rec, mem, stock, files, md, need, side):
+    """Normais (ids, animacao e caixas da Blair, 0x202 e 0x20B comuns) e Shakunetsu (animacao, caixas,
+    registros de dano, tabela de comando, handler e despachante): o que mudou e so o que a receita quer."""
+    tag = f"lado {side + 1}"
+    d = rec.d
+    sak, blair, aku = files["sak_pac"], files["blair_pac"], files["aku_pac"]
+    bank, pac = rec.bank, rec.pac
+    # tabela de ids dos normais: 18 ids; so o 4 (0x303 -> 0x202) e o 12 (0x308 -> 0x20B) mudam
+    base = 0x80043128 + d
+    old_ids = struct.unpack("<18H", stock.read(base, 36))
+    new_ids = struct.unpack("<18H", mem.read(base, 36))
+    want = list(old_ids)
+    want[4], want[12] = 0x202, 0x20B
+    need(old_ids[4] == 0x303 and old_ids[5] == 0x304 and old_ids[12] == 0x308, f"{tag}: ids originais dos normais")
+    need(list(new_ids) == want, f"{tag}: tabela de ids dos normais {[hex(x) for x in new_ids]}")
+    # 0x304: o indice 4 aponta para a copia da Blair; o 0x22 (0x322, mesmo registro 0x5AC) continua
+    need(stock.r32(bank + 4 * 4) == stock.r32(bank + 4 * 0x22) == 0x5AC, f"{tag}: indices 4 e 0x22 da Sakura nao dividem o registro 0x5AC")
+    need(mem.r32(bank + 4 * 0x22) == 0x5AC and mem.r32(bank + 4 * 4) != 0x5AC, f"{tag}: indice 4 / indice 0x22 do banco")
+    # esferas, registros e entradas: cada remendo vale o que a fonte tem; tudo o mais nas secoes 6..8 fica
+    s6, s7, s_tab, s_sec7 = box_parts(sak)
+    plan = box_plan(files)
+    for pt in plan["patches"]:
+        want_b = bytearray(files[pt["src"]][pt["soff"]:pt["soff"] + pt["len"]])
+        for off, val in pt["fix"]:
+            want_b[off] = val
+        need(mem.read(pac + pt["dst"], pt["len"]) == bytes(want_b), f"{tag}: remendo de caixas '{pt['name']}'")
+        need(stock.read(pac + pt["dst"], pt["len"]) == sak[pt["dst"]:pt["dst"] + pt["len"]], f"{tag}: '{pt['name']}' guarda diferente do disco")
+    # slots livres
+    for bad in box_free_ok(sak):
+        need(False, f"{tag}: slot do Shakunetsu ocupado na Sakura: {bad}")
+    # a entrada do Shakunetsu: cabecalho nos slots novos, listas iguais as do Akuma
+    box = pac + s7
+    a6, a7, a_tab, a_sec7 = box_parts(aku)
+    ent_off = mem.r32(box + SHK_ANIM * 4)
+    ent_len = box_entry_len(a_sec7, a_tab[SHK_ENTRY_SRC])
+    ent = mem.read(box + ent_off, ent_len)
+    src_ent = a_sec7[a_tab[SHK_ENTRY_SRC]:a_tab[SHK_ENTRY_SRC] + ent_len]
+    need(ent[0:3] == bytes((SHK_REC, NO_BOX, NO_BOX)) and ent[3] == SHK_ATK and ent[4:9] == bytes((NO_BOX,) * 5)
+         and ent[9] == SHK_BODY and ent[10:13] == bytes((NO_BOX,) * 3) and ent[13:] == src_ent[13:],
+         f"{tag}: entrada de caixas do Shakunetsu {ent.hex()}")
+    need(all(a_sec7[a_tab[i]:a_tab[i] + ent_len] == src_ent for i in (0x313, 0x314, 0x315)),
+         f"{tag}: entradas 0x313..0x315 do Akuma diferem")
+    for k in range(SHK_RECS):
+        need(mem.read(pac + s6 + REC_OFF + REC_SIZE * (SHK_REC + k), REC_SIZE) == aku[a6 + REC_OFF + REC_SIZE * (SHK_REC_SRC + k):][:REC_SIZE],
+             f"{tag}: registro de dano {SHK_REC + k} do Shakunetsu")
+    need(mem.read(pac + s6 + ATK_OFF + SPH_SIZE * SHK_ATK, SPH_SIZE) == aku[a6 + ATK_OFF + SPH_SIZE * SHK_ATK_SRC:][:SPH_SIZE],
+         f"{tag}: esfera de ataque do Shakunetsu")
+    need(mem.read(pac + s6 + XBODY_OFF + SPH_SIZE * SHK_BODY, SPH_SIZE) == aku[a6 + XBODY_OFF + SPH_SIZE * SHK_BODY_SRC:][:SPH_SIZE],
+         f"{tag}: esfera de corpo do Shakunetsu")
+    for r in range(SHK_REC, SHK_REC + SHK_RECS):                  # o registro novo nao e o do disco da Sakura
+        need(sak[s6 + REC_OFF + REC_SIZE * r:][:REC_SIZE] != mem.read(pac + s6 + REC_OFF + REC_SIZE * r, REC_SIZE), f"{tag}: registro {r} nao mudou")
+    # 0x308 sem caixas (o golpe no ar usa a animacao dela), 0x303 liberada sem entrada, 0x337 com a entrada nova
+    need(mem.r32(box + AIR_ANIM * 4) == 0 and mem.r32(box + SHK_ENTRY_HOME * 4) == 0, f"{tag}: caixas da 0x308/0x303 nao zeradas")
+    need(ent_off == s_tab[SHK_ENTRY_HOME], f"{tag}: entrada 0x337 fora do lugar da 0x303")
+    # as esferas das entradas dos normais: a 0x202 da Sakura (reg 4, janela 4..11) e a 0x20B comum seguem iguais
+    for bid in (NORMAL_MK, 0x20B, NORMAL_HK):
+        o = mem.r32(box + bid * 4)
+        need(o == s_tab[bid] and o != 0, f"{tag}: entrada de caixas 0x{bid:X} mudou de lugar")
+    need(mem.read(box + s_tab[NORMAL_MK], 22) == s_sec7[s_tab[NORMAL_MK]:][:22], f"{tag}: entrada 0x202 da Sakura mudou")
+    need(mem.read(box + s_tab[0x20B], 19) == s_sec7[s_tab[0x20B]:][:19], f"{tag}: entrada 0x20B mudou")
+    need(mem.read(box + s_tab[NORMAL_HK], 22) == b_entry(files, NORMAL_HK), f"{tag}: entrada 0x304 nao e a da Blair")
+    # PAC inteiro: toda diferenca contra o disco cai no indice do banco, nos trechos liberados, nos remendos
+    # de caixas ou nas palavras da tabela de entradas que a receita troca
+    allowed = [(bank, bank + 4 * (NEW_TOTAL + 1)), (bank + S_REC0_OFF, bank + S_REC0_OFF + S_REC0_LEN)]
+    allowed += [(pac + lo, pac + hi) for lo, hi in freed_regions(sak)]
+    allowed += [(pac + lo, pac + hi) for lo, hi in box_patch_ranges(files)]
+    allowed += [(box + (bid & 0x3FF) * 4, box + (bid & 0x3FF) * 4 + 4)
+                for bid in set(BOX_WORDS) | set(S_ANIMS) | {SHK_ANIM, SHK_ENTRY_HOME}]
+    now, was = mem.read(pac, len(sak)), stock.read(pac, len(sak))
+    stray = [i for i in range(len(sak)) if now[i] != was[i]
+             and not any(lo <= pac + i < hi for lo, hi in allowed)]
+    need(not stray, f"{tag}: bytes do PAC fora do que a receita muda, a partir de +0x{stray[0]:X}" if stray else "")
+    # handler id 0xF e remendos do handler do Shakunetsu
+    c = rec.code
+    h = c["shk_handler"]
+    need(mem.r32(rec.g(G_HANDLERS) + 4 * SHK_ID) == h, f"{tag}: handler do id 0x{SHK_ID:X}")
+    for addr, _old, new in SHK_HANDLER_PATCHES:
+        word = mem.r32(h + handler_map(SHK_HANDLER, addr))
+        if isinstance(new, int):
+            ok = word == new
+        elif new[0] == "ori":
+            ok = word == ori(REGS[new[1]], 0, new[2])
+        elif new[0] == "jal":
+            ok = word == j_word(c[new[1]], link=True)
+        else:
+            ok = (word >> 26) == (15 if new[0] == "hi" else 9) and (word & 0xFFFF) == hi_lo(c["shk_len"])[0 if new[0] == "hi" else 1]
+        need(ok, f"{tag}: remendo do handler do Shakunetsu em 0x{addr:08X}")
+    words = [mem.r32(h + 4 * k) for k in range(SHK_HANDLER_LEN // 4)]
+    need(words.count(ori(A1, 0, SHK_ANIM)) == 3 and 0x24A50313 not in words, f"{tag}: animacao do handler do Shakunetsu")
+    need(words.count(ori(A2, 0, SHK_VOICE)) == 1 and words.count(ori(A2, 0, SHK_TYPE)) == 1 and 0x34060019 not in words
+         and 0x34060008 not in words, f"{tag}: voz e tipo da magia no handler do Shakunetsu")
+    need(0x90A71518 not in words, f"{tag}: argumento da forca na criacao da magia")
+    need(j_word(c["w_init"], link=True) in words and j_word(c["w_spawn"], link=True) in words
+         and j_word(F_SPAWN, link=True) not in words and j_word(F_SET_ANIM, link=True) not in words, f"{tag}: chamadas desviadas do handler do Shakunetsu")
+    # a animacao do Shakunetsu (0x337, indice 0x37) tem 80 quadros e termina em "para", como no Akuma
+    g = anim_geometry(aku, 0x13)
+    need(g["n"] == 80 and g["term"] == TERM_STOP, f"{tag}: animacao 0x13 do Akuma")
+
+
+def b_entry(files, bid):
+    """Entrada de caixas do id `bid` no PAC da Blair."""
+    b6, b7, b_tab, b_sec7 = box_parts(files["blair_pac"])
+    return b_sec7[b_tab[bid]:b_tab[bid] + box_entry_len(b_sec7, b_tab[bid])]
 
 
 def check(files):
@@ -1484,7 +2085,9 @@ def check(files):
         for i in range(S_ANIM_COUNT):
             if i in FREED_ANIMS:
                 k = [a["id"] for a in layout].index(FREED_ANIMS[i])
-                need(mem.r32(bank + 4 * i) == mem.r32(bank + 4 * (NEW_FIRST + k)), f"lado {side + 1}: indice liberado 0x{i:X}")
+                need(mem.r32(bank + 4 * i) == mem.r32(bank + 4 * layout[k]["slot"]), f"lado {side + 1}: indice liberado 0x{i:X}")
+            elif i in {r[0] for r in REPLACED_ANIMS}:
+                pass                                    # trocado: conferido com as animacoes novas, mais abaixo
             else:
                 need(anim(mem, i) == anim(stock, i), f"lado {side + 1}: animacao 0x{i:X} mudou")
         rp = files["ryu_pac"]
@@ -1499,12 +2102,15 @@ def check(files):
                  f"lado {side + 1}: terminador do registro {k}")
         need(mem.r32(bank + 4 * NEW_TOTAL) == SENTINEL, f"lado {side + 1}: sentinela do indice em 0x{NEW_TOTAL:X}")
 
-        # Animacoes novas: mesmos bytes de pose e duracoes da origem (a do Zanku ate AIR_FRAMES),
-        # terminador correto, operando de salto remapeado para um id novo existente.
-        ids_new = {(a["src"], a["sidx"]): 0x300 | (NEW_FIRST + k) for k, a in enumerate(layout)}
-        for k, a in enumerate(layout):
+        # Animacoes novas e a trocada (0x304 da Blair no indice 4): mesmos bytes de pose e duracoes da
+        # origem, terminador correto, operando de salto remapeado para um id novo existente.
+        ids_new = {(a["src"], a["sidx"]): 0x300 | a["slot"] for a in layout if a["old"] is None}
+        for a in layout:
             pac_src, n = files[a["src"]], a["frames_out"] - 1
-            i = NEW_FIRST + k
+            i = a["slot"]
+            if a["old"] is not None:
+                need(mem.r32(bank + 4 * i) != a["old"] and stock.r32(bank + 4 * i) == a["old"],
+                     f"lado {side + 1}: indice 0x{i:X} (0x{a['id']:X}) nao foi trocado")
             rec_addr = (bank + mem.r32(bank + 4 * i)) & 0xFFFFFFFF
             need(rec_addr == rec.at(a["rec_at"]), f"lado {side + 1}: indice 0x{i:X} aponta fora do bloco novo")
             hdr, durs, poses = anim(mem, i)
@@ -1549,6 +2155,7 @@ def check(files):
             need(mem.r32(tab + 4 * i) == rec.g(G_HANDLER), f"lado {side + 1}: handler do id 0x{i:X}")
         need(mem.r32(tab + 4 * AIR_ID) == rec.code["air_handler"], f"lado {side + 1}: handler do Hadouken no ar")
         check_air(rec, mem, files, md, need, side)
+        check_extra(rec, mem, stock, files, md, need, side)
         w0, w1 = mem.r32(S_DISPATCH + rec.d), mem.r32(S_DISPATCH + rec.d + 4)
         lo = w1 & 0xFFFF
         need(((w0 & 0xFFFF) << 16) + (lo - 0x10000 if lo & 0x8000 else lo) == tab, f"lado {side + 1}: despacho")
@@ -1608,6 +2215,10 @@ def check(files):
         need(0 <= y < FACE_BOX[1] and 0 <= x0 <= x1 < FACE_BOX[0] and 0 <= idx < 16,
              f"retoque fora do rosto ou indice invalido: {(y, x0, x1, idx)}")
 
+    _lay, alloc = data_layout(files, code_end)
+    room = alloc.room()
+    print(f"espaco livre na area nova: {sum(r[2] for r in room)} bytes em {len(room)} trechos; codigo ate +0x{code_end:X}"
+          f" de +0x{OVL_WINDOW - SAKURA_OVL_SIZE:X}; fim do arquivo do overlay: {OVL_TAIL} bytes")
     for p in problems:
         print("FALHA:", p)
     return not problems
@@ -1618,7 +2229,8 @@ def emit_header(files):
     out = ["/* Gerado por tools/evil_sakura_recipe.py: nao editar. */",
            "/* Receita da Evil Sakura: posicoes, tamanhos, CRCs e palavras novas. Sem bytes do jogo. */",
            "#ifndef EVIL_SAKURA_RECIPE_H", "#define EVIL_SAKURA_RECIPE_H", "", "#include <stdint.h>", "",
-           "enum { ES_OP_COPY, ES_OP_RAMCOPY, ES_OP_W32, ES_OP_W32_GUARD, ES_OP_REBASE, ES_OP_PAL, ES_OP_NIB };",
+           "enum { ES_OP_COPY, ES_OP_RAMCOPY, ES_OP_W32, ES_OP_W32_GUARD, ES_OP_REBASE, ES_OP_PAL, ES_OP_NIB,",
+           "       ES_OP_CRC, ES_OP_PATCH, ES_OP_W8 };",
            "enum { " + ", ".join(f"ES_SRC_{k.upper()}" for k in SRC_ORDER) + ", ES_SRC_COUNT };",
            "", "typedef struct { uint8_t op; uint8_t src; uint32_t a, b, c, d; } EsOp;", "",
            "static const char* const es_src_path[ES_SRC_COUNT] = {"]
@@ -1630,6 +2242,14 @@ def emit_header(files):
             "   que a Evil Sakura deixou de usar: destino permitido para copias, alem da area livre. */",
             "static const uint32_t es_pac_free[][2] = {"]
     out += [f"    {{0x{lo:X}u, 0x{hi:X}u}}," for lo, hi in freed_regions(files["sak_pac"])]
+    out += ["};", "",
+            "/* Fim do arquivo do overlay da Sakura (zeros, sem referencias): destino permitido para copias, antes",
+            "   da area livre. */",
+            f"#define ES_OVL_TAIL 0x{OVL_TAIL:X}u", "",
+            "/* Trechos do PAC (deslocamento a partir da base do PAC) que ES_OP_PATCH e ES_OP_W8 podem escrever:",
+            "   esferas, registros e entradas de caixas. Cada um e conferido por CRC antes (ES_OP_CRC). */",
+            "static const uint32_t es_pac_patch[][2] = {"]
+    out += [f"    {{0x{lo:X}u, 0x{hi:X}u}}," for lo, hi in box_patch_ranges(files)]
     out += ["};", ""]
     for side in (0, 1):
         rec = Recipe(side, files)
@@ -1651,6 +2271,15 @@ def emit_header(files):
             elif op[0] == "rebase":
                 _, addr, count, delta = op
                 out.append(f"    {{ES_OP_REBASE, 0, 0x{addr:08X}u, {count}u, 0x{delta:08X}u, 0}},")
+            elif op[0] == "crc":
+                _, addr, length, crc_old, crc_new = op
+                out.append(f"    {{ES_OP_CRC, 0, 0x{addr:08X}u, {length}u, 0x{crc_old:08X}u, 0x{crc_new:08X}u}},")
+            elif op[0] == "patch":
+                _, src, off, length, dst, crc = op
+                out.append(f"    {{ES_OP_PATCH, ES_SRC_{src.upper()}, 0x{off:X}u, {length}u, 0x{dst:08X}u, 0x{crc:08X}u}},")
+            elif op[0] == "w8":
+                _, addr, val = op
+                out.append(f"    {{ES_OP_W8, 0, 0x{addr:08X}u, {val}u, 0, 0}},")
         out += ["};", ""]
     ops, colors = pac_ops(files)
     out.append("/* Cores: paletas novas das tres roupas e o interior dos olhos (deslocamentos no PAC). */")
@@ -1691,17 +2320,26 @@ def apply_live(files, side, port):
     rec = Recipe(side, files)
     mem = Mem()
     mem.map(OVL_BASE[side], rd(OVL_BASE[side], OVL_WINDOW))
-    head = 0x1000
-    box = u32(files["sak_pac"], PAC_W_BOX)
-    mem.map(PAC_BASE[side], rd(PAC_BASE[side], head))
-    mem.map(PAC_BASE[side] + box + 0xC00, rd(PAC_BASE[side] + box + 0xC00, 0x100))
+    # No PAC so se le o que as operacoes leem ou escrevem (indice do banco, trechos liberados, caixas, ...).
+    lo_pac, hi_pac = PAC_BASE[side], PAC_BASE[side] + len(files["sak_pac"])
+    need = sorted(op_ranges(rec))
+    merged = []
+    for start, length in need:
+        if not lo_pac <= start < hi_pac:
+            continue
+        if merged and start <= merged[-1][0] + merged[-1][1] + 64:
+            merged[-1][1] = max(merged[-1][1], start + length - merged[-1][0])
+        else:
+            merged.append([start, length])
+    for start, length in merged:
+        mem.map(start, rd(start, length))
     before = [(b, bytes(buf)) for b, buf in mem.regions]
     if mem.read(OVL_BASE[side], SAKURA_OVL_SIZE) != files["sak_ovl"][side] and mem.r32(S_HOOK + rec.d) != j_word(rec.g(G_DECISION)):
         raise SystemExit("o overlay em RAM nao e o da Sakura (lado errado ou luta nao carregada)")
     rec.apply(mem)
     writes = 0
-    for (base, old), (_b, new) in zip(before, mem.regions):
-        # codigo remendado por ultimo e de tras para frente (o desvio so apos o destino existir)
+    # Dados do PAC primeiro; o overlay por ultimo e de tras para frente (o desvio so apos o destino existir).
+    for (base, old), (_b, new) in sorted(zip(before, mem.regions), key=lambda t: t[0][0] == OVL_BASE[side]):
         idx = [i for i in range(len(old)) if old[i] != new[i]]
         for i in (reversed(idx) if base == OVL_BASE[side] else idx):
             r = cmd("write_ram", addr=f"0x{base + i:08X}", val=f"0x{new[i]:02X}")
@@ -1709,6 +2347,25 @@ def apply_live(files, side, port):
                 raise SystemExit(f"write_ram falhou: {r}")
             writes += 1
     print(f"lado {side + 1}: {writes} bytes gravados")
+
+
+def op_ranges(rec):
+    """[(endereco, tamanho)] de tudo o que as operacoes de uma receita leem ou escrevem."""
+    out = []
+    for op in rec.ops:
+        if op[0] == "copy":
+            out.append((op[4], op[3]))
+        elif op[0] == "ramcopy":
+            out += [(op[1], op[2]), (op[3], op[2])]
+        elif op[0] == "w32":
+            out.append((op[1], 4))
+        elif op[0] == "rebase":
+            out.append((op[1], 8 * (op[2] - 1) + 4))
+        elif op[0] in ("crc", "patch"):
+            out.append((op[1], op[2]) if op[0] == "crc" else (op[4], op[3]))
+        elif op[0] == "w8":
+            out.append((op[1], 1))
+    return out
 
 
 def main(argv=None):
