@@ -1,10 +1,13 @@
 import { Viewer, skin, boneMatrix, HANDS } from "/view3d.js";
+import { t, errText, tAction, tGroup, tPartName, initLang, onLang, mountLangSwitch } from "/i18n.js";
 
 const $ = id => document.getElementById(id);
 const FX = 4;                                     // secao das magias; as roupas sao 3, 9 e 10
-const BONES = { 1: "cintura", 2: "tronco", 3: "cabeça", 5: "braço", 6: "antebraço", 7: "mão", 9: "braço", 10: "antebraço", 11: "mão",
-  12: "quadril", 13: "coxa", 14: "perna", 15: "pé", 16: "coxa", 17: "perna", 18: "pé" };
-const ANIMS = { 0x100: "postura de luta", 0x101: "agachado" };
+const BONES = { 1: "bone.waist", 2: "bone.torso", 3: "bone.head", 5: "bone.arm", 6: "bone.forearm", 7: "bone.hand", 9: "bone.arm", 10: "bone.forearm",
+  11: "bone.hand", 12: "bone.hip", 13: "bone.thigh", 14: "bone.leg", 15: "bone.foot", 16: "bone.thigh", 17: "bone.leg", 18: "bone.foot" };
+const CLOTH = { "saia": "cloth.skirt", "calça": "cloth.pants" };   // nomes dos panos (formats.py) -> chave de texto
+const ANIMS = { 0x100: "anim.stance", 0x101: "anim.crouch" };
+const bodyLabel = k => k.includes(".") ? t(k) : k;
 const work = new Map();                           // edicoes por lutador, mantidas ate fechar a janela
 let viewer, cur, sec = 3, target = "costume", selection = new Set(), anchor = null;
 let timeline, clip = null, tick = 0, playing = true, statusTimer, loading = 0;
@@ -90,9 +93,9 @@ function bodyNames(char) {                        // paleta -> partes do corpo q
   char.bones.forEach((b, i) => {
     const hand = HANDS.find(h => h[0] === i);
     for (const p of hand ? [1, 2, 3].map(k => hand[1] + k) : [b.part]) for (const prim of char.parts[p] || [])
-      if (prim[2] !== null) (names[prim[2]] ||= new Set()).add(BONES[i] || "cabelo e acessórios");
+      if (prim[2] !== null) (names[prim[2]] ||= new Set()).add(BONES[i] || "bone.hair");
   });
-  if (char.cloth) (names[char.cloth.pal] ||= new Set()).add(char.cloth.name);
+  if (char.cloth) (names[char.cloth.pal] ||= new Set()).add(CLOTH[char.cloth.name] || char.cloth.name);
   return names;
 }
 
@@ -125,19 +128,19 @@ function buildPalettes() {
     if (used ? !names[p] : !cur.orig[s].slice(p * 16, p * 16 + 16).some(Boolean)) continue;
     const div = document.createElement("div"), name = document.createElement("button"), row = document.createElement("div");
     div.className = "pal"; row.className = "swatches";
-    name.textContent = used ? `${p}: ${[...names[p]].join(", ")}` : `Paleta ${p}`;
+    name.textContent = used ? `${p}: ${[...names[p]].map(bodyLabel).join(", ")}` : t("palette.n", { p });
     name.onclick = () => select([...Array(16).keys()].map(i => p * 16 + i).filter(i => pals()[i]));
     for (let i = p * 16; i < p * 16 + 16; i++) {
       const b = document.createElement("button"), clear = cur.orig[s][i] === 0, idle = used && !clear && !used.has(i);
       b.className = "sw"; b.dataset.i = i; b.disabled = clear; b.classList.toggle("unused", Boolean(idle));
-      b.title = clear ? "Transparente" : `Paleta ${p}, cor ${i % 16}${idle ? " (não aparece no modelo)" : ""}`;
+      b.title = clear ? t("transparent") : t("palette.color", { p, c: i % 16 }) + (idle ? t("palette.unused") : "");
       b.setAttribute("aria-label", b.title);
       b.onclick = e => select([i], e.ctrlKey || e.metaKey, e.shiftKey);
       row.append(b);
     }
     div.append(name, row); box.append(div);
   }
-  if (!box.children.length) box.textContent = "Este lutador não usa textura: as cores vêm do código do jogo.";
+  if (!box.children.length) box.textContent = t("no.texture");
 }
 function select(list, toggle, range) {
   commit();
@@ -157,7 +160,7 @@ function drawEditor() {
   const v = pals()[list[0]], c = rgb5(v);
   $("rgb").hidden = $("picker").hidden = !one;
   $("same").parentElement.hidden = $("blink").parentElement.hidden = fx;
-  $("sel-name").textContent = one ? `Paleta ${list[0] >> 4}, cor ${list[0] & 15}` : `${list.length} cores`;
+  $("sel-name").textContent = one ? t("palette.color", { p: list[0] >> 4, c: list[0] & 15 }) : t("n.colors", { n: list.length });
   $("sel-value").textContent = one ? `${hex(v)}  0x${v.toString(16).toUpperCase().padStart(4, "0")}` : "";
   if (one) {
     $("picker").value = hex(v);
@@ -192,14 +195,19 @@ function syncImport() {                           // envia a importacao da roupa
   $("clear-tex").disabled = !impOf();
   const info = $("tex-info");
   info.hidden = !impOf(); info.classList.toggle("warn", Boolean(imp?.over16));
-  info.textContent = imp ? imp.info : "";
+  info.textContent = imp ? texInfo(imp) : "";
+}
+function texInfo(imp) {                           // aviso da textura importada, no idioma atual
+  const list = imp.counts;
+  return (imp.whole ? t("tex.info.whole") : "") + (list.length ? t("tex.info.colors", {
+    list: list.map(([p, n]) => `${p}: ${n}${n > 16 ? t("tex.info.over16") : ""}`).join(", ") }) : t("tex.info.none"));
 }
 async function readImage(file, tex) {
   let bmp;
   try { bmp = await createImageBitmap(file, { premultiplyAlpha: "none", colorSpaceConversion: "none" }); }
-  catch { try { bmp = await createImageBitmap(file); } catch { throw new Error("Não consegui ler esta imagem. Use um PNG."); } }
+  catch { try { bmp = await createImageBitmap(file); } catch { throw new Error(t("img.unreadable")); } }
   if (bmp.width !== tex.width || bmp.height !== tex.height)
-    throw new Error(`A imagem tem ${bmp.width}×${bmp.height}, mas a textura desta roupa tem ${tex.width}×${tex.height}. Edite a textura exportada sem mudar o tamanho.`);
+    throw new Error(t("img.size", { w: bmp.width, h: bmp.height, tw: tex.width, th: tex.height }));
   const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
   cv.width = tex.width; cv.height = tex.height; g.drawImage(bmp, 0, 0);
   bmp.close?.();
@@ -207,7 +215,7 @@ async function readImage(file, tex) {
 }
 async function importTexture(file) {
   if (!cur) return;
-  if (target !== "costume") throw new Error("A importação vale só para as roupas. Volte para a aba Roupa.");
+  if (target !== "costume") throw new Error(t("img.costume.only"));
   const c = cur, s = sec, tex = c.textures[s], img = await readImage(file, tex);
   if (cur !== c) return;
   const n = tex.bytes.length, nPal = Math.min(16, c.orig[s].length / 16), bases = [];
@@ -216,8 +224,11 @@ async function importTexture(file) {
     return ia ? ca && cand[i * 4] === img[i * 4] && cand[i * 4 + 1] === img[i * 4 + 1] && cand[i * 4 + 2] === img[i * 4 + 2] : !ca;
   };
   const add = (name, cand) => { let hits = 0; for (let i = 0; i < n; i++) if (same(cand, i)) hits++; bases.push({ name, cand, hits }); };
-  add("composta", composeTexture(s, c.orig[s])); add("composta editada", composeTexture(s, c.w.pals[s]));
-  for (let p = 0; p < nPal; p++) { add(`paleta ${p}`, composeTexture(s, c.orig[s], { forcePal: p })); add(`paleta ${p} editada`, composeTexture(s, c.w.pals[s], { forcePal: p })); }
+  add(["tex.base.composite"], composeTexture(s, c.orig[s])); add(["tex.base.composite.edited"], composeTexture(s, c.w.pals[s]));
+  for (let p = 0; p < nPal; p++) {
+    add(["tex.base.pal", { p }], composeTexture(s, c.orig[s], { forcePal: p }));
+    add(["tex.base.pal.edited", { p }], composeTexture(s, c.w.pals[s], { forcePal: p }));
+  }
   const best = bases.reduce((a, b) => b.hits > a.hits ? b : a), whole = best.hits < n * .5, map = texMap(s);
   const over = new Uint8Array(n * 4), colors = {};
   let changed = 0;
@@ -231,16 +242,13 @@ async function importTexture(file) {
     (colors[p] ||= new Set()).add(c5[0] | c5[1] << 5 | c5[2] << 10);
   }
   const list = Object.keys(colors).map(Number).sort((a, b) => a - b), over16 = list.some(p => colors[p].size > 16);
-  const info = (whole ? "Imagem usada inteira. " : "") + (list.length ? "Cores da importação por paleta: "
-    + list.map(p => `${p}: ${colors[p].size}${colors[p].size > 16 ? " (acima de 16)" : ""}`).join(", ") + ". No jogo cada paleta tem 16 cores." : "A importação não troca nenhuma cor.");
-  c.w.imp[s] = { over, info, over16, name: file.name };
+  c.w.imp[s] = { over, whole, counts: list.map(p => [p, colors[p].size]), over16, name: file.name };
   if (sec === s) { syncImport(); refresh(); }
-  say(whole ? "A imagem não veio do Model View; ela é usada inteira."
-    : `Textura importada (base: ${best.name}): ${changed} texels diferentes. Só aparece no modelo, nada vai para o jogo.`);
+  say(whole ? t("tex.whole") : t("tex.imported", { base: t(...best.name), n: changed }));
 }
 function clearImport() {
   if (!impOf()) return;
-  delete cur.w.imp[sec]; syncImport(); refresh(); say("Textura importada removida.");
+  delete cur.w.imp[sec]; syncImport(); refresh(); say(t("tex.removed"));
 }
 
 // ------------------------------------------------------------ edicao
@@ -328,7 +336,7 @@ function clipPlace(c, n, travel) {
   const local = [0, 1, 2].map(r => back[r] * d[0] + back[4 + r] * d[1] + back[8 + r] * d[2]);
   return boneMatrix(0, c.ry[n] - c.ry[0], 0, travel ? local : [0, 0, 0]);
 }
-function setPlaying(on) { playing = on; $("play").textContent = on ? "Pausar" : "Tocar"; }
+function setPlaying(on) { playing = on; $("play").textContent = t(on ? "play.pause" : "play.play"); }
 function jog(d) { setPlaying(false); tick = (Math.floor(tick) + d + length()) % length(); }
 
 let lastTime = 0;
@@ -354,7 +362,8 @@ function frame(now) {
   viewer.draw({ matrices: skin(cur.bones, pose, place), hands: t.hands, mode: $("mode").value, lit: $("light").checked, blink, compare: $("compare").checked });
 }
 
-// Nome de cada animacao: a primeira acao gravada em que ela aparece (as seguintes viram "parte 2"...)
+// Nome de cada animacao: a primeira acao gravada em que ela aparece (as seguintes viram "parte 2"...); guarda o clip e
+// o numero da parte, e o texto sai de tPartName no idioma atual.
 // Comandos sem nome oficial ("Golpe 236 + soco") so nomeiam o que nenhum golpe com nome mostrou.
 function animNames(clips, rest) {
   const out = new Map();
@@ -362,7 +371,7 @@ function animNames(clips, rest) {
     if (c.grupo !== label || c.nome.startsWith("Golpe ") === named) continue;
     const fresh = [];
     for (const a of c.anim) if (!out.has(a) && !fresh.includes(a) && (!rest.has(a) || c.chave === "parado")) fresh.push(a);
-    fresh.forEach((a, k) => out.set(a, c.nome + (k ? ` · parte ${k + 1}` : "")));
+    fresh.forEach((a, k) => out.set(a, { clip: c, k }));
   }
   return out;
 }
@@ -377,9 +386,9 @@ async function api(path, body) {
   let r;
   try {
     r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch { throw new Error("O Model View foi encerrado. Abra o programa de novo."); }
+  } catch { throw new Error(t("gone", { name: app.name })); }
   const data = await r.json();
-  if (!r.ok) throw new Error(data.error);
+  if (!r.ok) throw new Error(errText(data));
   return data;
 }
 const attempt = fn => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); } };
@@ -405,23 +414,8 @@ const load = attempt(async key => {
   c.timelines = new Map();
   const rec = c.clips;
   c.clips = rec ? rec.clips : null;
-  const names = animNames(c.clips || [], new Set(rec ? rec.rest : []));
-  const option = a => {
-    const end = a.end === "loop" ? ", repete" : a.end === "jump" ? `, segue em ${id16(a.target)}` : "";
-    return new Option(id16(a.id) + (names.has(a.id) ? ` ${names.get(a.id)}` : ANIMS[a.id] ? ` ${ANIMS[a.id]}` : "") + (a.same === null ? ` (${a.frames.length} poses${end})` : ` (igual a ${id16(a.same)})`), a.id);
-  };
-  $("anim").replaceChildren(...[["Do lutador", a => a.id >= 0x300], ["Comuns a todos", a => a.id < 0x300]].map(([label, pick]) => {
-    const g = document.createElement("optgroup");
-    g.label = label; g.append(...c.anims.filter(pick).map(option));
-    return g;
-  }));
-  const groups = GROUPS.map(label => {
-    const g = document.createElement("optgroup");
-    g.label = label;
-    (c.clips || []).forEach((k, i) => { if (k.grupo === label) g.append(new Option(k.nome, i)); });
-    return g;
-  }).filter(g => g.children.length);
-  $("action").replaceChildren(new Option(c.clips ? "Escolha uma ação" : "Ações ainda não gravadas para este lutador", ""), ...groups);
+  c.animNames = animNames(c.clips || [], new Set(rec ? rec.rest : []));
+  buildLists();
   $("action").disabled = !c.clips;
   $("mode").value = key === "16" ? "wire" : "solid";
   $("apply-evil").hidden = key !== "19e" || app.portable;
@@ -430,6 +424,27 @@ const load = attempt(async key => {
   if (still >= 0) setAction(still); else setAnim(0x100);
   setPlaying(true); drawPresets(c.presets); setSection(sec);
 });
+function buildLists() {                           // listas de animacoes e acoes, no idioma atual
+  const c = cur, names = c.animNames, keep = [$("anim").value, $("action").value];
+  const option = a => {
+    const end = a.end === "loop" ? t("anim.loops") : a.end === "jump" ? t("anim.jump", { id: id16(a.target) }) : "";
+    const label = names.has(a.id) ? ` ${tPartName(names.get(a.id).clip, names.get(a.id).k)}` : ANIMS[a.id] ? ` ${t(ANIMS[a.id])}` : "";
+    return new Option(id16(a.id) + label + (a.same === null ? ` (${t("anim.poses", { n: a.frames.length })}${end})` : ` (${t("anim.same", { id: id16(a.same) })})`), a.id);
+  };
+  $("anim").replaceChildren(...[["anim.fighter", a => a.id >= 0x300], ["anim.common", a => a.id < 0x300]].map(([label, pick]) => {
+    const g = document.createElement("optgroup");
+    g.label = t(label); g.append(...c.anims.filter(pick).map(option));
+    return g;
+  }));
+  const groups = GROUPS.map(label => {
+    const g = document.createElement("optgroup");
+    g.label = tGroup(label);
+    (c.clips || []).forEach((k, i) => { if (k.grupo === label) g.append(new Option(tAction(k), i)); });
+    return g;
+  }).filter(g => g.children.length);
+  $("action").replaceChildren(new Option(t(c.clips ? "action.pick" : "action.none"), ""), ...groups);
+  $("anim").value = keep[0]; $("action").value = keep[1];
+}
 function setSection(s) {
   commit();
   sec = s; selection = new Set(); anchor = null;
@@ -439,22 +454,23 @@ function setSection(s) {
 }
 function drawPresets(names) {
   const key = cur.key;
+  cur.presets = names;
   $("presets").replaceChildren(...names.map(name => {
     const li = document.createElement("li"), open = document.createElement("button"), del = document.createElement("button");
-    open.textContent = name; open.title = "Carregar";
+    open.textContent = name; open.title = t("preset.load");
     open.onclick = attempt(async () => {
       const { edits } = await api("/api/preset/load", { key, name });
       if (cur.key !== key) return;
       commit();
       const before = snapshot();
       setEdits(edits); remember(before); cur.w.dirty = false;
-      $("preset-name").value = name; refresh(); say(`Predefinição "${name}" carregada.`);
+      $("preset-name").value = name; refresh(); say(t("preset.loaded", { name }));
     });
-    del.textContent = "Excluir"; del.setAttribute("aria-label", `Excluir ${name}`);
+    del.textContent = t("preset.delete"); del.setAttribute("aria-label", t("preset.delete.aria", { name }));
     del.onclick = attempt(async () => {           // pede um segundo clique
       if (del.dataset.sure) return drawPresets((await api("/api/preset/delete", { key, name })).presets);
-      del.dataset.sure = 1; del.textContent = "Confirmar";
-      setTimeout(() => { delete del.dataset.sure; del.textContent = "Excluir"; }, 3000);
+      del.dataset.sure = 1; del.textContent = t("preset.confirm");
+      setTimeout(() => { delete del.dataset.sure; del.textContent = t("preset.delete"); }, 3000);
     });
     li.append(open, del);
     return li;
@@ -467,11 +483,11 @@ function shoot() {                                // desenha um quadro no tamanh
   const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
   const w0 = cv.clientWidth * dpr * k, h0 = cv.clientHeight * dpr * k, f = Math.min(1, max / Math.max(w0, h0));
   const size = [Math.max(1, Math.floor(w0 * f)), Math.max(1, Math.floor(h0 * f))];
-  const roupa = { 3: 1, 9: 2, 10: 3 }[sec], frame = Math.floor(tick) + 1, name = `${cur.name} roupa ${roupa} quadro ${frame}.png`;
+  const costume = { 3: 1, 9: 2, 10: 3 }[sec], frame = Math.floor(tick) + 1, name = t("shot.file", { name: cur.name, c: costume, f: frame });
   viewer.draw({ ...prev, blink: 0 }, { transparent: $("nobg").checked, size });
   download(cv, name);                               // toBlob copia o bitmap agora, antes de voltar ao tamanho da janela
   viewer.draw(prev);
-  if (f < 1) say(`Tamanho limitado a ${size[0]}×${size[1]} pelo computador.`);
+  if (f < 1) say(t("shot.limited", { w: size[0], h: size[1] }));
 }
 function download(canvas, name) {
   canvas.toBlob(b => {
@@ -516,7 +532,7 @@ function wire() {
   $("revert-all").onclick = () => {
     commit();
     const before = snapshot();
-    setEdits({}); remember(before); refresh(); say("Cores originais restauradas. Use Desfazer para voltar.");
+    setEdits({}); remember(before); refresh(); say(t("colors.reset"));
   };
   $("shot").onclick = shoot;
   $("import-tex").onclick = () => $("tex-file").click();
@@ -531,7 +547,7 @@ function wire() {
       if (f) await importTexture(f);
     });
   }
-  $("save-tex").onclick = () => download($("texture"), `${cur.name} textura.png`);
+  $("save-tex").onclick = () => download($("texture"), t("texture.file", { name: cur.name }));
   $("texture").onclick = e => {
     const t = cur.textures[section()], r = e.target.getBoundingClientRect();
     const x = Math.floor((e.clientX - r.left) * t.width / r.width), y = Math.floor((e.clientY - r.top) * t.height / r.height);
@@ -543,17 +559,16 @@ function wire() {
     const c = cur, name = $("preset-name").value, r = await api("/api/preset/save", { key: c.key, name, edits: diff() });
     c.w.dirty = false;
     if (cur === c) drawPresets(r.presets);
-    say(`Predefinição "${name}" salva.`);
+    say(t("preset.saved", { name }));
   });
-  $("export").onclick = attempt(async () => { commit(); say(`PAC salvo em ${(await api("/api/export-pac", { key: cur.key, edits: diff() })).path}`); });
+  $("export").onclick = attempt(async () => { commit(); say(t("pac.saved", { path: (await api("/api/export-pac", { key: cur.key, edits: diff() })).path })); });
   $("apply-evil").onclick = attempt(async () => {
     commit();
     const c = cur, edits = diff(), fx = Boolean(edits[FX]);
     delete edits[FX];
     const { count } = await api("/api/apply-evil", { key: c.key, edits });
     if (!fx) c.w.dirty = false;
-    say((count ? `${count} cores gravadas para o mod. Elas entram no jogo na próxima compilação.` : "O mod voltou às cores da receita. Vale na próxima compilação.")
-      + (fx ? " As cores da magia não entram por aqui; salve-as em uma predefinição." : ""));
+    say((count ? t("evil.count", { n: count }) : t("evil.reset")) + (fx ? t("evil.fx") : ""));
   });
 
   const cv = $("view");
@@ -596,14 +611,22 @@ function wire() {
   setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
 }
 
+function relocalize() {                           // troca de idioma sem recarregar: refaz o que o codigo monta
+  setPlaying(playing);
+  if (app.discs) { app.discs.textContent = t("discs"); app.discs.title = t("discs.title"); }
+  if (!cur) return;
+  document.title = `${cur.name} - ${app.name}`;
+  buildLists(); drawPresets(cur.presets); syncImport(); buildPalettes(); refresh();
+}
 const app = { name: "Model View", portable: false };
 attempt(async () => {
+  await initLang();
   Object.assign(app, await api("/api/info"));
   if (app.portable) {
     const head = document.createElement("div");
     head.className = "brand"; head.textContent = app.name;
     const discs = document.createElement("button");
-    discs.className = "discs"; discs.textContent = "Discos..."; discs.title = "Importar de novo ou acrescentar o disco do EX2";
+    discs.className = "discs"; discs.textContent = t("discs"); discs.title = t("discs.title");
     discs.onclick = () => { location.href = "/setup"; };
     $("fighters").prepend(head); app.discs = discs;
   }
@@ -615,6 +638,12 @@ attempt(async () => {
     $("fighters").append(b);
   }
   if (app.discs) $("fighters").append(app.discs);
+  const sw = document.createElement("div");
+  sw.id = "lang";
+  const head = $("fighters").querySelector(".brand");
+  head ? head.after(sw) : $("fighters").prepend(sw);
+  mountLangSwitch(sw);
+  onLang(relocalize);
   const start = location.hash.slice(1);
   await load([...$("fighters").children].some(b => b.dataset.key === start) ? start : "19e");
   requestAnimationFrame(frame);

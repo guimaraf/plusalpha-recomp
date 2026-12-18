@@ -65,11 +65,22 @@ Onde ficam os dados, em `dados/` ao lado do `.bat`:
 
 | Pasta | Conteúdo |
 |---|---|
-| `dados/config.json` | caminhos dos discos, SHA-256 conferidos e `version` do cache |
+| `dados/config.json` | caminhos dos discos, SHA-256 conferidos, `version` do cache e `lang` (idioma) |
 | `dados/cache/` | por lutador, `<chave>.json.gz` (o que `/api/char/<chave>` devolve, sem predefinições e ações) e `<chave>.pac.z` (PAC de partida da exportação; no Sagat, os três PAC convertidos) |
 | `dados/presets/`, `dados/export/` | predefinições e PAC exportados |
 
-Decisões: o PAC de partida fica no cache (cerca de 10 MB no total) para que "Exportar PAC" funcione sem o disco; "Usar estas cores no mod" fica escondido, porque o pacote não tem mod. O cache tem versão (`CACHE_VERSION`): se o programa mudar o conteúdo do cache, ele pede nova importação. O pacote é detectado por `programa/portable.json` (ou `--portable`; `--data-dir` troca a pasta `dados`); `--no-window` sobe só o servidor.
+Decisões: o PAC de partida fica no cache (cerca de 10 MB no total) para que "Exportar PAC" funcione sem o disco; "Usar estas cores no mod" fica escondido, porque o pacote não tem mod. O cache tem versão (`CACHE_VERSION`): se o programa mudar o conteúdo do cache, ele pede nova importação. O pacote traz `LEIA-ME.txt` (pt) e `README.txt` (en). O pacote é detectado por `programa/portable.json` (ou `--portable`; `--data-dir` troca a pasta `dados`); `--no-window` sobe só o servidor.
+
+## Idiomas
+
+A interface fala **pt-BR e en**. A escolha é um seletor "PT-BR | EN": no topo da tela de discos (antes dos campos) e, na tela principal, no fim da lista de lutadores (junto do botão "Discos..." no pacote). Sem escolha salva, vale o idioma do navegador (`pt*` → pt; o resto → en). Onde fica salva: no pacote, `lang` em `dados/config.json` (também antes da importação); no repositório, `local/model_view/lang.json` (o localStorage não serve: a porta do servidor muda a cada abertura). A página troca de idioma sem recarregar. Rotas: `GET /api/lang` e `POST /api/lang {"lang": "pt"|"en"}`.
+
+Tudo fica em `tools/model_view/web/i18n.js` (carregado também no node pelo teste):
+
+- **Texto novo**: uma chave nos dois dicionários (`DICT.pt` e `DICT.en`). No HTML, `data-i18n="chave"` (texto) ou `data-i18n-title`, `data-i18n-aria-label`, `data-i18n-placeholder`; no JS, `t("chave", {variável})`. O que o código monta (listas, paletas, status) deve ser refeito no `relocalize()` de `app.js` (ou `repaint()` de `setup.js`). O teste `Languages` falha se os dicionários divergirem ou se uma chave usada não existir.
+- **Erros do servidor**: lance `MVError(código, texto_pt, **variáveis)` em `model_view.py`; a resposta leva `{"error": texto_pt, "code": código, "vars": {...}}` e a página traduz pela chave `err.<código>` (o texto em pt segue como reserva). Mensagens de console e do `--check` ficam em pt.
+- **Nomes das ações**: os JSON gravados (`record_moves.py`, `moves.py`) continuam em pt; a tradução é só na exibição, por `tAction({chave, grupo, nome})`: primeiro a chave estável (`parado`, `longe_LP`, `arremesso6_MP`, com `_p2` = "Hit by: ..."), depois os moldes do nome (" (fraco|médio|forte)" → light|medium|heavy, "(socos|chutes)", "Recebendo: X", "Golpe <comando>" → "Move ...", " · parte N" → " · part N"). Nome oficial em inglês (Tiger Shot, Zankuu-Hado-Ken) passa sem mudança; o que nenhum molde cobre aparece com o nome original, nunca vazio. O teste roda `i18n.js` no node sobre as gravações reais e exige que nenhum nome em en tenha palavras do português (fraco, médio, forte, Recebendo, Golpe, Vitória, Nocaute, Soco, Chute, pé, agachado, Arremesso, parte...).
+- **Model View 2**: deve nascer bilíngue. Reutilize `i18n.js` (copie ou importe o módulo), use `MVError` e códigos nos erros desde o início, mantenha nomes gravados em pt e traduza na exibição, e inclua a troca de idioma na tela de discos e na principal. Tudo que se fizer no Model View 1 (textos novos nos dois idiomas) deve ser replicado no 2.
 
 ## Para onde vão os arquivos
 

@@ -23,36 +23,38 @@ body{display:block;overflow:auto}
 .bar-in{height:100%;width:0;background:var(--hot);transition:width .25s}
 .errs{margin:12px 0;padding:0;list-style:none;color:#ff7b72;font-size:12px}
 .actions-row{display:flex;gap:10px;margin-top:20px;align-items:center}
+#lang{margin:0 0 14px}
 </style>
 </head>
 <body>
 <div class="card" id="card">
   <h1 id="app-name">ModelView Ex Plus</h1>
+  <div id="lang"></div>
 
   <section id="s-discs">
-    <p id="intro">Para começar, informe os discos do jogo. Eles são lidos só uma vez, neste computador, para montar a biblioteca de lutadores; nada é instalado nem enviado para fora.</p>
-    <p id="stale" class="msg bad" hidden>Esta versão do programa usa um formato novo: importe os discos de novo.</p>
+    <p id="intro" data-i18n="set.intro">Para começar, informe os discos do jogo. Eles são lidos só uma vez, neste computador, para montar a biblioteca de lutadores; nada é instalado nem enviado para fora.</p>
+    <p id="stale" class="msg bad" data-i18n="set.stale" hidden>Esta versão do programa usa um formato novo: importe os discos de novo.</p>
     <div class="disc">
-      <strong>Disco do Street Fighter EX Plus Alpha (obrigatório)</strong>
-      <div class="row"><input type="text" id="alpha" placeholder="Caminho do .cue ou .bin" aria-label="Disco do Street Fighter EX Plus Alpha"><button id="alpha-browse">Procurar...</button></div>
+      <strong data-i18n="set.alpha">Disco do Street Fighter EX Plus Alpha (obrigatório)</strong>
+      <div class="row"><input type="text" id="alpha" data-i18n-placeholder="set.path" placeholder="Caminho do .cue ou .bin" data-i18n-aria-label="set.alpha.aria" aria-label="Disco do Street Fighter EX Plus Alpha"><button id="alpha-browse" data-i18n="set.browse">Procurar...</button></div>
       <p class="msg" id="alpha-msg"></p>
     </div>
     <div class="disc">
-      <strong>Disco do Street Fighter EX2 Plus (opcional, para o Sagat)</strong>
-      <div class="row"><input type="text" id="ex2" placeholder="Caminho do .cue ou .bin" aria-label="Disco do Street Fighter EX2 Plus"><button id="ex2-browse">Procurar...</button></div>
+      <strong data-i18n="set.ex2">Disco do Street Fighter EX2 Plus (opcional, para o Sagat)</strong>
+      <div class="row"><input type="text" id="ex2" data-i18n-placeholder="set.path" placeholder="Caminho do .cue ou .bin" data-i18n-aria-label="set.ex2.aria" aria-label="Disco do Street Fighter EX2 Plus"><button id="ex2-browse" data-i18n="set.browse">Procurar...</button></div>
       <p class="msg" id="ex2-msg"></p>
     </div>
-    <div class="actions-row"><button class="big" id="import" disabled>Importar</button><button id="back" hidden>Voltar</button></div>
+    <div class="actions-row"><button class="big" id="import" data-i18n="set.import" disabled>Importar</button><button id="back" data-i18n="set.back" hidden>Voltar</button></div>
   </section>
 
   <section id="s-run" hidden>
-    <p id="run-text">Importando...</p>
+    <p id="run-text"></p>
     <div class="bar-out"><div class="bar-in" id="bar"></div></div>
     <ul class="errs" id="errs"></ul>
-    <div class="actions-row"><button class="big" id="start" hidden>Start</button><button class="big" id="retry" hidden>Tentar de novo</button><button id="discs-again" hidden>Voltar aos discos</button></div>
+    <div class="actions-row"><button class="big" id="start" data-i18n="set.start" hidden>Start</button><button class="big" id="retry" data-i18n="set.retry" hidden>Tentar de novo</button><button id="discs-again" data-i18n="set.discs.again" hidden>Voltar aos discos</button></div>
     <p class="msg" id="done-note"></p>
   </section>
 </div>
-<script src="/setup.js"></script>
+<script type="module" src="/setup.js"></script>
 </body>
 </html>

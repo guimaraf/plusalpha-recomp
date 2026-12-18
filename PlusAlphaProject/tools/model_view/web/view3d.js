@@ -1,4 +1,5 @@
 // Desenho 3D: malha por osso, paleta em textura 16x16 e leitura da cor sob o cursor.
+import { t } from "/i18n.js";
 export const HANDS = [[7, 4], [11, 9]];          // osso da mao, base da malha (valores 1 a 3)
 
 const VS = `#version 300 es
@@ -118,7 +119,7 @@ export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
-    if (!gl) throw new Error("Este computador não oferece WebGL 2, necessário para o modelo 3D.");
+    if (!gl) throw new Error(t("webgl"));
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
       const s = gl.createShader(type);

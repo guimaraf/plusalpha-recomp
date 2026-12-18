@@ -1,6 +1,9 @@
 """Testes do Model View (tools/model_view): decodificador, predefinicoes, exportacao e servidor."""
 import json
+import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -549,3 +552,154 @@ class PortableOffRepo(unittest.TestCase):
             ctx.exception.close()
             self.assertEqual(ctx.exception.code, 404)
         self.assertEqual(json.loads(urllib.request.urlopen(url + "/api/info").read()), {"portable": False, "name": "Model View"})
+
+
+WEB = TOOLS / "model_view" / "web"
+# Palavras tipicas do portugues que nao podem sobrar num nome de acao exibido em ingles
+PT_WORDS = re.compile(r"(?<![\w-])(fraco|m\u00e9dio|forte|recebendo|golpe|vit\u00f3ria|nocaute|andar|soco|socos|chute|chutes|p\u00e9|"
+                      r"agachado|arremesso|parte|segure|solte|pulo|defesa|dano|derrubado|corrida|recuo|parado|luta)(?![\w-])", re.I)
+SAMPLE_CLIPS = [   # amostra para quando as gravacoes reais (local/model_view/clips) nao existem
+    {"chave": "parado", "grupo": "Movimentos", "nome": "Parado"},
+    {"chave": "longe_LP", "grupo": "Golpes normais", "nome": "Soco fraco em p\u00e9 (longe)"},
+    {"chave": "perto_LP_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Soco fraco em p\u00e9 (perto)"},
+    {"chave": "cmd51", "grupo": "Especiais", "nome": "Golpe 2626 + soco (m\u00e9dio)"},
+    {"chave": "cmd52", "grupo": "Especiais", "nome": "Golpe segure 4, 646 + chute (forte)"},
+    {"chave": "cmd1", "grupo": "Especiais", "nome": "Tiger Shot (fraco)"},
+    {"chave": "evil_telefrenteLP", "grupo": "Golpes \u00fanicos", "nome": "Asyura-Senku(forwards) (socos)"},
+    {"chave": "fim_luta1", "grupo": "Fim de round", "nome": "Nocaute (\u00faltimo round)"},
+    {"chave": "arremesso6_MP_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Arremesso para a frente (MP)"},
+    {"chave": "cmd99", "grupo": "Supers", "nome": "Golpe LK LK 4 LP HP"},
+]
+
+
+def real_clips():
+    clips = {}
+    for f in sorted((M.PROJECT / "local" / "model_view" / "clips").glob("PL*.json")):
+        for c in json.loads(f.read_text(encoding="utf-8"))["clips"]:
+            clips[(c["chave"], c["nome"])] = {k: c[k] for k in ("chave", "grupo", "nome")}
+    return list(clips.values())
+
+
+def run_i18n(clips):
+    node = shutil.which("node")
+    if not node:
+        raise unittest.SkipTest("node nao encontrado")
+    run = subprocess.run([node, str(TOOLS / "tests" / "i18n_names.mjs"), str(WEB / "i18n.js")],
+                         input=json.dumps(clips), capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if run.returncode:
+        raise AssertionError(run.stderr)
+    return json.loads(run.stdout)
+
+
+class Languages(unittest.TestCase):
+    """pt-BR e en: dicionarios iguais, chaves usadas existem, erros com codigo e nomes de acoes sem portugues em en."""
+
+    def test_dictionaries_have_the_same_keys_and_every_used_key_exists(self):
+        out = run_i18n(SAMPLE_CLIPS)["keys"]
+        self.assertEqual(sorted(out["pt"]), sorted(out["en"]))
+        have, prefixes = set(out["pt"]), {k.split(".")[0] for k in out["pt"]}
+        used = set()
+        for f in ("index.html", "setup.html"):
+            used |= set(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', (WEB / f).read_text(encoding="utf-8")))
+        for f in ("app.js", "setup.js", "view3d.js"):
+            text = (WEB / f).read_text(encoding="utf-8")
+            used |= {k for k in re.findall(r'"([a-z]+(?:\.[a-z0-9]+)+)"', text) if k.split(".")[0] in prefixes}
+        self.assertEqual(sorted(used - have), [])
+        self.assertTrue(used, "nenhuma chave achada")
+        for code in re.findall(r'MVError\("(\w+)"', Path(M.__file__).read_text(encoding="utf-8")):
+            self.assertIn("err." + code, have, code)       # todo erro do servidor tem texto nos dois idiomas
+
+    def test_sample_names_become_english(self):
+        res = run_i18n(SAMPLE_CLIPS)
+        by = {(n["chave"], n["pt"]): n["en"] for n in res["names"]}
+        self.assertEqual(by[("parado", "Parado")], "Idle")
+        self.assertEqual(by[("longe_LP", "Soco fraco em p\u00e9 (longe)")], "Standing light punch (far)")
+        self.assertEqual(by[("perto_LP_p2", "Recebendo: Soco fraco em p\u00e9 (perto)")], "Hit by: Standing light punch (close)")
+        self.assertEqual(by[("cmd51", "Golpe 2626 + soco (m\u00e9dio)")], "Move 2626 + punch (medium)")
+        self.assertEqual(by[("cmd52", "Golpe segure 4, 646 + chute (forte)")], "Move hold 4, 646 + kick (heavy)")
+        self.assertEqual(by[("cmd1", "Tiger Shot (fraco)")], "Tiger Shot (light)")
+        self.assertEqual(by[("evil_telefrenteLP", "Asyura-Senku(forwards) (socos)")], "Asyura-Senku(forwards) (punches)")
+        self.assertEqual(by[("arremesso6_MP_p2", "Recebendo: Arremesso para a frente (MP)")], "Hit by: Forward throw (MP)")
+        self.assertEqual(by[("cmd99", "Golpe LK LK 4 LP HP")], "Move LK LK 4 LP HP")
+        self.assertEqual([n["en_group"] for n in res["names"]][:1], ["Movement"])
+        self.assertTrue(all(p.endswith(" \u00b7 part 3") for p in res["withPart"]))
+        self.assertTrue(res["ptIdentity"])                  # em portugues, o nome original, sem tocar
+
+    def test_unknown_name_is_shown_as_it_is(self):
+        res = run_i18n([{"chave": "xyz", "grupo": "Especiais", "nome": "Nome Novo Qualquer"}, {"chave": "", "grupo": "?", "nome": "Coisa"}])
+        self.assertEqual([n["en"] for n in res["names"]], ["Nome Novo Qualquer", "Coisa"])
+        self.assertEqual(res["names"][1]["en_group"], "?")
+
+    def test_every_recorded_action_name_has_no_portuguese_in_english(self):
+        clips = real_clips()
+        if not clips:
+            self.skipTest("sem as acoes gravadas em local/model_view/clips")
+        res = run_i18n(clips)["names"]
+        bad = [(n["pt"], n["en"]) for n in res if PT_WORDS.search(n["en"]) or not n["en"].strip()]
+        same = sorted({n["pt"] for n in res if n["en"] == n["pt"]})
+        translated = sum(n["en"] != n["pt"] for n in res)
+        print(f"\nnomes de acoes: {len(res)} distintos, {translated} traduzidos, {len(same)} iguais ao original")
+        print("iguais (nomes oficiais em ingles):", "; ".join(same))
+        self.assertEqual(bad, [])
+        for n in res:                                       # os iguais so podem ser nomes oficiais: sem acento e sem as palavras do pt
+            if n["en"] == n["pt"]:
+                self.assertTrue(n["pt"].isascii(), n["pt"])
+
+    def test_server_errors_carry_a_stable_code(self):
+        with self.assertRaises(M.MVError) as ctx:
+            M.verify_disc("alpha", "")
+        self.assertEqual(ctx.exception.code, "disc_path_empty")
+        self.assertEqual(str(ctx.exception), "Informe o caminho do disco.")
+        with self.assertRaises(M.MVError) as ctx:
+            M.need_key("zz")
+        self.assertEqual(ctx.exception.code, "unknown_fighter")
+        with self.assertRaises(M.MVError) as ctx:
+            M.clean_edits({"7": {"0": 1}})
+        self.assertEqual((ctx.exception.code, ctx.exception.vars), ("section_not_editable", {"sec": 7}))
+
+    def serve(self, setup=None):
+        server = M.make_server(None if setup is None else setup.pack, 0, setup)
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), setattr(M.Handler, "portable", None)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        def call(path, body=None):
+            req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"} if body is not None else {})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    return exc.code, json.loads(exc.read())
+        return call
+
+    def test_language_is_saved_in_the_pack_config_before_the_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            call = self.serve(M.Setup(tmp))
+            self.assertEqual(call("/api/lang"), (200, {"lang": None}))
+            self.assertEqual(call("/api/lang", {"lang": "en"}), (200, {"lang": "en"}))
+            self.assertEqual(json.loads((Path(tmp) / "config.json").read_text(encoding="utf-8"))["lang"], "en")
+            self.assertEqual(call("/api/lang"), (200, {"lang": "en"}))
+            state = call("/api/setup/state")[1]
+            self.assertFalse(state["stale"])                # config so com o idioma nao e "versao velha"
+            self.assertFalse(state["ready"])
+            code, data = call("/api/lang", {"lang": "fr"})
+            self.assertEqual((code, data["code"]), (400, "lang_invalid"))
+            code, data = call("/api/setup/check", {"kind": "alpha", "path": ""})
+            self.assertEqual((code, data["code"]), (400, "disc_path_empty"))
+            self.assertIn("error", data)                    # o texto em portugues segue como reserva
+            code, data = call("/api/setup/check", {"kind": "zzz", "path": "x"})
+            self.assertEqual(data["code"], "disc_unknown")
+            M.write_text(Path(tmp) / "config.json", json.dumps({"version": M.CACHE_VERSION - 1, "keys": ["0c"]}))
+            self.assertTrue(call("/api/setup/state")[1]["stale"])
+
+    def test_language_is_saved_in_the_repo_outside_the_pack(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "DATA", Path(tmp)):
+            call = self.serve()
+            self.assertEqual(call("/api/lang"), (200, {"lang": None}))
+            self.assertEqual(call("/api/lang", {"lang": "pt"}), (200, {"lang": "pt"}))
+            self.assertEqual(json.loads((Path(tmp) / "lang.json").read_text(encoding="utf-8")), {"lang": "pt"})
+            self.assertEqual(call("/api/lang"), (200, {"lang": "pt"}))
+            code, data = call("/api/char/zz")
+            self.assertEqual((code, data["code"]), (400, "unknown_fighter"))

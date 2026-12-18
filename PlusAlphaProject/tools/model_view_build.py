@@ -32,7 +32,7 @@ PROGRAM = [
     "model_view2/ex2_to_alpha.py", "model_view2/ex2_anims.py", "model_view2/ex2_formats.py",
     "model_view2/ex2_hits.py", "model_view2/formats.py",
 ]
-WEB = ["index.html", "app.js", "view3d.js", "style.css", "setup.html", "setup.js"]
+WEB = ["index.html", "app.js", "view3d.js", "style.css", "setup.html", "setup.js", "i18n.js"]
 
 # Python: o que fica da biblioteca padrao e das DLLs (o resto do tools/python e de terceiros ou de desenvolvimento)
 LIB_DROP = {"site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "__pycache__", "pydoc_data",
@@ -51,10 +51,13 @@ BAT = ('@echo off\r\nrem ModelView Ex Plus: abre o programa (nada e instalado).\
        '"%~dp0python\\python.exe" -E "%~dp0programa\\tools\\model_view\\model_view.py" --portable %*\r\n'
        'if errorlevel 1 pause\r\n')
 
-README = f"""{NAME}
+README_PT = f"""{NAME}
 {'=' * len(NAME)}
 
 Visualizador 3D dos lutadores de Street Fighter EX Plus Alpha, com animações e editor de paletas.
+
+Idiomas: português (PT-BR) e inglês (EN). Escolha no topo da tela de discos ou ao lado do botão "Discos..."
+(a escolha fica em dados\\config.json). Há também o README.txt, em inglês.
 
 Como usar
   1. Descompacte a pasta inteira onde quiser (nada é instalado).
@@ -78,6 +81,39 @@ Onde ficam as coisas
   Para mudar de computador, leve a pasta inteira (com dados\\) ou importe de novo.
 
 Este pacote não contém nenhum arquivo do jogo: tudo é lido dos seus discos.
+"""
+
+
+README_EN = f"""{NAME}
+{'=' * len(NAME)}
+
+3D viewer for the Street Fighter EX Plus Alpha fighters, with animations and a palette editor.
+
+Languages: English (EN) and Portuguese (PT-BR). Pick one at the top of the discs screen or next to the "Discs..." button
+(the choice is kept in dados\\config.json). The LEIA-ME.txt file is the Portuguese version of this text.
+
+How to use
+  1. Unzip the whole folder anywhere (nothing is installed).
+  2. Double-click "{NAME}.bat".
+  3. The first time, the program asks for the game discs:
+       - Street Fighter EX Plus Alpha (USA)  - required;
+       - Street Fighter EX2 Plus (USA)       - optional, only for Sagat.
+     Use "Browse..." (or paste the path of the .cue or .bin). Images must be .bin/.cue with 2352 bytes per sector.
+  4. Wait for the import to finish and click Start.
+  Next times it opens straight away, without the discs. The "Discs..." button (in the fighter list)
+  imports again or adds the EX2 disc later.
+
+Requirements
+  Windows 10 or 11 with Microsoft Edge or Google Chrome (WebGL 2).
+
+Where things are
+  dados\\cache        the models imported from your discs (generated on your computer)
+  dados\\config.json  the disc paths, their check and the language
+  dados\\presets      the color presets you save
+  dados\\export       the PAC files you export
+  To move to another computer, take the whole folder (with dados\\) or import again.
+
+This package contains no game file: everything is read from your discs.
 """
 
 
@@ -114,7 +150,8 @@ def build(zip_it=True):
         shutil.copy2(f, prog / "clips" / f.name)
     (prog / "portable.json").write_text(json.dumps({"name": NAME}) + "\n", encoding="utf-8")
     (root / f"{NAME}.bat").write_bytes(BAT.encode("ascii"))
-    (root / "LEIA-ME.txt").write_text(README, encoding="utf-8-sig", newline="\r\n")
+    (root / "LEIA-ME.txt").write_text(README_PT, encoding="utf-8-sig", newline="\r\n")
+    (root / "README.txt").write_text(README_EN, encoding="utf-8-sig", newline="\r\n")
     # bytecode (verificado pelo hash do fonte, entao o zip pode mudar a data dos arquivos)
     subprocess.run([str(root / "python" / "python.exe"), "-E", "-m", "compileall", "-q", "--invalidation-mode",
                     "checked-hash", str(root / "python" / "Lib"), str(prog)], check=True)

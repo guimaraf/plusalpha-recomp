@@ -82,4 +82,10 @@ aside section{border-top:1px solid var(--line);padding:10px 0 0;margin-top:10px}
 #apply-evil{background:var(--hot);border-color:var(--hot);color:#1b1300;font-weight:600}
 @media(max-width:1000px){body{grid-template-columns:118px minmax(0,1fr) 290px}}
 .brand{font-weight:700;color:var(--hot);padding:2px 8px 8px;font-size:13px;line-height:1.2}
-#fighters .discs{margin-top:10px;color:var(--dim);border-color:var(--line);text-align:center;font-size:12px}
+#fighters .discs{margin-top:10px;color:var(--dim);border-color:var(--line);text-align:center;font-size:12px;
+  position:sticky;bottom:0;z-index:1;background:var(--panel);box-shadow:0 6px 0 var(--panel)}
+#fighters .discs:hover{background:var(--btn)}
+
+#fighters .langsw{display:flex;position:sticky;top:0;z-index:1;background:var(--panel);padding:2px 0 6px}
+#fighters .langsw button{width:auto;flex:1;text-align:center;font-size:11px;padding:3px 4px;border-color:var(--line);color:var(--dim)}
+#fighters .langsw button[aria-pressed=true]{color:var(--text)}

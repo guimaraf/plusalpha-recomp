@@ -70,10 +70,21 @@ DISC_SPECS = {
             "sha256": "8b0f5b5c56e05db5ab9ced44c742887608a2ede0c1891894ad237f49913e13e8"},
 }
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/i18n.js": ("i18n.js", "text/javascript"),
           "/view3d.js": ("view3d.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/setup": ("setup.html", "text/html"), "/setup.js": ("setup.js", "text/javascript")}
+LANGS = ("pt", "en")                              # idiomas da interface (a traducao e feita na pagina: web/i18n.js)
 MAX_BODY = 1 << 20
 IDLE_SECONDS = 150                                # sem sinal da janela, encerra (minimizada, ela avisa 1x/min)
+
+
+class MVError(ValueError):
+    """Erro que chega a pagina: `str` e o texto em portugues (o que o console e os testes veem); `code` e `vars`
+    deixam a pagina traduzir (web/i18n.js, chaves err.<code>)."""
+
+    def __init__(self, code, text, **vars):
+        super().__init__(text)
+        self.code, self.vars = code, vars
 
 
 class Library:
@@ -352,10 +363,10 @@ def clean_edits(raw):
     for sec, colors in dict(raw).items():
         sec = int(sec)
         if sec not in (*F.COSTUMES, F.FX_SECTION):
-            raise ValueError(f"seção {sec} não é editável")
+            raise MVError("section_not_editable", f"seção {sec} não é editável", sec=sec)
         row = {int(i): int(c) for i, c in dict(colors).items()}
         if any(not (0 <= i < 256 and 0 <= c <= 0xFFFF) for i, c in row.items()):
-            raise ValueError("cor fora do intervalo")
+            raise MVError("color_range", "cor fora do intervalo")
         if row:
             out[sec] = row
     return out
@@ -376,14 +387,14 @@ def load_clips(key):
 
 def need_key(key):
     if key not in KEYS:
-        raise ValueError("lutador desconhecido")
+        raise MVError("unknown_fighter", "lutador desconhecido")
     return key
 
 
 def preset_path(key, name):
     name = " ".join(str(name).split())
     if not re.fullmatch(r"[\w \-().+]{1,48}", name) or name.strip(". ") != name:
-        raise ValueError("Use até 48 letras, números, espaços, pontos, hífens ou parênteses no nome.")
+        raise MVError("preset_name", "Use até 48 letras, números, espaços, pontos, hífens ou parênteses no nome.")
     return DATA / "presets" / need_key(key) / f"{name}.json"
 
 
@@ -404,7 +415,7 @@ def apply_evil(edits):
     import evil_sakura_recipe as R
     rows = [[sec, i // 16, i % 16, c] for sec in F.COSTUMES for i, c in sorted(edits.get(sec, {}).items())]
     if any(pal >= R.PAL_COUNT for _s, pal, _i, _c in rows):
-        raise ValueError(f"a receita só cobre as paletas 0 a {R.PAL_COUNT - 1}")
+        raise MVError("evil_palettes", f"a receita só cobre as paletas 0 a {R.PAL_COUNT - 1}", max=R.PAL_COUNT - 1)
     if rows:
         write_text(EVIL_EDITS, json.dumps({"edits": rows}, separators=(",", ":")) + "\n")
     elif EVIL_EDITS.is_file():
@@ -435,9 +446,9 @@ def post(lib, route, body):
         return {"path": str(out)}
     if route == "/api/apply-evil":
         if Handler.portable:
-            raise ValueError("Não há mod no pacote: use a predefinição ou o PAC exportado.")
+            raise MVError("no_mod_in_pack", "Não há mod no pacote: use a predefinição ou o PAC exportado.")
         if key != EVIL_KEY:
-            raise ValueError("só a Evil Sakura usa a receita")
+            raise MVError("evil_only", "só a Evil Sakura usa a receita")
         return {"count": apply_evil(clean_edits(body["edits"]))}
     raise LookupError(route)
 
@@ -447,37 +458,38 @@ def post(lib, route, body):
 def verify_disc(kind, path):
     """Confere um disco pelo SHA-256 do executavel (aceita qualquer dump do mesmo jogo). Devolve {bin, sha256}."""
     spec = DISC_SPECS[kind]
-    wrong = f"Este não é o disco do {spec['title']} (USA)."
+    title = spec["title"]
+    wrong = f"Este não é o disco do {title} (USA)."
     text = str(path or "").strip().strip('"')
     if not text:
-        raise ValueError("Informe o caminho do disco.")
+        raise MVError("disc_path_empty", "Informe o caminho do disco.")
     p = Path(text)
     if not p.is_file():
-        raise ValueError("Arquivo não encontrado.")
+        raise MVError("disc_not_found", "Arquivo não encontrado.")
     try:
         track = disc_reader.resolve_data_track(p).resolve()
     except (ValueError, OSError):
-        raise ValueError("Não consegui achar o arquivo .bin dentro deste .cue.")
+        raise MVError("disc_cue_no_bin", "Não consegui achar o arquivo .bin dentro deste .cue.")
     if not track.is_file():
-        raise ValueError(f"O .cue aponta para {track.name}, que não está na mesma pasta.")
+        raise MVError("disc_cue_missing", f"O .cue aponta para {track.name}, que não está na mesma pasta.", name=track.name)
     if track.stat().st_size % 2352:
-        raise ValueError(wrong + " A imagem precisa ser .bin (ou .cue) com 2352 bytes por setor.")
+        raise MVError("disc_wrong_sector", wrong + " A imagem precisa ser .bin (ou .cue) com 2352 bytes por setor.", title=title)
     try:
         with open(track, "rb") as h:
             lba, size = disc_reader.find_file(h, spec["exe"])
             data = b"".join(disc_reader.read_user_sector(h, lba + i) for i in range((size + 2047) // 2048))[:size]
     except (ValueError, LookupError, OSError, struct.error):
-        raise ValueError(wrong)
+        raise MVError("disc_wrong", wrong, title=title)
     digest = hashlib.sha256(data).hexdigest()
     if digest != spec["sha256"]:
-        raise ValueError(wrong + " O executável é de outra versão do jogo.")
+        raise MVError("disc_wrong_version", wrong + " O executável é de outra versão do jogo.", title=title)
     return {"bin": str(track), "sha256": digest}
 
 
 def browse_disc(kind):
     """Seletor de arquivos nativo do Windows (PowerShell + OpenFileDialog em STA); devolve o caminho ou ''."""
     if os.name != "nt":
-        raise ValueError("O seletor de arquivos só existe no Windows: cole o caminho do disco.")
+        raise MVError("browse_windows_only", "O seletor de arquivos só existe no Windows: cole o caminho do disco.")
     title = f"Escolha a imagem do disco do {DISC_SPECS[kind]['title']} (USA)"
     script = ("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
               "Add-Type -AssemblyName System.Windows.Forms;"
@@ -494,7 +506,7 @@ def browse_disc(kind):
                           base64.b64encode(script.encode("utf-16-le")).decode()],
                          capture_output=True, timeout=900, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if run.returncode:
-        raise ValueError("Não consegui abrir o seletor de arquivos: cole o caminho do disco.")
+        raise MVError("browse_failed", "Não consegui abrir o seletor de arquivos: cole o caminho do disco.")
     return run.stdout.decode("utf-8", "replace").strip()
 
 
@@ -528,7 +540,7 @@ class PackLibrary:
 
     def stale(self):
         cfg = self.config()
-        return bool(cfg) and cfg.get("version") != CACHE_VERSION
+        return "version" in cfg and cfg["version"] != CACHE_VERSION     # (config so com "lang" nao e versao velha)
 
     def keys(self):
         cfg = self.config()
@@ -582,7 +594,7 @@ class Setup:
     def start(self, alpha, ex2):
         with self.lock:
             if self.progress["state"] == "running":
-                raise ValueError("Já existe uma importação em andamento.")
+                raise MVError("import_running", "Já existe uma importação em andamento.")
             a = verify_disc("alpha", alpha)
             e = verify_disc("ex2", ex2) if str(ex2 or "").strip() else None
             lib = Library(a["bin"], e["bin"] if e else self.data / "sem-ex2.bin")
@@ -615,7 +627,7 @@ class Setup:
             shutil.rmtree(self.data / "cache", ignore_errors=True)
             os.replace(new, self.data / "cache")
             write_text(self.data / "config.json", json.dumps({
-                "version": CACHE_VERSION, "keys": keys, **paths,
+                "version": CACHE_VERSION, "keys": keys, **paths, "lang": self.pack.config().get("lang"),
                 "imported_at": datetime.datetime.now().isoformat(timespec="seconds")}, indent=1, ensure_ascii=False) + "\n")
             self.progress["state"] = "done"
         except Exception as exc:
@@ -623,16 +635,44 @@ class Setup:
             self.progress.update(state="error", errors={**errors, "Importação": f"{type(exc).__name__}: {exc}"})
 
 
+def lang_file():
+    """Onde fica o idioma escolhido: no pacote, `lang` em dados/config.json; no repositorio, local/model_view/lang.json
+    (a porta do servidor muda a cada abertura, entao o localStorage da pagina nao serviria)."""
+    return Handler.portable.data / "config.json" if Handler.portable else DATA / "lang.json"
+
+
+def get_lang():
+    try:
+        lang = json.loads(lang_file().read_text(encoding="utf-8-sig")).get("lang")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return lang if lang in LANGS else None
+
+
+def set_lang(lang):
+    if lang not in LANGS:
+        raise MVError("lang_invalid", "idioma desconhecido")
+    path = lang_file()
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        cfg = {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    write_text(path, json.dumps({**cfg, "lang": lang}, indent=1, ensure_ascii=False) + "\n")
+    return {"lang": lang}
+
+
 def setup_post(setup, route, body):
     if route == "/api/setup/browse":
         kind = body.get("kind")
         if kind not in DISC_SPECS:
-            raise ValueError("disco desconhecido")
+            raise MVError("disc_unknown", "disco desconhecido")
         return {"path": browse_disc(kind)}
     if route == "/api/setup/check":
         kind = body.get("kind")
         if kind not in DISC_SPECS:
-            raise ValueError("disco desconhecido")
+            raise MVError("disc_unknown", "disco desconhecido")
         return {"ok": bool(verify_disc(kind, body.get("path")))}
     if route == "/api/setup/import":
         setup.start(body.get("alpha"), body.get("ex2"))
@@ -663,11 +703,13 @@ class Handler(BaseHTTPRequestHandler):
         # so a propria janela conversa com o servidor (outro site aberto no navegador nao)
         origin = self.headers.get("Origin")
         if self.headers.get("Host") not in self.hosts or (origin and origin.split("//")[-1] not in self.hosts):
-            return self.send(403, {"error": "origem recusada"})
+            return self.send(403, {"error": "origem recusada", "code": "origin_refused"})
         try:
             return fn()
         except LookupError as exc:
-            return self.send(404, {"error": f"não encontrado: {exc}"})
+            return self.send(404, {"error": f"não encontrado: {exc}", "code": "not_found", "vars": {"what": str(exc)}})
+        except MVError as exc:
+            return self.send(400, {"error": str(exc), "code": exc.code, "vars": exc.vars})
         except (ValueError, TypeError, OSError, SystemExit, struct.error) as exc:
             return self.send(400, {"error": str(exc)})
 
@@ -688,6 +730,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"portable": bool(self.portable), "name": PORTABLE_NAME if self.portable else APP_NAME})
             if self.portable and path == "/api/setup/state":
                 return self.send(200, self.portable.state())
+            if path == "/api/lang":
+                return self.send(200, {"lang": get_lang()})
             if path == "/api/chars":
                 keys = self.lib.keys() if self.lib else [k for k in KEYS if k != SAGAT_KEY]
                 return self.send(200, [{"key": k, "name": char_name(k)} for k in keys])
@@ -695,15 +739,17 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 key = need_key(m[1])
                 return self.send(200, {**self.lib.payload(key), "presets": list_presets(key), "clips": load_clips(key)})
-            return self.send(404, {"error": "não encontrado"})
+            return self.send(404, {"error": "não encontrado", "code": "not_found", "vars": {"what": path}})
         self.guard(run)
 
     def do_POST(self):
         def run():
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 < size <= MAX_BODY or self.headers.get("Content-Type") != "application/json":
-                raise ValueError("pedido inválido")
+                raise MVError("bad_request", "pedido inválido")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/api/lang":
+                return self.send(200, set_lang(body.get("lang")))
             if self.path.startswith("/api/setup/"):
                 if not self.portable:
                     raise LookupError(self.path)
