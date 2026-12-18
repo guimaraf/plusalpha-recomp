@@ -1,6 +1,6 @@
 # Model View
 
-Visualizador 3D dos lutadores, com animações e editor de paletas. Ele lê os modelos do disco do próprio jogador (`PlusAlphaProject/disc-a`) e não precisa do jogo aberto nem de compilação.
+Visualizador 3D dos lutadores, com animações e editor de paletas. Ele lê os modelos do disco do próprio jogador (`PlusAlphaProject/disc-a`) e não precisa do jogo aberto nem de compilação. O Sagat também precisa do disco do EX2 Plus (`PlusAlphaProject/disc-ex2`).
 
 ## Abrir
 
@@ -16,7 +16,7 @@ python -m unittest discover -s tools/tests -p test_model_view.py
 
 ## O que dá para fazer
 
-- **Ver** os 26 lutadores e a Evil Sakura, nas três roupas, com giro, aproximação, modo arame e luz ligada ou desligada.
+- **Ver** os 26 lutadores, a Evil Sakura e o Sagat, nas três roupas, com giro, aproximação, modo arame e luz ligada ou desligada.
 - **Ver as ações com nome:** o seletor "Ação" traz o que o lutador faz no jogo, gravado do próprio jogo:
   - grupos: Movimentos, Golpes normais, Golpes únicos, Especiais, Supers, Arremessos, Defesa e dano e Fim de round;
   - os especiais e supers usam o nome oficial da Command List do jogo ("Hado-Ken (forte)", "Shinku-Tatsumaki");
@@ -30,6 +30,16 @@ python -m unittest discover -s tools/tests -p test_model_view.py
   - "Comparar com a original" mostra os dois modelos lado a lado.
 - **Magias e efeitos:** as paletas da seção 4, com prévia só na textura (a magia não é parte do modelo).
 - **Predefinições:** salvam só as cores alteradas, por lutador.
+
+## Evil Sakura e Sagat
+
+Os dois são variantes que o jogo escolhe com Select (mod Extra Characters), e o Model View os mostra como lutadores à parte.
+
+- **Evil Sakura (`19E`):** o PAC da Sakura com a receita do mod. Os golpes novos aparecem nas ações: teletransporte (`Asyura-Senku`), Hadouken no ar (`Zankuu-Hado-Ken`), Shakunetsu Hadouken (63214 + soco) e os normais trocados (chute fraco `0x201`, chute médio `0x202`, chute forte `0x304` da Blair e soco fraco no ar `0x20B`).
+- **Sagat (`0CS`):** o Sagat do EX2 Plus no slot do Ryu (`0x0C`), convertido na hora por `tools/model_view2/ex2_to_alpha.py`, o mesmo caminho do mod. Malha, textura (as três roupas), esqueleto e animações são os dele; as animações comuns vêm do α. Sem o disco do EX2, ele não aparece e o `--check` o mostra como "pulado". A primeira abertura leva alguns segundos (a conversão fica em cache).
+  - Os ids comuns que o Sagat não tem (por exemplo, o andar do Ryu) são trocados por outros na hora, e a lista vai no dado do lutador como `redirects`, uma lista de pares `[pedido, tocado]`.
+  - Ações e golpes: só os que o Sagat tem no α (Tiger Fake, Tiger Shot, Ground Tiger Shot, Tiger Blow, Tiger Crush, Tiger Cannon, Tiger Raid, Tiger Cyclone, Tiger Storm e Guard Break), com os nomes da Command List do EX2. Os especiais do Ryu não entram.
+  - "Exportar PAC" grava um PAC convertido por roupa editada (`P0C_sagat_roupa1.PAC` a `roupa3`), com as cores dessa roupa e as da magia; sem edição, grava só o da roupa 1. O mod não usa esse arquivo: as cores do Sagat ainda não têm entrega no jogo.
 
 ## Para onde vão os arquivos
 
@@ -57,13 +67,15 @@ As ações vêm de uma gravação feita no jogo, uma vez, por um robô:
 cd PlusAlphaProject
 python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars all
 python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars "0C,19E"
+python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars "19E,0CS"
 ```
 
 No PowerShell, passe a lista **entre aspas**: sem elas, `07` vira `7`, `0D` vira `0` (sufixo decimal) e `19E` vira `19` (notação científica).
 
 - Ele abre o jogo oculto no monitor 1, entra no Versus com o mesmo lutador dos dois lados e executa o plano de `tools/model_view/moves.py`.
 - Usa só entrada de controle e savestates da sessão. O memory card é uma cópia, e os saves ficam intactos.
-- Leva cerca de 4 minutos por lutador, e 2 horas para todos. `19E` é a Evil Sakura, que precisa do mod ligado no build.
+- Leva cerca de 4 minutos por lutador, e 2 horas para todos (`all` inclui `0CS` se o disco do EX2 existir). `19E` é a Evil Sakura e `0CS` é o Sagat, e as duas entram no Versus com Select segurado na célula da Sakura e do Ryu, respectivamente, mais X; o mod precisa estar ligado no build (a gravação confere os contadores `evil_sakura.selected` e `sagat.selected`). O resultado vai para `PL19E.json` e `PL0CS.json`, e o Sagat nunca usa a gravação do Ryu.
+- O plano do Sagat é o comum do α mais os golpes dele (comandos da Command List do EX2: Tiger Cyclone é 236236 + chute no α, e o Ground Tiger Cannon não existe); o da Evil Sakura acrescenta o teletransporte, o Hadouken no ar e o Shakunetsu Hadouken (63214 + soco, três forças).
 - O resultado fica em `PlusAlphaProject/local/model_view/clips/` (fora do Git), e o Model View o lê ao abrir o lutador.
 - Comandos que o código do lutador testa mas que só repetem um golpe normal (no Ryu, "24 + chute" e "456 + soco") são descartados. A lista do que foi descartado fica no próprio arquivo.
 - Especiais e supers partem de um estado com a barra cheia, salvo só quando os dois lutadores voltaram à postura. Se o estado fosse salvo no meio de um golpe (lutador caído ou em dano), nenhum especial sairia daquela sessão.

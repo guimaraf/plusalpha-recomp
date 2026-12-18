@@ -52,16 +52,14 @@ function setEdits(edits) {
 }
 
 // cores que aparecem no modelo, pela area de textura de cada poligono
-function usage(char, s) {
-  if (char.used[s]) return char.used[s];
-  const tex = char.textures[s], used = new Set();
+function raster(char, s, visit) {                // visit(pal, x, y) para cada texel coberto por um poligono
   const tri = (a, b, c, pal) => {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     const e = (p, q, x, y) => ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / area;
     for (let y = Math.min(a[1], b[1], c[1]); y <= Math.max(a[1], b[1], c[1]); y++)
       for (let x = Math.min(a[0], b[0], c[0]); x <= Math.max(a[0], b[0], c[0]); x++) {
         if (area && (e(a, b, x, y) < -.02 || e(b, c, x, y) < -.02 || e(c, a, x, y) < -.02)) continue;
-        used.add(pal * 16 + tex.bytes[y * tex.width + x]);
+        visit(pal, x, y);
       }
   };
   for (const part of char.parts) for (const [, uv, pal] of part) if (pal !== null) {
@@ -72,7 +70,20 @@ function usage(char, s) {
     const [u0, v0, u1, v1] = char.cloth.uv;
     tri([u0, v0], [u1, v0], [u0, v1], char.cloth.pal); tri([u1, v0], [u1, v1], [u0, v1], char.cloth.pal);
   }
+}
+function usage(char, s) {
+  if (char.used[s]) return char.used[s];
+  const tex = char.textures[s], used = new Set();
+  raster(char, s, (pal, x, y) => used.add(pal * 16 + tex.bytes[y * tex.width + x]));
   return char.used[s] = used;
+}
+const NOPAL = 255;
+function texMap(s) {                              // texel -> paleta do poligono que o cobre (NOPAL se nenhum); so para roupas
+  if (s === FX) return null;
+  if (cur.maps[s]) return cur.maps[s];
+  const tex = cur.textures[s], map = new Uint8Array(tex.width * tex.height).fill(NOPAL);
+  raster(cur, s, (pal, x, y) => { const i = y * tex.width + x; if (x >= 0 && y >= 0 && x < tex.width && y < tex.height && map[i] === NOPAL) map[i] = pal; });
+  return cur.maps[s] = map;
 }
 function bodyNames(char) {                        // paleta -> partes do corpo que a usam
   const names = {};
@@ -154,13 +165,82 @@ function drawEditor() {
   }
 }
 const shownPalette = () => selection.size ? [...selection][0] >> 4 : 0;
+// pixels RGBA da textura com as paletas `values`: cada texel usa a paleta do poligono que o cobre (forcePal troca por uma so);
+// `over` e a importacao (alfa 255 = cor propria, 128 = transparente, 0 = paleta)
+function composeTexture(s, values, { over, forcePal } = {}) {
+  const tex = cur.textures[s], map = forcePal === undefined ? texMap(s) : null, n = tex.bytes.length, out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const p = map ? (map[i] === NOPAL ? 0 : map[i]) : forcePal, v = values[p * 16 + tex.bytes[i]] || 0, o = over ? over[i * 4 + 3] : 0;
+    if (o) { if (o > 192) out.set([over[i * 4], over[i * 4 + 1], over[i * 4 + 2], 255], i * 4); }
+    else if (v) out.set([...rgb5(v).map(to8), 255], i * 4);
+  }
+  return out;
+}
 function drawTexture() {
-  const cv = $("texture"), tex = cur.textures[section()], g = cv.getContext("2d"), p = shownPalette();
+  const cv = $("texture"), s = section(), tex = cur.textures[s], g = cv.getContext("2d");
   cv.width = tex.width; cv.height = tex.height;
-  const img = g.createImageData(tex.width, tex.height);
-  const colors = Array.from(pals().slice(p * 16, p * 16 + 16), x => [...rgb5(x).map(to8), x ? 255 : 0]);
-  for (let i = 0; i < tex.bytes.length; i++) img.data.set(colors[tex.bytes[i]], i * 4);
-  g.putImageData(img, 0, 0);
+  const px = composeTexture(s, pals(), { forcePal: s === FX ? shownPalette() : undefined, over: s === FX ? null : cur.w.imp[s]?.over });
+  g.putImageData(new ImageData(px, tex.width, tex.height), 0, 0);
+}
+
+// ------------------------------------------------------------ textura importada (so visual)
+const impOf = () => target === "costume" ? cur.w.imp[sec] : undefined;
+function syncImport() {                           // envia a importacao da roupa atual ao 3D e atualiza botoes e aviso
+  const imp = cur.w.imp[sec], tex = cur.textures[sec];
+  viewer.setOver(imp ? imp.over : null, tex.width, tex.height);
+  $("import-tex").disabled = target !== "costume";
+  $("clear-tex").disabled = !impOf();
+  const info = $("tex-info");
+  info.hidden = !impOf(); info.classList.toggle("warn", Boolean(imp?.over16));
+  info.textContent = imp ? imp.info : "";
+}
+async function readImage(file, tex) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { premultiplyAlpha: "none", colorSpaceConversion: "none" }); }
+  catch { try { bmp = await createImageBitmap(file); } catch { throw new Error("Não consegui ler esta imagem. Use um PNG."); } }
+  if (bmp.width !== tex.width || bmp.height !== tex.height)
+    throw new Error(`A imagem tem ${bmp.width}×${bmp.height}, mas a textura desta roupa tem ${tex.width}×${tex.height}. Edite a textura exportada sem mudar o tamanho.`);
+  const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
+  cv.width = tex.width; cv.height = tex.height; g.drawImage(bmp, 0, 0);
+  bmp.close?.();
+  return g.getImageData(0, 0, tex.width, tex.height).data;
+}
+async function importTexture(file) {
+  if (!cur) return;
+  if (target !== "costume") throw new Error("A importação vale só para as roupas. Volte para a aba Roupa.");
+  const c = cur, s = sec, tex = c.textures[s], img = await readImage(file, tex);
+  if (cur !== c) return;
+  const n = tex.bytes.length, nPal = Math.min(16, c.orig[s].length / 16), bases = [];
+  const same = (cand, i) => {                     // RGB de 8 bits igual, ou os dois transparentes
+    const ia = img[i * 4 + 3] >= 128, ca = cand[i * 4 + 3] > 0;
+    return ia ? ca && cand[i * 4] === img[i * 4] && cand[i * 4 + 1] === img[i * 4 + 1] && cand[i * 4 + 2] === img[i * 4 + 2] : !ca;
+  };
+  const add = (name, cand) => { let hits = 0; for (let i = 0; i < n; i++) if (same(cand, i)) hits++; bases.push({ name, cand, hits }); };
+  add("composta", composeTexture(s, c.orig[s])); add("composta editada", composeTexture(s, c.w.pals[s]));
+  for (let p = 0; p < nPal; p++) { add(`paleta ${p}`, composeTexture(s, c.orig[s], { forcePal: p })); add(`paleta ${p} editada`, composeTexture(s, c.w.pals[s], { forcePal: p })); }
+  const best = bases.reduce((a, b) => b.hits > a.hits ? b : a), whole = best.hits < n * .5, map = texMap(s);
+  const over = new Uint8Array(n * 4), colors = {};
+  let changed = 0;
+  for (let i = 0; i < n; i++) {
+    if (!whole && same(best.cand, i)) continue;
+    changed++;
+    if (img[i * 4 + 3] < 128) { over[i * 4 + 3] = 128; continue; }
+    const c5 = [0, 1, 2].map(k => Math.round(img[i * 4 + k] * 31 / 255));
+    over.set([...c5.map(to8), 255], i * 4);
+    const p = map[i] === NOPAL ? 0 : map[i];
+    (colors[p] ||= new Set()).add(c5[0] | c5[1] << 5 | c5[2] << 10);
+  }
+  const list = Object.keys(colors).map(Number).sort((a, b) => a - b), over16 = list.some(p => colors[p].size > 16);
+  const info = (whole ? "Imagem usada inteira. " : "") + (list.length ? "Cores da importação por paleta: "
+    + list.map(p => `${p}: ${colors[p].size}${colors[p].size > 16 ? " (acima de 16)" : ""}`).join(", ") + ". No jogo cada paleta tem 16 cores." : "A importação não troca nenhuma cor.");
+  c.w.imp[s] = { over, info, over16, name: file.name };
+  if (sec === s) { syncImport(); refresh(); }
+  say(whole ? "A imagem não veio do Model View; ela é usada inteira."
+    : `Textura importada (base: ${best.name}): ${changed} texels diferentes. Só aparece no modelo, nada vai para o jogo.`);
+}
+function clearImport() {
+  if (!impOf()) return;
+  delete cur.w.imp[sec]; syncImport(); refresh(); say("Textura importada removida.");
 }
 
 // ------------------------------------------------------------ edicao
@@ -218,8 +298,11 @@ export function buildTimeline(a) {                // uma entrada por tick do jog
 }
 const byId = id => cur.anims.find(a => a.id === id);
 const animOf = id => { const a = byId(id); return a.same === null ? a : byId(a.same); };
-function timelineOf(id) {
-  if (!cur.timelines.has(id)) cur.timelines.set(id, byId(id) ? buildTimeline(animOf(id)) : null);
+function timelineOf(id) {                         // ids desviados pelo jogo tocam a animacao de destino
+  if (!cur.timelines.has(id)) {
+    const to = cur.redirMap?.get(id), real = to !== undefined && byId(to) ? to : id;
+    cur.timelines.set(id, byId(real) ? buildTimeline(animOf(real)) : null);
+  }
   return cur.timelines.get(id);
 }
 const length = () => clip ? clip.anim.length : timeline.length;
@@ -305,7 +388,8 @@ const load = attempt(async key => {
   const ticket = ++loading, c = await api(`/api/char/${key}`);
   if (ticket !== loading) return;                 // outro lutador foi escolhido enquanto este carregava
   if (cur) commit();
-  c.used = {}; c.orig = {};
+  c.used = {}; c.orig = {}; c.maps = {};
+  c.redirMap = new Map((c.redirects || []).map(([a, b]) => [a, b]));
   for (const s in c.textures) {
     const t = c.textures[s];
     t.bytes = Uint8Array.from(atob(t.texels), x => x.charCodeAt(0));
@@ -313,7 +397,7 @@ const load = attempt(async key => {
   }
   c.bodies = bodyNames(c);
   const fresh = !work.has(key);
-  if (fresh) work.set(key, { pals: Object.fromEntries(Object.entries(c.orig).map(([k, v]) => [k, v.slice()])), undo: [], redo: [], dirty: false });
+  if (fresh) work.set(key, { pals: Object.fromEntries(Object.entries(c.orig).map(([k, v]) => [k, v.slice()])), undo: [], redo: [], dirty: false, imp: {} });
   c.w = work.get(key); cur = c;
   if (fresh) setEdits(c.edits);
   $("title").textContent = c.name; document.title = `${c.name} - Model View`;
@@ -339,7 +423,7 @@ const load = attempt(async key => {
   }).filter(g => g.children.length);
   $("action").replaceChildren(new Option(c.clips ? "Escolha uma ação" : "Ações ainda não gravadas para este lutador", ""), ...groups);
   $("action").disabled = !c.clips;
-  $("mode").value = c.id === 0x16 ? "wire" : "solid";
+  $("mode").value = key === "16" ? "wire" : "solid";
   $("apply-evil").hidden = key !== "19e";
   viewer.setModel(c);
   const still = (c.clips || []).findIndex(k => k.chave === "parado");
@@ -351,7 +435,7 @@ function setSection(s) {
   sec = s; selection = new Set(); anchor = null;
   for (const b of $("costumes").children) b.setAttribute("aria-pressed", +b.dataset.sec === s);
   for (const b of $("target").children) b.setAttribute("aria-pressed", b.dataset.target === target);
-  viewer.setPage(cur.textures[sec]); buildPalettes(); refresh();
+  viewer.setPage(cur.textures[sec]); syncImport(); buildPalettes(); refresh();
 }
 function drawPresets(names) {
   const key = cur.key;
@@ -375,6 +459,19 @@ function drawPresets(names) {
     li.append(open, del);
     return li;
   }));
+}
+function shoot() {                                // desenha um quadro no tamanho pedido, com ou sem fundo, e salva
+  const prev = viewer.args;
+  if (!prev) return;
+  const gl = viewer.gl, cv = $("view"), k = +$("shot-size").value, dpr = window.devicePixelRatio || 1;
+  const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+  const w0 = cv.clientWidth * dpr * k, h0 = cv.clientHeight * dpr * k, f = Math.min(1, max / Math.max(w0, h0));
+  const size = [Math.max(1, Math.floor(w0 * f)), Math.max(1, Math.floor(h0 * f))];
+  const roupa = { 3: 1, 9: 2, 10: 3 }[sec], frame = Math.floor(tick) + 1, name = `${cur.name} roupa ${roupa} quadro ${frame}.png`;
+  viewer.draw({ ...prev, blink: 0 }, { transparent: $("nobg").checked, size });
+  download(cv, name);                               // toBlob copia o bitmap agora, antes de voltar ao tamanho da janela
+  viewer.draw(prev);
+  if (f < 1) say(`Tamanho limitado a ${size[0]}×${size[1]} pelo computador.`);
 }
 function download(canvas, name) {
   canvas.toBlob(b => {
@@ -421,12 +518,24 @@ function wire() {
     const before = snapshot();
     setEdits({}); remember(before); refresh(); say("Cores originais restauradas. Use Desfazer para voltar.");
   };
-  $("shot").onclick = () => download($("view"), `${cur.name}.png`);
+  $("shot").onclick = shoot;
+  $("import-tex").onclick = () => $("tex-file").click();
+  $("tex-file").onchange = attempt(async e => { const f = e.target.files[0]; e.target.value = ""; if (f) await importTexture(f); });
+  $("clear-tex").onclick = clearImport;
+  for (const el of [$("stage"), $("texture")]) {
+    el.ondragover = e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } };
+    el.ondragleave = () => document.body.classList.remove("dropping");
+    el.ondrop = attempt(async e => {
+      e.preventDefault(); document.body.classList.remove("dropping");
+      const f = e.dataTransfer.files[0];
+      if (f) await importTexture(f);
+    });
+  }
   $("save-tex").onclick = () => download($("texture"), `${cur.name} textura.png`);
   $("texture").onclick = e => {
     const t = cur.textures[section()], r = e.target.getBoundingClientRect();
     const x = Math.floor((e.clientX - r.left) * t.width / r.width), y = Math.floor((e.clientY - r.top) * t.height / r.height);
-    const i = shownPalette() * 16 + t.bytes[y * t.width + x];
+    const map = texMap(section()), at = y * t.width + x, i = (map ? (map[at] === NOPAL ? 0 : map[at]) : shownPalette()) * 16 + t.bytes[at];
     if (pals()[i]) select([i], e.ctrlKey);
   };
   $("save-form").onsubmit = attempt(async e => {

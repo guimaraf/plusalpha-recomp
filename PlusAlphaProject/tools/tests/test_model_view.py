@@ -19,6 +19,9 @@ import model_view as M  # noqa: E402
 import moves as MV  # noqa: E402
 import record_moves as RM  # noqa: E402
 
+SAGAT_READY = M.DISC.is_file() and M.DISC_EX2.is_file()
+RYU_NAMES = ("Hado-Ken", "Shoryu-Ken", "Tatsumaki", "Shinku-Hado-Ken", "Shinku-Tatsumaki", "Sempu-Kyaku")
+
 
 def tri_textured(clut, n=1):
     """Grupo de triangulos texturizados (0x24) com terminador."""
@@ -147,7 +150,7 @@ class RealDisc(unittest.TestCase):
         cls.lib = M.Library()
 
     def test_every_fighter_decodes(self):
-        for key in M.KEYS:
+        for key in self.lib.keys():
             with self.subTest(key):
                 p = self.lib.payload(key)
                 count = len(p["parts"])
@@ -177,8 +180,18 @@ class RealDisc(unittest.TestCase):
         names = {a["nome"] for a in MV.plan(exe, self.lib.read("OVL/PL0C_1.OVL"), 0x0C)}
         self.assertTrue({"Pulo vertical", "Hado-Ken (fraco)", "Shoryu-Ken (forte)", "Shinku-Hado-Ken (fraco)",
                          "Sempu-Kyaku"} <= names)
-        self.assertEqual([a["nome"] for a in RM.evil_actions(exe)][::3],
-                         ["Asyura-Senku(forwards) (socos)", "Asyura-Senku(backwards) (chutes)", "Zankuu-Hado-Ken (forte)"])
+        evil = RM.evil_actions(exe)
+        self.assertEqual([a["nome"] for a in evil][::3],
+                         ["Asyura-Senku(forwards) (socos)", "Asyura-Senku(backwards) (chutes)", "Zankuu-Hado-Ken (forte)",
+                          "Shakunetsu-Hado-Ken (forte)"])
+        shk = [a for a in evil if a["nome"].startswith("Shakunetsu")]
+        self.assertEqual([a["nome"] for a in shk], [f"Shakunetsu-Hado-Ken ({f})" for f in ("fraco", "médio", "forte")])
+        for a, b in zip(shk, ("LP", "MP", "HP")):
+            self.assertEqual([d for d, _btn, _n in a["passos"]][:5], [6, 3, 2, 1, 4])      # 63214
+            self.assertIn(b, [x for _d, btn, _n in a["passos"] for x in btn])
+            self.assertEqual((a["grupo"], a["estado"], a["comando"]), ("Especiais", "barra", "63214 + soco"))
+        self.assertEqual(len({a["chave"] for a in MV.plan(exe, self.lib.read("OVL/PL19_1.OVL"), 0x19) + evil}),
+                         len(MV.plan(exe, self.lib.read("OVL/PL19_1.OVL"), 0x19)) + len(evil))
 
     def test_common_banks_are_the_same_in_every_stage(self):
         def banks(name):
@@ -208,6 +221,215 @@ class RealDisc(unittest.TestCase):
                     M.apply_evil({3: {6 * 16: 1}})
                 self.assertEqual(M.apply_evil({}), 0)
                 self.assertFalse(path.exists())
+
+
+class Variants(unittest.TestCase):
+    def test_keys_of_the_recorder(self):
+        self.assertEqual(RM.parse_key("19E")[:2], ("19E", 0x19))
+        self.assertEqual(RM.parse_key("0cs")[:2], ("0CS", 0x0C))
+        self.assertEqual(RM.parse_key("0E")[:2], ("0E", 0x0E))                 # Chun-Li, nao e variante
+        self.assertIsNone(RM.parse_key("0E")[2])
+        self.assertEqual(RM.parse_key("e")[:2], ("0E", 0x0E))
+        self.assertEqual(RM.parse_key("7")[:2], ("07", 7))
+        self.assertEqual(RM.parse_key(" 0C ")[:2], ("0C", 0x0C))
+        self.assertEqual(RM.parse_key("19E")[2]["contador"], "evil_sakura.selected")
+        self.assertEqual(RM.parse_key("0CS")[2]["contador"], "sagat.selected")
+        for bad in ("1A", "ZZ", "0CE", "19S", "123"):
+            with self.assertRaises(ValueError):
+                RM.parse_key(bad)
+
+    def test_sagat_key_and_clips(self):
+        self.assertIn(M.SAGAT_KEY, M.KEYS)
+        self.assertEqual(M.need_key("0cs"), "0cs")
+        self.assertEqual(M.char_name("0cs"), "Sagat")
+        self.assertEqual(M.char_name("19e"), "Evil Sakura")
+        self.assertEqual(M.char_name("0c"), "Ryu")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "DATA", Path(tmp)):
+            clips = Path(tmp) / "clips"
+            clips.mkdir()
+            (clips / "PL0C.json").write_text(json.dumps({"clips": [{"nome": "Hado-Ken"}]}), encoding="utf-8")
+            (clips / "PL19.json").write_text(json.dumps({"clips": [{"nome": "Sakura"}]}), encoding="utf-8")
+            self.assertIsNone(M.load_clips("0cs"))                           # nunca a gravacao do Ryu
+            self.assertEqual(M.load_clips("19e")["clips"][0]["nome"], "Sakura")        # a Evil Sakura cai na da Sakura
+            (clips / "PL0CS.json").write_text(json.dumps({"clips": [{"nome": "Tiger Shot"}]}), encoding="utf-8")
+            self.assertEqual(M.load_clips("0cs")["clips"][0]["nome"], "Tiger Shot")
+
+    def test_sagat_hidden_without_the_ex2_disc(self):
+        lib = M.Library(disc_ex2=Path(tempfile.gettempdir()) / "nao-existe.bin")
+        self.assertNotIn("0cs", lib.keys())
+        self.assertIn("19e", lib.keys())
+
+    def test_pose_tokens_become_real_poses(self):
+        A = M.ex2_to_alpha().A
+        pose = bytes(range(1, 83))
+        # um registro de dois quadros e um terminador "para": cabecalho de 8 bytes, 8 bytes por quadro
+        rec = struct.pack("<HHI", 1, 0, 0) + struct.pack("<HBBI", 4, 0, 0, A.POSE_TOKEN | 0) \
+            + struct.pack("<HBBI", 4, 0x17, 0, A.POSE_TOKEN | 1) + struct.pack("<HBBI", 0, 0, 0, 0x08000000)
+        sec0 = struct.pack("<2I", 8, A.INDEX_END) + rec
+        poses = [pose, pose[:79][::-1]]               # primeiro quadro: posicao em s16 (6 bytes); o segundo, s8 (3)
+        bank = M.materialize_bank(sec0, poses)
+        (anim,) = F.decode_bank(bank, 0, 0x300)
+        self.assertEqual([f["h"] for f in anim["frames"]], [[0, 0], [1, 7]])
+        self.assertEqual(anim["frames"][0]["rot"], F.decode_angles(poses[0], 6))
+        self.assertEqual(anim["frames"][1]["rot"], F.decode_angles(poses[1], 3))
+        self.assertEqual(anim["end"], "stop")
+
+
+@unittest.skipUnless(SAGAT_READY, "discos do alpha e do EX2 ausentes")
+class SagatInModelView(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lib = M.Library()
+        cls.p = cls.lib.payload("0cs")
+        cls.sg = cls.lib.sagat()
+
+    def test_disc_constant_matches_the_converter(self):
+        self.assertEqual(M.DISC_EX2, M.ex2_to_alpha().DISC_E)
+
+    def test_payload_has_three_costumes_and_the_slot_skeleton(self):
+        p = self.p
+        self.assertEqual((p["key"], p["id"], p["name"], p["cloth"], p["edits"]), ("0cs", 0x0C, "Sagat", None, {}))
+        self.assertIn("0cs", self.lib.keys())
+        self.assertEqual(sorted(p["textures"]), sorted((*F.COSTUMES, F.FX_SECTION)))
+        for sec in F.COSTUMES:
+            t = p["textures"][sec]
+            self.assertEqual((t["width"], t["height"], len(t["palettes"])), (256, 256, 256))
+            self.assertEqual(len(base64_bytes(t["texels"])), 256 * 256)
+        # as roupas tem paletas diferentes (cada build leva so a TIM da propria roupa)
+        pals = [p["textures"][s]["palettes"] for s in F.COSTUMES]
+        self.assertNotEqual(pals[0], pals[1])
+        self.assertNotEqual(pals[1], pals[2])
+        self.assertEqual(len(p["parts"]), 20)
+        self.assertGreater(sum(map(len, p["parts"])), 500)
+        ryu = F.decode_skeleton(self.lib.read("SLUS_005.48"), 0x0C)
+        self.assertEqual(len(p["bones"]), len(ryu))
+        self.assertEqual([(b["parent"], b["part"]) for b in p["bones"]], [(b["parent"], b["part"]) for b in ryu])
+        self.assertTrue(all(b["part"] is None or b["part"] < len(p["parts"]) for b in p["bones"]))
+
+    def test_joint_skin_matches_the_plugin_and_the_stance(self):
+        """Pele das juntas: um vertice dinamico por vertice de triangulo da pele que segue outro osso que o do bloco
+        (ex2_fighter.c, skin_add), e na postura a posicao recalculada coincide com a estatica."""
+        T = M.ex2_to_alpha()
+        sg, rows = self.sg, self.p["skin"]
+        ex2_pac = self.lib.read_ex2(T.X.pac_path(M.SAGAT_EX2_ID))
+        bones = self.p["bones"]
+        bone_parts = list(F.exe_at(self.lib.read("SLUS_005.48"), F.BONE_PARTS, f"{len(bones)}B"))
+        stance = next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == T.STANCE)["frames"][0]
+        mats = T.pose_matrices(bones, stance)
+        expected = 0
+        for _pal, _uvs, verts in T.X.decode_mesh(ex2_pac)[1]:
+            used = {v[0] for v in verts}
+            target = min(used, key=lambda b: (bone_parts[b] == 0xFF, T.depth(bones, b), b))      # como no plugin
+            expected += sum(v[0] != target for v in verts)
+        self.assertGreater(expected, 100)
+        self.assertEqual(len(rows), expected)
+        self.assertEqual(len({(r[0], r[1], r[2]) for r in rows}), len(rows))                     # sem repeticao
+        for part, poly, k, target, src, x, y, z, nx, ny, nz in rows:
+            self.assertNotEqual(src, target)
+            self.assertEqual(bones[target]["part"], part)
+            code, _uvs, _pal, _cols, verts, norms = sg["parts"][part][poly]
+            self.assertEqual((code, len(verts)), (0x34, 3))
+            there = T.apply(T.mul(T.inverse(mats[target]), mats[src]), (x, y, z))
+            for got, want in zip(there, verts[k]):
+                self.assertAlmostEqual(got, want, delta=1.0)
+            back = T.apply(T.mul(T.inverse(mats[target]), mats[src]), (nx, ny, nz), translate=False)
+            for got, want in zip(back, norms[k]):
+                self.assertAlmostEqual(got, want, delta=2.0)
+        json.dumps(self.p["skin"])
+        self.assertNotIn("skin", self.lib.payload("0c"))                                        # os outros nao mudam
+
+    def test_skeleton_offsets_are_sagats(self):
+        T = M.ex2_to_alpha()
+        sag = T.X.decode_skeleton(self.lib.read_ex2(T.EXE_E), 0x16)
+        self.assertEqual([b["offset"] for b in self.p["bones"]], [b["offset"] for b in sag])
+        ryu = F.decode_skeleton(self.lib.read("SLUS_005.48"), 0x0C)
+        self.assertNotEqual([b["offset"] for b in self.p["bones"]], [b["offset"] for b in ryu])
+
+    def test_bank_matches_decode_tokens_frame_by_frame(self):
+        A = M.ex2_to_alpha().A
+        pac, info = self.sg["pacs"][0], self.sg["infos"][0]
+        table = M.pac_sections(pac)
+        tokens = {a["id"]: a for a in A.decode_tokens(pac[table[0]:table[1]], info["poses"])}
+        anims = {a["id"]: a for a in self.sg["anims"]}
+        self.assertEqual(set(tokens), set(anims))
+        real = 0
+        for i, a in anims.items():
+            t = tokens[i]
+            if a["same"] is not None:
+                self.assertEqual(tokens[a["same"]]["frames"], t["frames"], hex(i))
+                continue
+            real += 1
+            self.assertEqual(len(a["frames"]), len(t["frames"]), hex(i))
+            self.assertEqual(a["interp"], bool(t["flags"] & 2))
+            self.assertEqual(a["move"], bool(t["flags"] & 1))
+            self.assertEqual(a["end"], {0x08000000: "stop", 0x08000001: "loop", 0x08000002: "jump"}[t["end"]])
+            self.assertEqual(a["target"], t["target"])
+            move = 6 if a["move"] else 0
+            for k, (f, (dur, hands, data)) in enumerate(zip(a["frames"], t["frames"])):
+                self.assertEqual(f["h"], [hands >> 4, hands & 15], (hex(i), k))
+                self.assertEqual(f["t"], dur if a["interp"] else 1)
+                skip = (move + 6) if k == 0 else (move // 2 + 3)
+                self.assertEqual(f["rot"], F.decode_angles(data, skip), (hex(i), k))
+                fmt = ">3h" if k == 0 else ">3b"
+                size = struct.calcsize(fmt)
+                self.assertEqual(f["root"], list(struct.unpack_from(fmt, data, 0)) if a["move"] else [0, 0, 0])
+                self.assertEqual(f["pos"], list(struct.unpack_from(fmt, data, size if a["move"] else 0)))
+        self.assertGreater(real, 50)
+
+    def test_payload_animations_and_redirects(self):
+        ids = [a["id"] for a in self.p["anims"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn(0x100, ids)
+        self.assertIn(0x300, ids)
+        self.assertIn(0x317, ids)                                   # Tiger Shot
+        common = {a["id"] for a in F.decode_common(self.lib.read("STG2/S00D.PAC"))}
+        self.assertTrue(common <= set(ids))
+        r = self.p["redirects"]
+        self.assertTrue(r and all(isinstance(x, list) and len(x) == 2 and all(isinstance(v, int) for v in x) for x in r))
+        self.assertEqual(r, sorted(r))
+        self.assertEqual(dict(map(tuple, r)), self.sg["infos"][0]["redirects"])
+        json.dumps(self.p)                                          # tudo serializavel
+        for a in self.p["anims"]:
+            for f in a.get("frames", []):
+                for value, base in zip(f["h"], F.HAND_BASE):
+                    self.assertLess(base + value if value < 4 else value, len(self.p["parts"]))
+
+    def test_export_writes_one_pac_per_edited_costume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = M.export_sagat(self.sg, {F.COSTUMES[1]: {5: 0x1234}, F.FX_SECTION: {2: 0x4321}}, Path(tmp))
+            self.assertEqual([Path(x).name for x in paths], ["P0C_sagat_roupa2.PAC"])
+            out, base = Path(paths[0]).read_bytes(), self.sg["pacs"][1]
+            clut3, clut4 = F.tim_layout(base, 3)[0], F.tim_layout(base, 4)[0]
+            self.assertEqual([i for i in range(len(base)) if base[i] != out[i]],
+                             [clut3 + 10, clut3 + 11, clut4 + 4, clut4 + 5])
+            self.assertEqual(len(M.export_sagat(self.sg, {}, Path(tmp))), 1)
+
+    def test_plan_has_sagats_moves_and_none_of_ryus(self):
+        acts = RM.sagat_actions(self.lib)
+        keys = [a["chave"] for a in acts]
+        self.assertEqual(len(keys), len(set(keys)))
+        names = {a["nome"].rsplit(" (", 1)[0]: a for a in acts}
+        want = {"Tiger Fake": "421 + soco", "Tiger Shot": "236 + soco", "Ground Tiger Shot": "236 + chute",
+                "Tiger Blow": "623 + soco", "Tiger Crush": "623 + chute", "Tiger Cannon": "236236 + soco",
+                "Tiger Raid": "214214 + chute", "Tiger Cyclone": "236236 + chute",
+                "Tiger Storm": "236236 + 3 socos (nível 3)"}
+        for name, cmd in want.items():
+            self.assertEqual(names[name]["comando"], cmd, name)
+            self.assertEqual(names[name]["estado"], "barra")
+        self.assertIn("Guard Break", names)
+        self.assertNotIn("Ground Tiger Cannon", names)
+        self.assertNotIn("Excel", " ".join(names))
+        for a in acts:
+            for ryu in RYU_NAMES:
+                self.assertNotIn(ryu, a["nome"])
+        self.assertTrue({"Pulo vertical", "Parado", "Arremesso para a frente (MP)"} <= {a["nome"] for a in acts})
+        self.assertEqual({a["nome"].rsplit(" (", 1)[0] for a in acts if a["grupo"] == "Supers"},
+                         {"Tiger Cannon", "Tiger Raid", "Tiger Cyclone", "Tiger Storm"})
+
+
+def base64_bytes(text):
+    import base64
+    return base64.b64decode(text)
 
 
 if __name__ == "__main__":

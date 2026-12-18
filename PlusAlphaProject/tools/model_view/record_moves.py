@@ -8,11 +8,15 @@ rotacao dos dois lutadores. Usa so entrada de controle e savestates da propria s
 uma copia, como em overlay_sweep.py.
 
   python record_moves.py --build-dir build-auto-20261215-152207 --chars 0C
-  python record_moves.py --build-dir build-auto-20261215-152207 --chars all      (os 26 e a Evil Sakura)
-  python record_moves.py --build-dir build-auto-20261215-152207 --chars 19E      (so a Evil Sakura; o mod
-                                                                                  precisa estar ligado)
+  python record_moves.py --build-dir build-auto-20261215-152207 --chars all      (os 26, a Evil Sakura e, com o
+                                                                                  disco do EX2, o Sagat)
+  python record_moves.py --build-dir build-auto-20261215-152207 --chars "19E,0CS"
+                                                      (19E = Evil Sakura, 0CS = Sagat no slot do Ryu; as duas
+                                                       variantes entram pelo Select e o mod precisa estar ligado)
 
-Saida: PlusAlphaProject/local/model_view/clips/PLxx.json e PL19E.json (lidas pelo Model View).
+Saida: PlusAlphaProject/local/model_view/clips/PLxx.json, PL19E.json e PL0CS.json (lidas pelo Model View); os clips
+crus, sem descarte, ficam em relatorios/model_view/gravacao/<data>/PLxx_bruto.json. No PowerShell, a lista vai entre
+aspas ("19E" vira notacao cientifica sem elas).
 """
 import argparse
 import json
@@ -146,7 +150,8 @@ def side_label(action, side):
 
 
 def evil_actions(exe):
-    """Golpes que o mod da Evil Sakura acrescenta, com os nomes das listas do Evil Ryu e do Akuma."""
+    """Golpes que o mod da Evil Sakura acrescenta, com os nomes das listas do Evil Ryu e do Akuma: teletransporte,
+    Hadouken no ar e Shakunetsu Hadouken."""
     def named(char_id, sig):
         return next(m["nome"] for m in MV.movelist(exe, char_id) if MV.glyph_signature(m["icones"]) == sig)
     out = []
@@ -160,12 +165,44 @@ def evil_actions(exe):
         out.append(MV.action(f"evil_ar{b}", f"{air} ({MV.STRENGTH[b[0]]})", "Especiais",
                              [(9, [], 4), (5, [], 8)] + MV.motion_steps((2, 3, 6), [b], 2), 110, slot="barra",
                              command="no ar, 236 + soco"))
-    return out
+    return out + shakunetsu_actions(exe)
 
 
-def enter_evil(sw):
-    """Versus com a Evil Sakura nos dois lados: Select segurado na Sakura e Select + X (evil_sakura.c)."""
-    cell = OS.CELLS[0x19]
+def shakunetsu_actions(exe):
+    """Shakunetsu Hadouken da Evil Sakura (63214 + soco, no chao), com o nome da lista do Akuma."""
+    name = next(m["nome"] for m in MV.movelist(exe, 0x10) if MV.glyph_signature(m["icones"]) == (False, "63214", "P"))
+    return [MV.action(f"evil_shk{b}", f"{name} ({MV.STRENGTH[b[0]]})", "Especiais",
+                      MV.motion_steps((6, 3, 2, 1, 4), [b], 2), 150, slot="barra", command="63214 + soco")
+            for b in ("LP", "MP", "HP")]
+
+
+def sagat_actions(lib):
+    """Plano do Sagat: comuns do alpha + golpes dele (nomes e comandos da Command List do disco do EX2)."""
+    M.ex2_to_alpha()                          # poe tools/model_view2 no caminho de importacao
+    import ex2_moves as EM
+    return MV.sagat_plan(EM.decode_movelists(lib.read_ex2(EM.OVL_FILE))[M.SAGAT_EX2_ID])
+
+
+# Variantes entradas pelo Select (extra_characters.c, es_picking/confirm): Select segurado na celula do lutador e
+# qualquer botao; o plugin conta a escolha em "<variante>.selected". A celula e a do lutador do slot.
+VARIANTS = {"19E": {"nome": "Evil Sakura", "slot": 0x19, "contador": "evil_sakura.selected", "key": "19E"},
+            "0CS": {"nome": "Sagat", "slot": 0x0C, "contador": "sagat.selected", "key": "0CS"}}
+
+
+def parse_key(text):
+    """'19E' -> (0x19, variante); '0CS' -> (0x0C, variante); '0E' e a Chun-Li (nao e variante); '7' -> '07'."""
+    key = text.strip().upper()
+    key = key if key in VARIANTS else key.zfill(2)
+    if key in VARIANTS:
+        return key, VARIANTS[key]["slot"], VARIANTS[key]
+    if not (len(key) == 2 and all(c in "0123456789ABCDEF" for c in key) and int(key, 16) < len(M.NAMES)):
+        raise ValueError(f"lutador '{text}' desconhecido (use 00 a 19, 19E ou 0CS)")
+    return key, int(key, 16), None
+
+
+def enter_variant(sw, variant):
+    """Versus com a variante nos dois lados: Select segurado na celula do lutador do slot e Select + X."""
+    cell = OS.CELLS[variant["slot"]]
     sw.cmd("turbo", enabled=0)
     sw.cmd("clear_input")
     sw.s.savestate("load", OS.SLOT_MENU)
@@ -192,8 +229,8 @@ def enter_evil(sw):
         sw.wait(20)
     sw.wait(380)
     counters = sw.cmd("mod_counters")
-    if (sw.u8(BC.ADDR_P1_ID), sw.u8(BC.ADDR_P2_ID)) != (0x19, 0x19) or "evil_sakura.selected" not in json.dumps(counters):
-        raise RuntimeError(f"Evil Sakura nao entrou: {counters}")
+    if (sw.u8(BC.ADDR_P1_ID), sw.u8(BC.ADDR_P2_ID)) != (variant["slot"],) * 2 or variant["contador"] not in json.dumps(counters):
+        raise RuntimeError(f"{variant['nome']} nao entrou: {counters}")
     sw.s.savestate("save", OS.SLOT_FIGHT)
 
 
@@ -229,23 +266,30 @@ def charge_gauge(rec, cid):
     return saved
 
 
-def record_char(rec, cid, deadline, evil=False):
+def record_char(rec, cid, deadline, variant=None):
+    """Grava um lutador; `variant` e uma entrada de VARIANTS (Evil Sakura, Sagat) ou None."""
     sw = rec.sw
     lib = M.Library()
     exe, ovl = lib.read("SLUS_005.48"), lib.read(f"OVL/PL{cid:02X}_1.OVL")
-    acts = MV.plan(exe, ovl, cid) + (evil_actions(exe) if evil else [])
-    if evil:
-        mem, base, *_ = lib.evil()
-        anims = F.decode_anims(mem, base)
+    evil, sagat = variant is VARIANTS["19E"], variant is VARIANTS["0CS"]
+    if sagat:
+        acts = sagat_actions(lib)             # os golpes do Ryu ficam de fora: o slot e dele, os especiais nao
+        sg = lib.sagat()
+        anims = sg["anims"] + sg["common"]
     else:
-        anims = F.decode_anims(lib.pac(f"{cid:02x}"))
-    anims += F.decode_common(lib.read("STG2/S00D.PAC"))
+        acts = MV.plan(exe, ovl, cid) + (evil_actions(exe) if evil else [])
+        if evil:
+            mem, base, *_ = lib.evil()
+            anims = F.decode_anims(mem, base)
+        else:
+            anims = F.decode_anims(lib.pac(f"{cid:02x}"))
+        anims += F.decode_common(lib.read("STG2/S00D.PAC"))
     valid = {a["id"] for a in anims}
     clips = []
     t0 = time.time()
     rec.watch_all()
-    if evil:
-        enter_evil(sw)
+    if variant:
+        enter_variant(sw, variant)
     else:
         sw.enter_versus(cid)
     sw.cmd("turbo", enabled=1)
@@ -316,7 +360,7 @@ def record_char(rec, cid, deadline, evil=False):
         if sw.decided():
             break
     sw.cmd("turbo", enabled=0)
-    raw = sw.out / f"PL{cid:02X}{'E' if evil else ''}_bruto.json"     # tudo, inclusive o descartado
+    raw = sw.out / f"PL{variant['key'] if variant else f'{cid:02X}'}_bruto.json"     # tudo, inclusive o descartado
     raw.write_text(json.dumps({"postura": sorted(rest), "clips": clips}, separators=(",", ":"), ensure_ascii=False),
                    encoding="utf-8")
     clips, gone = drop_repeats(clips, rest)
@@ -328,12 +372,19 @@ def record_char(rec, cid, deadline, evil=False):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build-dir", required=True)
-    ap.add_argument("--chars", default="0C", help="ids em hexadecimal separados por virgula, ou all")
+    ap.add_argument("--chars", default="0C", help="ids em hexadecimal separados por virgula (19E = Evil Sakura, "
+                    "0CS = Sagat), ou all; no PowerShell, entre aspas")
     ap.add_argument("--minutes", type=float, default=25, help="limite por lutador")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    chars = [f"{i:02X}" for i in range(26)] + ["19E"] if args.chars == "all" else [c.strip().upper().zfill(2) for c in args.chars.split(",")]
+    lib = M.Library()
+    chars = ([f"{i:02X}" for i in range(26)] + ["19E"] + (["0CS"] if lib.has_ex2() else [])
+             if args.chars == "all" else [c for c in args.chars.split(",") if c.strip()])
+    parsed = [parse_key(c) for c in chars]
+    if any(v is VARIANTS["0CS"] for _k, _c, v in parsed) and not lib.has_ex2():
+        print(f"Sagat precisa do disco do EX2: {lib.disc_ex2}")
+        return 1
     build = AS.resolve_build_dir(args.build_dir)
     evidence = EVIDENCE / time.strftime("%Y%m%d-%H%M%S")
     evidence.mkdir(parents=True, exist_ok=True)
@@ -345,19 +396,18 @@ def main(argv=None):
     try:
         sw.start(AS.pick_monitor1(AS.Win().monitors()))
         sw.game_option([(1, "left", 8), (2, "left", 5)])
-        for key in chars:
-            cid, evil = int(key[:2], 16), len(key) == 3 and key.endswith("E")    # 19E; 0E e a Chun-Li
+        for key, cid, variant in parsed:
             name = f"PL{key}"
-            print(f"{name} {'Evil Sakura' if evil else M.NAMES[cid]}", flush=True)
+            print(f"{name} {variant['nome'] if variant else M.NAMES[cid]}", flush=True)
             t = time.time()
             try:
-                clips, rest, gone = record_char(rec, cid, t + args.minutes * 60, evil)
+                clips, rest, gone = record_char(rec, cid, t + args.minutes * 60, variant)
             except Exception as exc:  # noqa: BLE001 - registra e segue para o proximo lutador
                 print(f"  FALHOU: {exc!r}", flush=True)
                 print(traceback.format_exc(), flush=True)
                 summary[name] = {"erro": repr(exc)}
                 continue
-            data = {"lutador": cid, "evil": evil, "versao": 1, "postura": rest, "descartados": gone, "clips": clips}
+            data = {"lutador": cid, "evil": key == "19E", "variante": key if variant else None, "versao": 1, "postura": rest, "descartados": gone, "clips": clips}
             (OUT / f"{name}.json").write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
             anims = sorted({a for c in clips for a in c["anim"]})
             summary[name] = {"clips": len(clips), "animacoes": len(anims), "segundos": round(time.time() - t)}

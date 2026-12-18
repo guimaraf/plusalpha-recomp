@@ -10,7 +10,7 @@ void main(){ vec4 w=uBone*vec4(pos,1.); gl_Position=uView*w; vUv=uv; vPal=pal; v
 // uPass: 0 cores, 1 leitura de paleta e indice, 2 linhas do arame
 const FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uPage, uPals; uniform vec3 uLight; uniform float uLit, uBlink; uniform int uPass;
+uniform sampler2D uPage, uPals, uOver; uniform vec3 uLight; uniform float uLit, uBlink; uniform int uPass, uUseOver;
 in vec2 vUv; flat in float vPal; in vec3 vCol; in vec3 vN; out vec4 o;
 void main(){
   vec3 c=vCol; int idx=0; int p=int(vPal+.5); float sel=0.;
@@ -19,6 +19,10 @@ void main(){
     vec4 t=texelFetch(uPals, ivec2(idx,p),0);
     if(t.a<.1) discard;
     c=t.rgb; sel=t.a<.9?1.:0.;
+    if(uUseOver==1){                       // textura importada: alfa 255 = cor propria, 128 = transparente, 0 = usa a paleta
+      vec4 q=texelFetch(uOver, ivec2(clamp(vUv,vec2(0.),vec2(255.))),0);
+      if(q.a>.1){ if(q.a<.75) discard; c=q.rgb; sel=0.; }
+    }
   }
   if(uPass==1){ o=vec4(float(p)/255.,float(idx)/255.,1.,1.); return; }
   if(uPass==2){ o=vec4(uBlink>.5?vec3(.95,.75,.3):vec3(.04,.05,.06),1.); return; }
@@ -51,6 +55,33 @@ export function skin(bones, pose, place = null) {   // pose: {pos, root, rot}; p
     out.push(i ? mul(out[b.parent], m) : place ? mul(place, m) : m);
   });
   return out;
+}
+
+// Inversa de uma matriz rigida (rotacao + translacao), por coluna.
+function rigidInverse(m) {
+  const o = new Float32Array(16);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) o[c * 4 + r] = m[r * 4 + c];
+    o[12 + r] = -(m[r * 4] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]);
+  }
+  o[15] = 1;
+  return o;
+}
+
+// Pele das juntas (so lutadores do EX2): vertices que seguem outro osso que o do bloco, recalculados a cada quadro
+// como o jogo faz. Cada linha de skin: [parte, poligono, vertice, osso-alvo, osso, x, y, z, nx, ny, nz], com a
+// posicao e a normal no espaco do osso de origem; o resultado vai para o espaco do osso-alvo (o da parte).
+function skinVertices(rows, base, data, matrices) {
+  const links = new Map();
+  for (const [part, poly, k, target, src, x, y, z, nx, ny, nz] of rows) {
+    const id = target * 64 + src;
+    if (!links.has(id)) links.set(id, mul(rigidInverse(matrices[target]), matrices[src]));
+    const m = links.get(id), o = base[part][poly] + k, at = o * 12;
+    for (let r = 0; r < 3; r++) {
+      data[at + r] = m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r];
+      data[at + 3 + r] = m[r] * nx + m[4 + r] * ny + m[8 + r] * nz;
+    }
+  }
 }
 
 // Panos que o jogo monta por codigo: faixas entre aneis de pontos [osso, x, y, z], 2 triangulos por gomo.
@@ -86,7 +117,7 @@ function clothVertices(cloth, matrices) {
 export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
-    const gl = this.gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+    const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("Este computador não oferece WebGL 2, necessário para o modelo 3D.");
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
@@ -97,10 +128,11 @@ export class Viewer {
     }
     gl.linkProgram(prog); gl.useProgram(prog);
     this.u = {};
-    for (const n of ["uBone", "uView", "uPage", "uPals", "uLight", "uLit", "uBlink", "uPass"]) this.u[n] = gl.getUniformLocation(prog, n);
-    gl.uniform1i(this.u.uPage, 0); gl.uniform1i(this.u.uPals, 1);
+    for (const n of ["uBone", "uView", "uPage", "uPals", "uLight", "uLit", "uBlink", "uPass", "uOver", "uUseOver"]) this.u[n] = gl.getUniformLocation(prog, n);
+    gl.uniform1i(this.u.uPage, 0); gl.uniform1i(this.u.uPals, 1); gl.uniform1i(this.u.uOver, 2);
     this.page = this.texture();
     this.pals = [this.texture(), this.texture()];            // [editada, original]
+    this.over = this.texture(); this.hasOver = false;        // textura importada (so visual), RGBA do tamanho da pagina
     this.floor = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
     this.cloth = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
     this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer();
@@ -138,10 +170,13 @@ export class Viewer {
   setModel(model) {
     const gl = this.gl, v = [], tri = [], line = [];
     this.model = model;
+    this.polyBase = [];
     this.ranges = model.parts.map(prims => {
-      const t0 = tri.length, l0 = line.length;
+      const t0 = tri.length, l0 = line.length, bases = [];
+      this.polyBase.push(bases);
       for (const [, uvs, pal, cols, verts, norms] of prims) {
         const b = v.length / 12, n = verts.length;
+        bases.push(b);
         for (let i = 0; i < n; i++) v.push(...verts[i], ...norms[i], ...(uvs[i] ? [uvs[i][0] + .5, uvs[i][1] + .5] : [0, 0]),
           pal === null ? 99 : pal, ...(cols[i] || [0, 0, 0]).map(c => c / 255));
         tri.push(b, b + 1, b + 2);
@@ -150,7 +185,8 @@ export class Viewer {
       }
       return { t0, tn: tri.length - t0, l0, ln: line.length - l0 };
     });
-    this.layout(this.vao, this.vbo, v);
+    this.vdata = new Float32Array(v);
+    this.layout(this.vao, this.vbo, this.vdata);
     this.lineBase = tri.length;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([...tri, ...line]), gl.STATIC_DRAW);
@@ -160,6 +196,15 @@ export class Viewer {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.page); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, tex.width, tex.height, 0, gl.RED, gl.UNSIGNED_BYTE, tex.bytes);
+  }
+
+  setOver(rgba, w, h) {                           // rgba nulo remove a importacao
+    const gl = this.gl;
+    this.hasOver = Boolean(rgba);
+    if (!rgba) return;
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.over); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   setPalette(slot, rgba) {
@@ -188,17 +233,24 @@ export class Viewer {
     return this.last.compare ? [[1, -.5], [0, .5]] : [[0, 0]];
   }
 
-  draw({ matrices, hands, mode, lit, blink, compare }) {
+  // opts: { transparent: fundo com alfa 0 e sem piso, size: [w, h] em pixels } para exportar imagens
+  draw(args, opts = {}) {
+    const { matrices, hands, mode, lit, blink, compare } = this.args = args;
     const gl = this.gl, c = this.canvas, dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+    const w = opts.size ? opts.size[0] : Math.max(1, Math.round(c.clientWidth * dpr)), h = opts.size ? opts.size[1] : Math.max(1, Math.round(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     this.last = { matrices, hands, compare };
+    if (this.model.skin && this.model.skin.length) {
+      skinVertices(this.model.skin, this.polyBase, this.vdata, matrices);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vdata);
+    }
     if (this.model.cloth) {
       const v = clothVertices(this.model.cloth, matrices);
       this.cloth.count = v.length / 12; this.layout(this.cloth.vao, this.cloth.buf, v);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-    gl.clearColor(.087, .094, .11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (opts.transparent) gl.clearColor(0, 0, 0, 0); else gl.clearColor(.087, .094, .11, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // luz presa a camera, um pouco acima e a esquerda (em coordenadas do jogo)
     const dir = [-.45 * Math.cos(this.yaw) - Math.sin(this.yaw), -.6, -Math.cos(this.yaw) + .45 * Math.sin(this.yaw)], n = Math.hypot(...dir);
     gl.uniform3fv(this.u.uLight, dir.map(v => v / n));
@@ -206,7 +258,7 @@ export class Viewer {
       gl.uniformMatrix4fv(this.u.uView, false, this.view(shift));
       gl.disable(gl.CULL_FACE); gl.uniform1i(this.u.uPass, 0); gl.uniform1f(this.u.uLit, 0);
       gl.uniformMatrix4fv(this.u.uBone, false, IDENTITY);
-      if (!compare || slot) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
+      if (!opts.transparent && (!compare || slot)) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
       gl.uniform1f(this.u.uLit, lit ? 1 : 0); gl.uniform1f(this.u.uBlink, blink); gl.enable(gl.CULL_FACE);
       if (mode !== "wire") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); this.bodies(slot, false); gl.disable(gl.POLYGON_OFFSET_FILL); }
       if (mode !== "solid") { gl.uniform1i(this.u.uPass, 2); gl.uniform1f(this.u.uBlink, mode === "wire" ? 1 : 0); this.bodies(slot, true); }
@@ -216,6 +268,8 @@ export class Viewer {
   bodies(slot, lines) {
     const gl = this.gl, { matrices, hands } = this.last;
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.pals[slot]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.over);
+    gl.uniform1i(this.u.uUseOver, slot === 0 && this.hasOver ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.page);
     gl.bindVertexArray(this.vao);
     matrices.forEach((m, i) => {

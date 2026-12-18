@@ -7,7 +7,10 @@ Nada do jogo e gravado no repositorio: predefinicoes e exportacoes ficam em Plus
 Uso:
   python model_view.py                 abre o programa
   python model_view.py --no-window     so o servidor (mostra o endereco)
-  python model_view.py --check         decodifica os 26 lutadores e a Evil Sakura e sai
+  python model_view.py --check         decodifica os 26 lutadores, a Evil Sakura e o Sagat e sai
+
+O Sagat (chave 0cs) vem do disco do EX2 Plus (PlusAlphaProject/disc-ex2), convertido para o PAC do slot do Ryu
+por tools/model_view2/ex2_to_alpha.py; sem esse disco ele nao aparece.
 """
 import argparse
 import base64
@@ -29,6 +32,7 @@ PROJECT = TOOLS.parent
 WEB = HERE / "web"
 DATA = PROJECT / "local" / "model_view"         # ignorado pelo Git
 DISC = PROJECT / "disc-a" / "Street Fighter EX Plus Alpha (USA).bin"
+DISC_EX2 = PROJECT / "disc-ex2" / "Street Fighter EX2 Plus (USA).bin"   # o mesmo de ex2_to_alpha.DISC_E
 sys.path[:0] = [str(HERE), str(TOOLS)]
 
 import extract_psx_exe as disc_reader  # noqa: E402
@@ -42,7 +46,10 @@ NAMES = {
     0x16: "Cycloid-γ", 0x17: "Cycloid-β", 0x18: "Dhalsim", 0x19: "Sakura",
 }
 EVIL_KEY = "19e"                                  # Evil Sakura: PAC da Sakura com a receita do mod
-KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY]
+SAGAT_KEY = "0cs"                                 # Sagat do EX2 Plus convertido para o slot do Ryu (0x0C)
+SAGAT_EX2_ID, SAGAT_SLOT = 0x16, 0x0C
+KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY, SAGAT_KEY]
+EXTRA_NAMES = {EVIL_KEY: "Evil Sakura", SAGAT_KEY: "Sagat"}
 EVIL_EDITS = TOOLS / "evil_sakura_palette_edits.json"
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/view3d.js": ("view3d.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
@@ -53,11 +60,36 @@ IDLE_SECONDS = 150                                # sem sinal da janela, encerra
 class Library:
     """Arquivos do disco, lidos sob demanda."""
 
-    def __init__(self, disc=DISC):
+    def __init__(self, disc=DISC, disc_ex2=DISC_EX2):
         self.disc = Path(disc)
-        self.lock = threading.Lock()
+        self.disc_ex2 = Path(disc_ex2)
+        self.lock = threading.RLock()
         self.files, self.payloads = {}, {}
         self.recipe_files = None
+        self._sagat = None
+
+    def has_ex2(self):
+        return self.disc_ex2.is_file()
+
+    def keys(self):
+        """Chaves disponiveis: o Sagat so aparece com o disco do EX2."""
+        return [k for k in KEYS if k != SAGAT_KEY or self.has_ex2()]
+
+    def read_ex2(self, path):
+        """Arquivo do disco do EX2 (com cache)."""
+        key = "ex2:" + path
+        if key not in self.files:
+            if not self.has_ex2():
+                raise FileNotFoundError(f"Disco do EX2 não encontrado: {self.disc_ex2}")
+            self.files[key] = ex2_to_alpha().read_disc(self.disc_ex2, path)
+        return self.files[key]
+
+    def sagat(self):
+        """Sagat convertido: {pacs: [PAC das roupas 0, 1 e 2], infos, anims, bones} (com cache)."""
+        with self.lock:
+            if self._sagat is None:
+                self._sagat = build_sagat(self)
+            return self._sagat
 
     def read(self, path):
         if path not in self.files:
@@ -89,6 +121,9 @@ class Library:
         with self.lock:
             if key != EVIL_KEY and key in self.payloads:
                 return self.payloads[key]
+            if key == SAGAT_KEY:
+                self.payloads[key] = out = sagat_payload(self.sagat())
+                return out
             edits = {}
             if key == EVIL_KEY:
                 anim_mem, anim_base, pac, saved = self.evil()
@@ -102,7 +137,7 @@ class Library:
             for sec in (*F.COSTUMES, F.FX_SECTION):
                 t = F.decode_texture(pac, sec)
                 textures[sec] = {**t, "texels": base64.b64encode(t["texels"]).decode()}
-            out = {"key": key, "id": char_id, "name": "Evil Sakura" if key == EVIL_KEY else NAMES[char_id],
+            out = {"key": key, "id": char_id, "name": char_name(key), "redirects": [],
                    "bones": F.decode_skeleton(self.read("SLUS_005.48"), char_id),
                    "parts": F.decode_parts(pac), 
                    "anims": F.decode_anims(anim_mem, anim_base) + F.decode_common(self.read("STG2/S00D.PAC")),
@@ -110,6 +145,162 @@ class Library:
                    "cloth": F.decode_cloth(self.read("SLUS_005.48"), char_id)}
             self.payloads[key] = out
             return out
+
+# ------------------------------------------------------------------ Sagat do EX2 (slot do Ryu)
+
+_EX2 = None
+
+
+def ex2_to_alpha():
+    """Modulo tools/model_view2/ex2_to_alpha.py (importado so quando o Sagat e pedido)."""
+    global _EX2
+    if _EX2 is None:
+        sys.path.append(str(TOOLS / "model_view2"))
+        import ex2_to_alpha as module
+        _EX2 = module
+    return _EX2
+
+
+def char_name(key):
+    return EXTRA_NAMES.get(key) or NAMES[int(key[:2], 16)]
+
+
+def pac_sections(pac):
+    """Tabela de secoes de um PAC convertido: fora de ordem e com secoes repetidas (as tres roupas dividem a TIM)."""
+    return [F.u32(pac, 4 * i) for i in range(F.SECTIONS)]
+
+
+def converted_parts(pac):
+    """Partes da malha de um PAC convertido (formats.decode_parts exige a tabela de secoes em ordem)."""
+    table = pac_sections(pac)
+    d = pac[table[1]:table[2]]
+    total = len(d) // 4
+    count = F.u32(d, 0)
+    offs = [F.u32(d, 4 * i) for i in range(count)] + [total]
+    parts = []
+    for i in range(count):
+        prims, stop = F.decode_part(d, offs[i], offs[i + 1])
+        if stop != offs[i + 1]:
+            raise F.FormatError(f"parte {i}: sobraram {offs[i + 1] - stop} palavras")
+        parts.append(prims)
+    return parts
+
+
+def materialize_bank(sec0, poses):
+    """Secao 0 com tokens de pose (ex2_anims) -> banco no formato do alpha: cada pose real e anexada depois da
+    secao e o ponteiro do quadro passa a ser relativo ao banco, como o formats.decode_bank le."""
+    A = ex2_to_alpha().A
+    buf, where = bytearray(sec0), {}
+    seen, i = set(), 0
+    while True:
+        off = F.u32(sec0, 4 * i)
+        if off == A.INDEX_END:
+            return bytes(buf)
+        i += 1
+        if off in seen:
+            continue
+        seen.add(off)
+        p = off + 8
+        while True:
+            ptr = F.u32(sec0, p + 4)
+            if ptr & 0x08000000:
+                break
+            if ptr & 0xFC000000 != A.POSE_TOKEN:
+                raise F.FormatError("quadro sem token de pose")
+            ix = ptr & 0xFFFF
+            if ix not in where:
+                where[ix] = len(buf)
+                buf += poses[ix] + bytes(-len(poses[ix]) % 4)
+            struct.pack_into("<I", buf, p + 4, where[ix])
+            p += 8
+
+
+def sagat_bones(exe_a, pac, info):
+    """Ossos do alpha (hierarquia e partes do slot) com os deslocamentos do esqueleto do Sagat gravado no PAC."""
+    bones = F.decode_skeleton(exe_a, SAGAT_SLOT)
+    for b, bone in enumerate(bones):
+        raw = struct.unpack_from("<3h", pac, info["esqueleto"] + 6 * b)
+        bone["offset"] = [v * 15 >> 7 for v in raw]
+    return bones
+
+
+def build_skin(ex2_pac, bones, bone_parts, parts):
+    """Pele das juntas do EX2 como o plugin Extra Characters a registra (ex2_fighter.c, skin_add): cada vertice de
+    um triangulo da pele que segue outro osso que nao o do bloco (`target`) e dinamico, e o jogo o recalcula a cada
+    quadro com a matriz desse osso. Devolve linhas [parte, poligono, vertice, alvo, osso, x, y, z, nx, ny, nz]: o
+    poligono e o indice dele em `parts` (a malha estatica convertida), (x, y, z) a posicao no espaco do osso `osso`
+    e (nx, ny, nz) a normal de ligacao, tambem no espaco dele (a normal estatica, levada do alvo para o osso)."""
+    T = ex2_to_alpha()
+    stance = next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == T.STANCE)["frames"][0]
+    mats = T.pose_matrices(bones, stance)
+    where = {}
+    for pi, prims in enumerate(parts):
+        for i, (code, uvs, pal, _cols, verts, _norms) in enumerate(prims):
+            if code == 0x34:
+                where.setdefault((pi, tuple(map(tuple, verts)), tuple(map(tuple, uvs)), pal), []).append(i)
+    rows = []
+    for pal, uvs, verts in T.X.decode_mesh(ex2_pac)[1]:
+        used = sorted({v[0] for v in verts})
+        target = sorted(used, key=lambda b: (bone_parts[b] == 0xFF, T.depth(bones, b)))[0]    # igual a alpha_parts
+        to_t = T.inverse(mats[target])
+        pv = [tuple(T.clamp16(c) for c in T.apply(T.mul(to_t, mats[v[0]]), v[1:4])) for v in verts]
+        part = bone_parts[target]
+        slots = where.get((part, tuple(pv), tuple(map(tuple, uvs)), pal))
+        if not slots:
+            raise F.FormatError(f"pele sem poligono na parte {part} (osso {target})")
+        poly = slots.pop(0)
+        norms = parts[part][poly][5]
+        for k, v in enumerate(verts):
+            if v[0] == target:
+                continue
+            link = T.mul(T.inverse(mats[v[0]]), mats[target])
+            n = T.apply(link, norms[k], translate=False)
+            rows.append([part, poly, k, target, v[0], *v[1:4], *(round(c, 2) for c in n)])
+    return rows
+
+
+def build_sagat(lib):
+    """Converte o Sagat (EX2 0x16) para o slot do Ryu nas tres roupas, como o plugin Extra Characters faz no jogo."""
+    T = ex2_to_alpha()
+    exe_a, exe_e = lib.read("SLUS_005.48"), lib.read_ex2(T.EXE_E)
+    slot_pac = lib.read(f"PL/P{SAGAT_SLOT:02X}.PAC")
+    ex2_pac = lib.read_ex2(T.X.pac_path(SAGAT_EX2_ID))
+    kao = lib.read_ex2(T.X.kao_name(exe_e, SAGAT_EX2_ID).replace("\\", "/").lstrip("/").split(";")[0])
+    built = [T.build(slot_pac, exe_a, SAGAT_SLOT, ex2_pac, kao, exe_e, SAGAT_EX2_ID, c) for c in range(3)]
+    pacs, infos = [b[0] for b in built], [b[1] for b in built]
+    sec0 = pacs[0][pac_sections(pacs[0])[0]:pac_sections(pacs[0])[1]]
+    bank = materialize_bank(sec0, infos[0]["poses"])
+    bones, parts = sagat_bones(exe_a, pacs[0], infos[0]), converted_parts(pacs[0])
+    bone_parts = list(F.exe_at(exe_a, F.BONE_PARTS, f"{len(bones)}B"))
+    return {"pacs": pacs, "infos": infos, "bank": bank, "anims": F.decode_bank(bank, 0, 0x300),
+            "common": F.decode_common(lib.read("STG2/S00D.PAC")), "bones": bones, "parts": parts,
+            "skin": build_skin(ex2_pac, bones, bone_parts, parts)}
+
+
+def sagat_payload(sg):
+    pacs, info = sg["pacs"], sg["infos"][0]
+    textures = {}
+    for sec, pac, src in ((3, pacs[0], 3), (9, pacs[1], 3), (10, pacs[2], 3), (F.FX_SECTION, pacs[0], F.FX_SECTION)):
+        t = F.decode_texture(pac, src)
+        textures[sec] = {**t, "texels": base64.b64encode(t["texels"]).decode()}
+    return {"key": SAGAT_KEY, "id": SAGAT_SLOT, "name": "Sagat", "bones": sg["bones"],
+            "parts": sg["parts"], "anims": sg["anims"] + sg["common"],
+            "textures": textures, "edits": {}, "cloth": None, "skin": sg["skin"],
+            "redirects": sorted([a, b] for a, b in info["redirects"].items())}
+
+
+def export_sagat(sg, edits, folder):
+    """Um PAC convertido por roupa com cor editada (ou o da roupa 1, sem edicao), cada um com as cores da roupa
+    dele e as da magia; as tres secoes de roupa do PAC convertido dividem a mesma TIM."""
+    costumes = [c for c in range(3) if edits.get(F.COSTUMES[c])] or [0]
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for c in costumes:
+        part = {3: edits.get(F.COSTUMES[c], {}), F.FX_SECTION: edits.get(F.FX_SECTION, {})}
+        out = folder / f"P{SAGAT_SLOT:02X}_sagat_roupa{c + 1}.PAC"
+        out.write_bytes(F.patch_palettes(sg["pacs"][c], {s: e for s, e in part.items() if e}))
+        paths.append(str(out))
+    return paths
 
 
 # ------------------------------------------------------------------ predefinicoes e exportacao
@@ -130,9 +321,10 @@ def clean_edits(raw):
 
 
 def load_clips(key):
-    """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura)."""
+    """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura; o Sagat
+    so tem a propria: PL0CS.json, nunca a do Ryu, que traria os nomes dos especiais dele)."""
     path = DATA / "clips" / f"PL{key.upper()}.json"
-    if not path.is_file():
+    if key == EVIL_KEY and not path.is_file():
         path = DATA / "clips" / f"PL{int(key[:2], 16):02X}.json"
     if not path.is_file():
         return None
@@ -191,6 +383,9 @@ def post(lib, route, body):
         return {"presets": list_presets(key)}
     if route == "/api/export-pac":
         edits = clean_edits(body["edits"])
+        if key == SAGAT_KEY:
+            paths = export_sagat(lib.sagat(), edits, DATA / "export")
+            return {"path": paths[0], "paths": paths}
         base = lib.evil()[2] if key == EVIL_KEY else lib.pac(key)
         out = DATA / "export" / ("P19_evil_sakura.PAC" if key == EVIL_KEY else f"P{key.upper()}.PAC")
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -243,8 +438,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ping":
                 return self.send(200, {"ok": True})
             if path == "/api/chars":
-                return self.send(200, [{"key": k, "name": "Evil Sakura" if k == EVIL_KEY else NAMES[int(k, 16)]}
-                                       for k in KEYS])
+                keys = self.lib.keys() if self.lib else [k for k in KEYS if k != SAGAT_KEY]
+                return self.send(200, [{"key": k, "name": char_name(k)} for k in keys])
             m = re.fullmatch(r"/api/char/(\w+)", path)
             if m:
                 key = need_key(m[1])
@@ -285,12 +480,16 @@ def make_server(lib, port=0):
 def check(lib):
     bad = 0
     for key in KEYS:
+        if key not in lib.keys():
+            print(f"{key:>3} {char_name(key):<14} pulado: disco do EX2 ausente ({lib.disc_ex2})")
+            continue
         try:
             p = lib.payload(key)
             polys = sum(map(len, p["parts"]))
             anims = [a for a in p["anims"] if a["same"] is None]
             print(f"{key:>3} {p['name']:<14} {len(p['bones'])} ossos  {len(p['parts'])} partes  {polys:4d} poligonos  "
-                  f"{len(anims)} animacoes  {sum(len(a['frames']) for a in anims)} poses")
+                  f"{len(anims)} animacoes  {sum(len(a['frames']) for a in anims)} poses"
+                  + (f"  {len(p['redirects'])} redirecionamentos" if p["redirects"] else ""))
         except (ValueError, OSError, struct.error, LookupError) as exc:
             bad += 1
             print(f"{key:>3} FALHOU: {exc!r}")

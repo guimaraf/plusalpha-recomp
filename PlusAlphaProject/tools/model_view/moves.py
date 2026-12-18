@@ -245,6 +245,36 @@ def plan(exe, ovl, char_id):
     return out
 
 
+# Golpes do Sagat que o alpha tem (docs/IMPORTAR_LUTADOR_EX2.md): nome na Command List do EX2 -> icones do comando
+# no alpha (None = o mesmo da lista). O Tiger Cyclone e 236236 + chute no alpha (214214 + soco no EX2); o
+# Ground Tiger Cannon foi retirado, e o Tiger Raid (214214 + chute) e o Tiger Storm (236236 + 3 socos) ficam como no EX2.
+SAGAT_MOVES = {"Tiger Fake": None, "Tiger Shot": None, "Ground Tiger Shot": None, "Tiger Blow": None,
+               "Tiger Crush": None, "Tiger Cannon": None, "Tiger Raid": None, "Tiger Cyclone": [7, 7, 5, 1],
+               "Tiger Storm": None}
+SAGAT_NO_COMMAND = ("Ground Tiger Cannon",)             # na lista do EX2, mas fora do alpha
+
+
+def sagat_moves(ex2_moves):
+    """Lista de golpes do Sagat do EX2 (ex2_moves.decode_movelists()[0x16]) so com o que o alpha tem."""
+    by_name = {m["nome"]: m for m in ex2_moves}
+    missing = [n for n in SAGAT_MOVES if n not in by_name]
+    if missing:
+        raise ValueError(f"golpes do Sagat ausentes da lista do EX2: {missing}")
+    return [dict(by_name[n], icones=list(icons) if icons else by_name[n]["icones"])
+            for n, icons in SAGAT_MOVES.items()]
+
+
+def sagat_plan(ex2_moves):
+    """Acoes do Sagat no alpha: as comuns do alpha mais os golpes dele (nomes e comandos da Command List do EX2) e o
+    Guard Break (P + K da mesma forca, sem entrada na lista). Nada do Ryu: o slot e dele, os especiais nao."""
+    sys.path.append(str(HERE.parent / "model_view2"))
+    import ex2_moves as EM
+    acts, _skipped = EM.plan(sagat_moves(ex2_moves))
+    acts.append(action("guard_break", "Guard Break", "Golpes únicos", NEAR + [(6, [], 30), (5, ["MP", "MK"], 4), (5, [], 2)],
+                       110, slot="barra", watch=("p1", "p2"), command="soco + chute (mesma força)"))
+    return acts
+
+
 def _near(glyphs):
     return any(glyphs[i:i + 3] in (list(GLYPH_NEAR), list(GLYPH_CLOSE)) for i in range(len(glyphs)))
 

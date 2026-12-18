@@ -23,12 +23,18 @@
       <option value="solid">Sólido</option><option value="wire">Arame</option><option value="both">Sólido e arame</option>
     </select>
     <button id="reset-view" title="Voltar a câmera para a frente">Centralizar</button>
-    <button id="shot">Salvar imagem</button>
+    <span class="exportbox">
+      <button id="shot" title="Salva o quadro atual como PNG">Salvar imagem</button>
+      <label title="Fundo transparente e sem a grade do piso"><input type="checkbox" id="nobg" checked> Sem fundo</label>
+      <select id="shot-size" aria-label="Tamanho da imagem" title="Tamanho em relação à janela">
+        <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option>
+      </select>
+    </span>
   </header>
 
   <div id="stage">
     <canvas id="view"></canvas>
-    <p id="hint">Arraste para girar, use a roda para aproximar e o botão direito para mover. Clique no modelo para achar a cor.</p>
+    <p id="hint">Arraste para girar, use a roda para aproximar e o botão direito para mover. Clique no modelo para achar a cor. Solte um PNG de textura aqui para vê-lo no modelo.</p>
     <div id="compare-labels" hidden><span>Original</span><span>Editada</span></div>
     <p id="status" role="status"></p>
   </div>
@@ -80,8 +86,13 @@
   </section>
 
   <section>
-    <div class="row"><h2>Textura</h2><span class="grow"></span><button id="save-tex">Salvar PNG</button></div>
+    <div class="row wrap"><h2>Textura</h2><span class="grow"></span>
+      <button id="save-tex" title="Salva a textura como aparece no modelo (paleta de cada polígono)">Salvar PNG</button>
+      <button id="import-tex" title="Só para visualizar: não muda o jogo nem o PAC. Também dá para soltar um PNG sobre o modelo.">Importar textura</button>
+      <button id="clear-tex" title="Volta à textura original desta roupa">Remover importada</button>
+      <input type="file" id="tex-file" accept="image/png,image/*" hidden></div>
     <canvas id="texture" width="256" height="256"></canvas>
+    <p id="tex-info" class="note" hidden></p>
   </section>
 
   <section>
