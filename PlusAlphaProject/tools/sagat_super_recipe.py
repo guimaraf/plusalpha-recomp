@@ -245,7 +245,15 @@ STORM_VOICES = {"VOICE_ST_START": 3, "VOICE_ST_Q12": 0xA, "VOICE_ST_Q40": 9, "VO
 STORM_LEVEL = 7                            # +0x151A/+0x151C: o EX2 grava 0x13; aqui a constante do Shinku-Hado do alpha (como o Cannon)
 STORM_HITS = 6                             # acertos do final (EX2: 5 + 0 acertos "no tempo" * ... = 6; ver `sm_fix`)
 STORM_HOLD_LIFE = 2                        # `+0xA` enquanto a bola segura: cada acerto o desconta 1 e o codigo o regrava a cada quadro (nunca chega a 0)
-STORM_HOLD_RADIUS = 0x50                   # `+0x10C0` enquanto a bola segura: o raio de acerto (e, +0x34, o tamanho do brilho 2D); a soltura devolve o da linha (0x20)
+STORM_HOLD_RADIUS = 0x68                   # `+0x10C0` enquanto a bola segura: o raio de acerto (e, +0x34, o tamanho do brilho 2D); a soltura devolve o da linha (0x20)
+                                           # (5a rodada, 2026-12-18: 0x50 -> 0x68, pedido do usuario: a bola ainda falhava a pegada as vezes)
+# Aproximacao do adversario lancado (5a rodada, 2026-12-18, ideia do usuario): entre o 2o chute (quadro 46, que o lanca para o alto, fora
+# da tela) e o 3o (quadro 79), a cada quadro em que o adversario esta acima de STORM_PULL_Y, o x dele e regravado a STORM_PULL_DIST do x
+# do Sagat, do lado em que ja esta (so +0x10/+0x12; y, z, velocidades e estado intactos; a reacao do 2o chute e vertical pura). Assim a
+# distancia em que ele cai sobre o 3o chute e sobre a bola na mao (x +133..+222 do Sagat) deixa de depender de onde a luta comecou.
+STORM_PULL_FROM, STORM_PULL_TO = 47, 79    # quadros da 0x332 (o 2o chute acerta em 46..50; o 3o em 79..85)
+STORM_PULL_Y = -128                        # y (cima = negativo) acima do qual o adversario conta como lancado (o pulo dele nao chega aqui nesta janela)
+STORM_PULL_DIST = 0xA0                     # 160 unidades a frente do Sagat: perto do meio da faixa da mao
 # Tempo: os do EX2 (teste manual de 2026-12-17: com 90/0x30 a bola saia antes de o adversario voltar do ultimo chute). O EX2 espera a
 # 0x332 ate o quadro 124 (0x7C: o tempo do mini-jogo) e solta o final no quadro 0x39 da 0x336. O 3o chute acerta nos quadros 79..85
 # (lista de colisao da 0x332: {15,6},{46,5},{79,7}); do 3o acerto a bola: (STORM_S4_END - 79) + STORM_FIRE = 102 quadros, como o EX2.
@@ -257,7 +265,8 @@ SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFF
                "PARTICLE_ID": PARTICLE_ID, "RAID_FLASH_BONE": RAID_FLASH_BONE, "CYCLONE_FLASH_BONE": CYCLONE_FLASH_BONE,
                "STORM_LEVEL": STORM_LEVEL, "STORM_HITS": STORM_HITS, "STORM_S4_END": STORM_S4_END, "STORM_FIRE": STORM_FIRE,
                "STORM_FIRE1": STORM_FIRE + 1, "STORM_FLASH_BONE": STORM_FLASH_BONE, "STORM_HOLD_LIFE": STORM_HOLD_LIFE,
-               "STORM_HOLD_RADIUS": STORM_HOLD_RADIUS}
+               "STORM_HOLD_RADIUS": STORM_HOLD_RADIUS, "STORM_PULL_FROM": STORM_PULL_FROM, "STORM_PULL_TO": STORM_PULL_TO,
+               "STORM_PULL_Y": STORM_PULL_Y, "STORM_PULL_DIST": STORM_PULL_DIST}
 
 # --- Dados do Raid e do Cyclone, copiados do overlay do EX2 (o check compara cada tabela com o disco) -----------------
 RAID_X = ((15, 224), (24, 0), (34, 240), (38, 0), (54, 210), (64, 0), (77, 406), (86, 533), (94, 360), (99, 96), (200, 0))
@@ -1424,7 +1433,35 @@ storm:
     lui   s1, %hi(SCRATCH3)
     addiu s1, s1, %lo(SCRATCH3)
     lbu   v1, 5(s0)                 # subestado 0..6 (EX2: jump table 0x80038314); o resto termina a animacao
+    lh    t0, 0x1da(s0)
+    addiu v0, v1, -3                # subestados 3 e 4, quadros STORM_PULL_FROM..STORM_PULL_TO-1 (entre o 2o e o 3o chute):
+    sltiu v0, v0, 2                 # o adversario lancado (acima de STORM_PULL_Y) fica a STORM_PULL_DIST do Sagat em x
+    beqz  v0, sm_go
     nop
+    slti  v0, t0, STORM_PULL_FROM
+    bnez  v0, sm_go
+    slti  v0, t0, STORM_PULL_TO
+    beqz  v0, sm_go
+    lw    a0, 0x68(s0)              # adversario
+    nop
+    beqz  a0, sm_go
+    nop
+    lh    v0, 0x16(a0)              # y do adversario (cima = negativo)
+    nop
+    slti  v0, v0, STORM_PULL_Y
+    beqz  v0, sm_go
+    lh    a1, 0x12(s0)              # x do Sagat
+    lh    a2, 0x12(a0)              # x do adversario (so para saber de que lado esta)
+    addiu a3, zero, STORM_PULL_DIST
+    slt   v0, a2, a1
+    beqz  v0, sm_px
+    nop
+    negu  a3, a3                    # adversario a esquerda
+sm_px:
+    addu  a1, a1, a3
+    sll   a1, a1, 16
+    sw    a1, 0x10(a0)              # x 16.16 (+0x10 fracao, +0x12 inteiro)
+sm_go:
     beqz  v1, sm_s0
     addiu v0, zero, 1
     beq   v1, v0, sm_s1

@@ -1084,6 +1084,36 @@ class StormBehavior(unittest.TestCase):
         first = [e for e in log if e[0] == "POSTURE"][0]
         self.assertEqual(first[6], 7)                                                  # so no subestado 7 (a animacao do final acabou)
 
+    def pull_run(self, opp_x, opp_y, opp=OTHER, sagat_x=2300):
+        """Roda o Storm com o adversario em (opp_x, opp_y) regravados a cada quadro fora da janela; devolve [(subestado, quadro, x)]."""
+        seen = []
+
+        def tick(t, sim, state):
+            sim.poke(FIGHTER + 0x10, 4, (sagat_x & 0xFFFF) << 16)
+            sim.poke(FIGHTER + 0x68, 4, opp)
+            sim.poke(OTHER + 0x16, 2, opp_y & 0xFFFF)
+            if t == 0:                                                                  # antes do 2o tique (o 1o so faz o subestado 0/1)
+                sim.poke(OTHER + 0x10, 4, (opp_x & 0xFFFF) << 16)
+            x = sim.rd(OTHER + 0x12, 2)
+            seen.append((sim.rb(FIGHTER + 5), state["frame"], x - 0x10000 if x & 0x8000 else x))
+        self.storm_run(ticks=300, on_tick=tick)
+        return seen
+
+    def test_the_launched_opponent_is_pulled_to_the_pull_distance_only_between_the_second_and_third_kicks(self):
+        d = U.STORM_PULL_DIST
+        for opp_x, want in ((2700, 2300 + d), (1800, 2300 - d)):                      # a direita e a esquerda do Sagat
+            seen = self.pull_run(opp_x, -300)
+            before = [x for sub, fr, x in seen if fr < U.STORM_PULL_FROM - 1 and sub <= 3 and fr > 0]
+            # o teste do quadro roda antes do F_ADV do tique; o registro aqui e o quadro depois dele (+1)
+            inside = [x for sub, fr, x in seen if sub in (3, 4) and U.STORM_PULL_FROM < fr <= U.STORM_PULL_TO]
+            self.assertTrue(before and all(x == opp_x for x in before), (opp_x, before[:5]))
+            self.assertTrue(inside and all(x == want for x in inside), (opp_x, inside[:5]))
+            self.assertEqual(seen[-1][2], want)                                            # depois da janela nada mais o move
+        # no chao (abaixo de STORM_PULL_Y) ou sem adversario: nunca e movido
+        for kw in (dict(opp_y=0), dict(opp_y=U.STORM_PULL_Y), dict(opp_y=-300, opp=0)):
+            seen = self.pull_run(2700, **kw)
+            self.assertTrue(all(x == 2700 for _s, fr, x in seen[1:]), kw)
+
     def test_only_the_storm_flag_and_level_bytes_are_written_to_the_fighter(self):
         sim, _log, _bars = self.storm_run()
         offs = {e[1] for e in sim.events if e[0] == "st"}

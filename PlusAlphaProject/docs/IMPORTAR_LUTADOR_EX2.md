@@ -2,7 +2,7 @@
 
 > **Sagat concluído (2026-12-17).** O usuário declarou o Sagat concluído: modelo, animações, normais, colisores, combos, arremessos, especiais, supers, Tiger Storm (nível 3), movimentação, vozes e nome na luta. O mini-jogo de timing do Tiger Storm foi **descartado** em definitivo. Para importar o próximo lutador do EX2, siga o [roteiro do próximo lutador](ROTEIRO_PROXIMO_LUTADOR_EX2.md); este documento fica como registro detalhado do que foi feito no Sagat. Todas as entregas abaixo foram aprovadas no teste manual do usuário (2026-12-17); alguns textos de pontos que "só o teste confirma" ficam como registro histórico.
 
-> **Pendência (relatada pelo usuário em 2026-12-17):** no Tiger Storm (nível 3), a magia voltou a não pegar o adversário. A verificação completa fica para depois. Hipótese do usuário: o Sagat é um pouco menor, e a pegada pode falhar por isso. Não investigado ainda.
+> **Pendência resolvida (2026-12-18):** no Tiger Storm (nível 3) a magia às vezes não pegava o adversário (relato de 2026-12-17). Corrigido na 5ª rodada (aproximação do adversário lançado entre o 2º e o 3º chute + raio 0x68 da bola na mão; seção Tiger Storm) e **aprovado no teste manual do usuário em 2026-12-18**: com personagens pequenos e grandes, várias vezes, todos os acertos entraram (joelhadas e magia).
 
 Guia do processo, escrito durante a importação do primeiro lutador (Sagat). O objetivo é **expandir o EX Plus Alpha**: o EX2 Plus serve só de fonte de material (modelo, texturas, animações e dados dos golpes). O jeito de jogar continua o do α.
 
@@ -400,7 +400,9 @@ Mesmo mecanismo dos arremessos e dos especiais: `tools/sagat_super_recipe.py` tr
 
 #### Tiger Storm (supernível 3, marco 3, 2026-12-17; aprovado no teste manual, 2026-12-17, incluindo a bola na mão)
 
-> **Pendência em aberto (2026-12-17):** a magia deste golpe voltou a não pegar o adversário no teste do usuário; ver o aviso de pendência no topo deste documento.
+> **Pendência resolvida (2026-12-18):** a magia deste golpe às vezes não pegava o adversário (teste do usuário de 2026-12-17); a 5ª rodada (item abaixo) corrigiu e foi aprovada no teste manual de 2026-12-18.
+
+- **Aproximação do adversário e raio maior (5ª rodada, 2026-12-18, ideia do usuário; aprovada no teste manual de 2026-12-18 com personagens pequenos e grandes: todos os acertos entraram):** (1) entre o 2º chute (quadro 46, que lança o adversário para o alto, fora da tela) e o 3º (quadro 79), a `storm` regrava a cada quadro o x do adversário (`fighter+0x68`, palavra `+0x10` = x 16.16) a `STORM_PULL_DIST` (`0xA0` = 160) do x do Sagat, do lado em que ele já está, enquanto o y dele (`+0x16`) está acima de `STORM_PULL_Y` (−128). Janela: subestados 3 e 4, quadro (lido antes do `F_ADV`) em `STORM_PULL_FROM..STORM_PULL_TO−1` (47..78). y, z, velocidades e estado do adversário não são tocados (a reação do 2º chute é vertical pura). A distância em que ele cai sobre o 3º chute e sobre a bola na mão (`+133..+222` do Sagat) deixa de depender de onde a luta começou. Inline no início da `storm` (sem `jal`, para o `check` das chamadas continuar igual ao EX2). Limite: só x; se o plano da luta não for o eixo x (z diferente), o adversário não é alinhado em z. (2) `STORM_HOLD_RADIUS` 0x50 → **0x68** (104; o brilho 2D cresce junto: 156 de meia largura). Ajustes finos: os quatro `STORM_PULL_*` e `STORM_HOLD_RADIUS` em `tools/sagat_super_recipe.py`. Teste: `test_the_launched_opponent_is_pulled_to_the_pull_distance_only_between_the_second_and_third_kicks`.
 
 Entregue pelo mesmo mecanismo de receita (`tools/sagat_super_recipe.py`, mesmo `sagat_super_recipe.h`; contadores `sagat.supers_*`). **Sem o mini-jogo de timing** (decisão do usuário: orçamento): a animação corre direto e o final tem a força de "0 acertos no tempo". O mini-jogo foi **descartado (decisão do usuário, 2026-12-17)**; o texto técnico abaixo de como ele entraria fica só como registro.
 
