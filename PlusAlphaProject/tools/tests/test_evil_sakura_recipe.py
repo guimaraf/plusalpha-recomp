@@ -40,10 +40,17 @@ class Pure(unittest.TestCase):
         self.assertLess(R.SHK_SLOT, 0x136C)                                     # o motor reinicia 0x1370..0x1393
 
     def test_normal_words_swap_only_the_wanted_ids(self):
+        changed = set()
         for _addr, old, new in R.NORMAL_WORDS:
-            self.assertEqual(old >> 16, new >> 16)                              # o id de cima nao muda
-        self.assertEqual({(o & 0xFFFF, n & 0xFFFF) for _a, o, n in R.NORMAL_WORDS},
-                         {(0x303, 0x202), (0x308, 0x20B)})
+            halves = [(old >> sh & 0xFFFF, new >> sh & 0xFFFF) for sh in (0, 16)]
+            diff = [h for h in halves if h[0] != h[1]]
+            self.assertEqual(len(diff), 1)                                       # um id por palavra; o outro fica
+            changed |= set(diff)
+        self.assertEqual(changed, {(0x302, 0x201), (0x303, 0x202), (0x308, 0x20B)})
+
+    def test_defense_table_constants(self):
+        self.assertEqual(R.DEFENSE_LEN % 4, 0)
+        self.assertEqual(R.OVL_ENTRY_DEFENSE, R.OVL_BASE[0] + 0x34)
 
     def test_new_routines_are_labelled(self):
         dummy = {k: 0 for k in R.CODE_SYMS}

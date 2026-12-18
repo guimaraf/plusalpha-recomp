@@ -13,7 +13,7 @@ A Evil Sakura tem:
 - **Hadouken roxo escuro**, como o do Akuma;
 - **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
 - **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela, com a voz `0x18`. Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
-- **normais trocados**: chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
+- **normais trocados**: chute fraco em pé com a `0x201` do banco comum (2026-12-18), chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
 - o **fim do especial secreto** (nível 3, `LP LP 6 LK HP`) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
@@ -152,6 +152,7 @@ Só na Evil Sakura. A tabela de ids dos normais fica em `0x80043128` (18 halfwor
 
 | Endereço | Antes | Depois | Efeito |
 |---|---|---|---|
+| `0x8004312C` | `0x03020301` | `0x02010301` | chute fraco em pé: `0x302` → `0x201` (banco comum; 2026-12-18) |
 | `0x80043130` | `0x03040303` | `0x03040202` | chute médio em pé: `0x303` → `0x202` (banco comum) |
 | `0x80043140` | `0x03090308` | `0x0309020B` | soco fraco no ar: `0x308` → `0x20B` (banco comum) |
 
@@ -164,6 +165,7 @@ Só na Evil Sakura. A tabela de ids dos normais fica em `0x80043128` (18 halfwor
   - A entrada `0x20B` da Sakura já era igual à da `0x308` antiga.
   - A entrada da `0x308` é zerada (ver "Hadouken no ar").
   - Os registros de dano 4 e 5 continuam os da Sakura.
+- **Chute fraco em pé `0x201` (2026-12-18):** antes a `0x302`, a mesma animação do chute médio antigo, só mais rápida. Nem a Sakura nem as outras lutadoras (Blair, Chun-Li, Pullum, Hokuto) têm entrada de caixas para a `0x201`; os lutadores que têm (Ryu, Ken, Akuma, Kairi e outros) acertam com o osso `0x0E`, do quadro 3, por 6 a 8 quadros. A palavra da `0x201` na tabela de entradas (0 na Sakura) passa a apontar para a entrada da `0x302`, o chute fraco dela: registro de dano 3 e esferas `0x0C..0x0F` no osso `0x0E`, até a ponta do pé. Só a duração da janela muda, de 3 para 7 quadros (`NORMAL_LK_WINDOW`, byte +14 da entrada), a janela da `0x201` do Ryu. A `0x302` não é mais tocada pela Evil Sakura.
 - **Atenção ao jogar:** o chute médio novo é mais curto que o antigo. O handler em pé termina no fim da animação, então a recuperação encurta junto.
 
 ### Shakunetsu Hadouken (2026-12-17)
@@ -213,7 +215,8 @@ Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos
 ## Trabalho futuro
 
 - **Descartado (2026-12-17):** o Messatsu Gohado e o "Hadouken do Akuma" de meia-lua completa, pedidos antes. Outro especial de Hadouken seria redundante com o que ela já tem; o Shakunetsu entrou como especial (ver a seção própria).
-- **Próximos passos do balanceamento, ainda não iniciados:** vida igual à do Akuma e dano +5%. Ganchos já mapeados: vida no PC `0x80159584`, dano final no PC `0x8015C5EC` e tabela de defesa na entrada `+0x34` do overlay.
+- **Vida do Akuma (2026-12-18):** a vida inicial (`+0x1514`, gravada em `0x80159584` a partir de `0x801DC9D3 + lado`) é a mesma para todos. O que distingue o Akuma é a tabela de redução do dano sofrido em combo, apontada pela palavra `+0x34` da entrada do overlay (`0x80043000`) e lida em `0x8015C548..0x8015C570`: `dano -= dano * tab[+0x150F] >> 5`, com o lutador que sofre o dano. A da Sakura (`0x800443F4`, lado 2 `0x8008DDF4`) é igual à do Ryu (`00 01 02 03 04 05 05 05 …`); a do Akuma (`0x80044A10`, igual à do Evil Ryu) reduz menos (`00 00 00 00 00 01 02 02 …`), então ele sofre mais dano. A Evil Sakura recebe os 32 bytes da do Akuma, em 8 palavras com guarda no valor da Sakura (`S_DEFENSE`/`A_DEFENSE`). O `check` confere a tabela, o ponteiro `+0x34` e os bytes seguintes intactos.
+- **Próximo passo do balanceamento, ainda não iniciado:** dano +5% (gancho: dano final no PC `0x8015C5EC`).
 - **Versão compilada:** segundo a filosofia do projeto, o código alterado deve rodar nativo (ver "Interpretador" em Limites).
 
 ## Limites

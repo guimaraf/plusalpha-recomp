@@ -152,9 +152,21 @@ FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334, 0x03: 0x333}
 
 # --- Normais (tabela de ids do ataque em pe/agachado/no ar, lida so pelo handler de ataque) -------
 # (endereco do lado 1, palavra original, palavra nova): dois ids de 16 bits por palavra.
+#   0x8004312C: ids 2 e 3 (soco forte e chute fraco em pe): 0x302 -> 0x201 (banco comum, 2026-12-18), 0x301 fica
 #   0x80043130: ids 4 e 5 (chute medio e forte em pe): 0x303 -> 0x202 (banco comum), 0x304 fica
 #   0x80043140: ids 12 e 13 (soco fraco e medio no ar): 0x308 -> 0x20B (banco comum)
-NORMAL_WORDS = ((0x80043130, 0x03040303, 0x03040202), (0x80043140, 0x03090308, 0x0309020B))
+NORMAL_WORDS = ((0x8004312C, 0x03020301, 0x02010301), (0x80043130, 0x03040303, 0x03040202),
+                (0x80043140, 0x03090308, 0x0309020B))
+
+# --- Vida do Akuma (2026-12-18) ----------------------------------------------------------------
+# A vida inicial (+0x1514, 0x80159584) e a mesma para todos; o que distingue o Akuma e a tabela de reducao do
+# dano sofrido em combo (entrada +0x34 do overlay, lida em 0x8015C548..0x8015C570: dano -= dano * tab[+0x150F] / 32).
+# A do Akuma (e do Evil Ryu) reduz menos que a da Sakura (igual a do Ryu): ele sofre mais dano. A Evil Sakura
+# recebe os 32 bytes da do Akuma, em 8 palavras com guarda no valor da Sakura.
+S_DEFENSE = 0x800443F4      # tabela da Sakura (PL19_1.OVL, entrada +0x34)
+A_DEFENSE = 0x80044A10      # tabela do Akuma (PL10_1.OVL, entrada +0x34)
+DEFENSE_LEN = 32
+OVL_ENTRY_DEFENSE = 0x80043034   # palavra +0x34 da entrada do overlay (0x80043000)
 
 # --- Hadouken no ar (Zanku Hadouken do Akuma, PL10_1.OVL) -------------------------------------
 AIR_ID = 0xE                # id do especial (estado 0x13) da Evil Sakura
@@ -621,6 +633,9 @@ REC_SIZE, SPH_SIZE = 32, 8
 NO_BOX = 0xFF
 NORMAL_MK = 0x202           # chute medio em pe: esferas 0x10..0x13 (a Sakura as tinha no osso errado) da Blair
 NORMAL_MK_SPHERES = (0x10, 4)
+NORMAL_LK = 0x201           # chute fraco em pe (2026-12-18): a Sakura nao tem entrada para a 0x201; usa a do
+NORMAL_LK_HOME = 0x302      # chute fraco antigo (registro 3, esferas 0x0C..0x0F no osso 0x0E, ate a ponta do pe),
+NORMAL_LK_WINDOW = 7        # com a janela da 0x201 dos outros lutadores (do quadro 3, 7 quadros; a da 0x302 e 3)
 NORMAL_HK = 0x304           # chute forte em pe: entrada e esferas 0x14..0x16 da Blair
 NORMAL_HK_SPHERES = (0x14, 3)
 SHK_ENTRY_SRC = 0x313       # entrada de caixas do Akuma (as tres forcas sao identicas)
@@ -700,7 +715,15 @@ def box_plan(files):
         raise ValueError("entrada do Shakunetsu do Akuma mudou")
     add("shk entrada", "aku_pac", a7 + a_tab[SHK_ENTRY_SRC], e_len, s7 + s_tab[SHK_ENTRY_HOME],
         fix=((0, SHK_REC), (3, SHK_ATK), (9, SHK_BODY)))
-    words = [(SHK_ANIM, s_tab[SHK_ENTRY_HOME], 0), (SHK_ENTRY_HOME, 0, s_tab[SHK_ENTRY_HOME])]
+    # Chute fraco em pe (0x201): a entrada da 0x302 (que a Evil Sakura deixou de tocar) com a janela da 0x201;
+    # a palavra da 0x201 (0 na Sakura) passa a apontar para ela.
+    lk_off = s_tab[NORMAL_LK_HOME]
+    lk_len = box_entry_len(s_sec7, lk_off)
+    if s_tab[NORMAL_LK] != 0 or s_sec7[lk_off + 13:lk_off + 16] != bytes((3, 3, 0x0F)):
+        raise ValueError("entrada da 0x302 da Sakura (ou a 0x201) mudou")
+    add("0x201 entrada", "sak_pac", s7 + lk_off, lk_len, s7 + lk_off, fix=((14, NORMAL_LK_WINDOW),))
+    words = [(SHK_ANIM, s_tab[SHK_ENTRY_HOME], 0), (SHK_ENTRY_HOME, 0, s_tab[SHK_ENTRY_HOME]),
+             (NORMAL_LK, lk_off, 0)]
     return {"patches": patches, "words": words}
 
 
@@ -1655,6 +1678,12 @@ class Recipe:
             if u32(sak, addr - OVL_BASE[0]) != old:
                 raise ValueError(f"Sakura: palavra inesperada da tabela de normais em 0x{addr:08X}")
             self.w32(addr + self.d, new, old)
+        # Vida do Akuma: a tabela de reducao de dano dele no lugar da da Sakura (guarda: palavra da Sakura)
+        aku = self.files["aku_ovl"]
+        if u32(sak, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != S_DEFENSE + self.d or u32(aku, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != A_DEFENSE:
+            raise ValueError("entrada +0x34 (tabela de defesa) da Sakura ou do Akuma mudou")
+        for k in range(0, DEFENSE_LEN, 4):
+            self.w32(S_DEFENSE + self.d + k, u32(aku, A_DEFENSE - OVL_BASE[0] + k), u32(sak, S_DEFENSE - OVL_BASE[0] + k))
 
     # aplicacao sobre uma imagem de memoria (dict endereco -> bytearray) ---------------------
     def apply(self, mem):
@@ -1905,8 +1934,16 @@ def check_extra(rec, mem, stock, files, md, need, side):
     old_ids = struct.unpack("<18H", stock.read(base, 36))
     new_ids = struct.unpack("<18H", mem.read(base, 36))
     want = list(old_ids)
-    want[4], want[12] = 0x202, 0x20B
-    need(old_ids[4] == 0x303 and old_ids[5] == 0x304 and old_ids[12] == 0x308, f"{tag}: ids originais dos normais")
+    want[3], want[4], want[12] = NORMAL_LK, 0x202, 0x20B
+    need(old_ids[3] == NORMAL_LK_HOME and old_ids[4] == 0x303 and old_ids[5] == 0x304 and old_ids[12] == 0x308,
+         f"{tag}: ids originais dos normais")
+    # vida do Akuma: a tabela de defesa da Evil Sakura e a do Akuma; a entrada +0x34 continua apontando para ela
+    aku_ovl = files["aku_ovl"]
+    need(mem.r32(OVL_ENTRY_DEFENSE + d) == S_DEFENSE + d, f"{tag}: entrada +0x34 do overlay")
+    need(mem.read(S_DEFENSE + d, DEFENSE_LEN) == aku_ovl[A_DEFENSE - OVL_BASE[0]:][:DEFENSE_LEN], f"{tag}: tabela de defesa nao e a do Akuma")
+    need(stock.read(S_DEFENSE + d, DEFENSE_LEN) == files["ryu_ovl"][0x8004461C - OVL_BASE[0]:][:DEFENSE_LEN],
+         f"{tag}: tabela de defesa original da Sakura difere da do Ryu")
+    need(mem.read(S_DEFENSE + d + DEFENSE_LEN, 16) == stock.read(S_DEFENSE + d + DEFENSE_LEN, 16), f"{tag}: bytes depois da tabela de defesa")
     need(list(new_ids) == want, f"{tag}: tabela de ids dos normais {[hex(x) for x in new_ids]}")
     # 0x304: o indice 4 aponta para a copia da Blair; o 0x22 (0x322, mesmo registro 0x5AC) continua
     need(stock.r32(bank + 4 * 4) == stock.r32(bank + 4 * 0x22) == 0x5AC, f"{tag}: indices 4 e 0x22 da Sakura nao dividem o registro 0x5AC")
@@ -1951,6 +1988,14 @@ def check_extra(rec, mem, stock, files, md, need, side):
     for bid in (NORMAL_MK, 0x20B, NORMAL_HK):
         o = mem.r32(box + bid * 4)
         need(o == s_tab[bid] and o != 0, f"{tag}: entrada de caixas 0x{bid:X} mudou de lugar")
+    # 0x201: a entrada do chute fraco antigo (0x302), so com a janela da 0x201
+    lk_off = s_tab[NORMAL_LK_HOME]
+    lk_len = box_entry_len(s_sec7, lk_off)
+    lk_want = bytearray(s_sec7[lk_off:lk_off + lk_len])
+    lk_want[14] = NORMAL_LK_WINDOW
+    need(s_tab[NORMAL_LK] == 0 and mem.r32(box + NORMAL_LK * 4) == lk_off, f"{tag}: palavra de caixas da 0x201")
+    need(mem.read(box + lk_off, lk_len) == bytes(lk_want), f"{tag}: entrada de caixas da 0x201")
+    need(lk_want[0] == 3 and lk_want[3:7] == bytes((0x0C, 0x0D, 0x0E, 0x0F)), f"{tag}: registro/esferas do chute fraco")
     need(mem.read(box + s_tab[NORMAL_MK], 22) == s_sec7[s_tab[NORMAL_MK]:][:22], f"{tag}: entrada 0x202 da Sakura mudou")
     need(mem.read(box + s_tab[0x20B], 19) == s_sec7[s_tab[0x20B]:][:19], f"{tag}: entrada 0x20B mudou")
     need(mem.read(box + s_tab[NORMAL_HK], 22) == b_entry(files, NORMAL_HK), f"{tag}: entrada 0x304 nao e a da Blair")
@@ -1960,7 +2005,7 @@ def check_extra(rec, mem, stock, files, md, need, side):
     allowed += [(pac + lo, pac + hi) for lo, hi in freed_regions(sak)]
     allowed += [(pac + lo, pac + hi) for lo, hi in box_patch_ranges(files)]
     allowed += [(box + (bid & 0x3FF) * 4, box + (bid & 0x3FF) * 4 + 4)
-                for bid in set(BOX_WORDS) | set(S_ANIMS) | {SHK_ANIM, SHK_ENTRY_HOME}]
+                for bid in set(BOX_WORDS) | set(S_ANIMS) | {SHK_ANIM, SHK_ENTRY_HOME, NORMAL_LK}]
     now, was = mem.read(pac, len(sak)), stock.read(pac, len(sak))
     stray = [i for i in range(len(sak)) if now[i] != was[i]
              and not any(lo <= pac + i < hi for lo, hi in allowed)]
