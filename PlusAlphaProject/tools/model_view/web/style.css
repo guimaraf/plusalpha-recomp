@@ -81,3 +81,5 @@ aside section{border-top:1px solid var(--line);padding:10px 0 0;margin-top:10px}
 .actions{display:grid;gap:6px;padding-bottom:10px}
 #apply-evil{background:var(--hot);border-color:var(--hot);color:#1b1300;font-weight:600}
 @media(max-width:1000px){body{grid-template-columns:118px minmax(0,1fr) 290px}}
+.brand{font-weight:700;color:var(--hot);padding:2px 8px 8px;font-size:13px;line-height:1.2}
+#fighters .discs{margin-top:10px;color:var(--dim);border-color:var(--line);text-align:center;font-size:12px}

@@ -88,3 +88,6 @@ __pycache__/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Pacote portatil do Model View (saida de build)
+/model_view_build/

@@ -400,7 +400,7 @@ const load = attempt(async key => {
   if (fresh) work.set(key, { pals: Object.fromEntries(Object.entries(c.orig).map(([k, v]) => [k, v.slice()])), undo: [], redo: [], dirty: false, imp: {} });
   c.w = work.get(key); cur = c;
   if (fresh) setEdits(c.edits);
-  $("title").textContent = c.name; document.title = `${c.name} - Model View`;
+  $("title").textContent = c.name; document.title = `${c.name} - ${app.name}`;
   for (const b of $("fighters").children) b.setAttribute("aria-current", b.dataset.key === key);
   c.timelines = new Map();
   const rec = c.clips;
@@ -424,7 +424,7 @@ const load = attempt(async key => {
   $("action").replaceChildren(new Option(c.clips ? "Escolha uma ação" : "Ações ainda não gravadas para este lutador", ""), ...groups);
   $("action").disabled = !c.clips;
   $("mode").value = key === "16" ? "wire" : "solid";
-  $("apply-evil").hidden = key !== "19e";
+  $("apply-evil").hidden = key !== "19e" || app.portable;
   viewer.setModel(c);
   const still = (c.clips || []).findIndex(k => k.chave === "parado");
   if (still >= 0) setAction(still); else setAnim(0x100);
@@ -596,7 +596,17 @@ function wire() {
   setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
 }
 
+const app = { name: "Model View", portable: false };
 attempt(async () => {
+  Object.assign(app, await api("/api/info"));
+  if (app.portable) {
+    const head = document.createElement("div");
+    head.className = "brand"; head.textContent = app.name;
+    const discs = document.createElement("button");
+    discs.className = "discs"; discs.textContent = "Discos..."; discs.title = "Importar de novo ou acrescentar o disco do EX2";
+    discs.onclick = () => { location.href = "/setup"; };
+    $("fighters").prepend(head); app.discs = discs;
+  }
   viewer = new Viewer($("view"));
   wire();
   for (const c of await api("/api/chars")) {
@@ -604,6 +614,7 @@ attempt(async () => {
     b.textContent = c.name; b.dataset.key = c.key; b.onclick = () => load(c.key);
     $("fighters").append(b);
   }
+  if (app.discs) $("fighters").append(app.discs);
   const start = location.hash.slice(1);
   await load([...$("fighters").children].some(b => b.dataset.key === start) ? start : "19e");
   requestAnimationFrame(frame);

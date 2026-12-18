@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Model View</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{display:block;overflow:auto}
+.card{max-width:760px;margin:0 auto;position:relative;top:5vh;padding:28px 32px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.card h1{font-size:24px;color:var(--hot);margin:0 0 6px}
+.card p{margin:6px 0}
+.disc{margin:20px 0 6px}
+.disc strong{display:block;margin-bottom:6px}
+.disc .row input[type=text]{flex:1;min-width:0;background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.msg{min-height:1.4em;margin:5px 0 0;font-size:12px;color:var(--dim)}
+.msg.ok{color:#6fcf7f}
+.msg.bad{color:#ff7b72}
+.big{padding:8px 22px;font-size:15px;background:var(--hot);color:#1b1300;border-color:var(--hot);font-weight:600}
+.big:disabled{background:var(--btn);color:var(--dim);border-color:var(--line)}
+.bar-out{height:16px;background:var(--btn);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:18px 0 8px}
+.bar-in{height:100%;width:0;background:var(--hot);transition:width .25s}
+.errs{margin:12px 0;padding:0;list-style:none;color:#ff7b72;font-size:12px}
+.actions-row{display:flex;gap:10px;margin-top:20px;align-items:center}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <h1 id="app-name">ModelView Ex Plus</h1>
+
+  <section id="s-discs">
+    <p id="intro">Para começar, informe os discos do jogo. Eles são lidos só uma vez, neste computador, para montar a biblioteca de lutadores; nada é instalado nem enviado para fora.</p>
+    <p id="stale" class="msg bad" hidden>Esta versão do programa usa um formato novo: importe os discos de novo.</p>
+    <div class="disc">
+      <strong>Disco do Street Fighter EX Plus Alpha (obrigatório)</strong>
+      <div class="row"><input type="text" id="alpha" placeholder="Caminho do .cue ou .bin" aria-label="Disco do Street Fighter EX Plus Alpha"><button id="alpha-browse">Procurar...</button></div>
+      <p class="msg" id="alpha-msg"></p>
+    </div>
+    <div class="disc">
+      <strong>Disco do Street Fighter EX2 Plus (opcional, para o Sagat)</strong>
+      <div class="row"><input type="text" id="ex2" placeholder="Caminho do .cue ou .bin" aria-label="Disco do Street Fighter EX2 Plus"><button id="ex2-browse">Procurar...</button></div>
+      <p class="msg" id="ex2-msg"></p>
+    </div>
+    <div class="actions-row"><button class="big" id="import" disabled>Importar</button><button id="back" hidden>Voltar</button></div>
+  </section>
+
+  <section id="s-run" hidden>
+    <p id="run-text">Importando...</p>
+    <div class="bar-out"><div class="bar-in" id="bar"></div></div>
+    <ul class="errs" id="errs"></ul>
+    <div class="actions-row"><button class="big" id="start" hidden>Start</button><button class="big" id="retry" hidden>Tentar de novo</button><button id="discs-again" hidden>Voltar aos discos</button></div>
+    <p class="msg" id="done-note"></p>
+  </section>
+</div>
+<script src="/setup.js"></script>
+</body>
+</html>

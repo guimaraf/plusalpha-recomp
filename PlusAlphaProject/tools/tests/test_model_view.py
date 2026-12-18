@@ -434,3 +434,118 @@ def base64_bytes(text):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(SAGAT_READY, "precisa dos discos do alpha e do EX2")
+class PortablePack(unittest.TestCase):
+    """Modo pacote (ModelView Ex Plus): verificacao de disco, cache igual ao payload direto e telas."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lib = M.Library()
+
+    def test_disc_check_accepts_the_right_disc_and_refuses_the_other(self):
+        a = M.verify_disc("alpha", M.DISC)
+        self.assertEqual(a["sha256"], M.DISC_SPECS["alpha"]["sha256"])
+        self.assertEqual(M.verify_disc("ex2", M.DISC_EX2)["sha256"], M.DISC_SPECS["ex2"]["sha256"])
+        with self.assertRaisesRegex(ValueError, r"Este não é o disco do Street Fighter EX2 Plus \(USA\)"):
+            M.verify_disc("ex2", M.DISC)
+        with self.assertRaisesRegex(ValueError, r"Este não é o disco do Street Fighter EX Plus Alpha \(USA\)"):
+            M.verify_disc("alpha", M.DISC_EX2)
+        with self.assertRaises(ValueError):
+            M.verify_disc("alpha", "")
+        with self.assertRaises(ValueError):
+            M.verify_disc("alpha", Path(tempfile.gettempdir()) / "nao-existe.cue")
+
+    def test_cue_resolves_the_bin_and_other_files_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cue = Path(tmp) / "disco.cue"
+            cue.write_text(f'FILE "{M.DISC}" BINARY\n  TRACK 01 MODE2/2352\n', encoding="utf-8")
+            self.assertEqual(Path(M.verify_disc("alpha", cue)["bin"]), M.DISC.resolve())
+            junk = Path(tmp) / "lixo.bin"
+            junk.write_bytes(bytes(2352 * 20))
+            with self.assertRaisesRegex(ValueError, "Este não é o disco"):
+                M.verify_disc("alpha", junk)
+            junk.write_bytes(bytes(2048 * 20))
+            with self.assertRaisesRegex(ValueError, "2352"):
+                M.verify_disc("alpha", junk)
+
+    def test_cache_equals_the_direct_payload(self):
+        lib = M.Library()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "cache"
+            keys = ("0c", "19e", "0cs")
+            for key in keys:
+                pacs = lib.sagat()["pacs"] if key == "0cs" else [lib.export_base(key)]
+                M.cache_write(folder, key, lib.payload(key), pacs)
+            M.write_text(Path(tmp) / "config.json", json.dumps({"version": M.CACHE_VERSION, "keys": list(keys)}))
+            pack = M.PackLibrary(tmp)
+            self.assertEqual(pack.keys(), [k for k in M.KEYS if k in keys])
+            for key in keys:
+                with self.subTest(key):
+                    direct = json.loads(json.dumps(lib.payload(key), ensure_ascii=False))
+                    self.assertEqual(pack.payload(key), direct)
+            self.assertEqual(pack.export_base("19e"), lib.evil()[2])
+            self.assertEqual(pack.export_base("0c"), lib.pac("0c"))
+            self.assertEqual(pack.sagat()["pacs"], lib.sagat()["pacs"])
+            with tempfile.TemporaryDirectory() as out:
+                paths = M.export_sagat(pack.sagat(), {F.COSTUMES[1]: {5: 0x1234}}, Path(out))
+                self.assertEqual([Path(p).name for p in paths], ["P0C_sagat_roupa2.PAC"])
+            M.write_text(Path(tmp) / "config.json", json.dumps({"version": 0, "keys": list(keys)}))
+            self.assertEqual(pack.keys(), [])             # versao do programa mudou: pede nova importacao
+            self.assertTrue(pack.stale())
+
+    def test_import_job_alpha_only_has_no_sagat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            setup = M.Setup(tmp)
+            setup.start(str(M.DISC), "")
+            for _ in range(600):
+                if setup.progress["state"] != "running":
+                    break
+                threading.Event().wait(0.2)
+            self.assertEqual(setup.progress["state"], "done", setup.progress)
+            st = setup.state()
+            self.assertTrue(st["ready"])
+            self.assertEqual(st["count"], 27)
+            self.assertFalse(st["sagat"])
+            cfg = json.loads((Path(tmp) / "config.json").read_text(encoding="utf-8"))
+            self.assertEqual(cfg["alpha"]["sha256"], M.DISC_SPECS["alpha"]["sha256"])
+            self.assertIsNone(cfg["ex2"])
+
+    def test_evil_source_files_match_the_recipe_loader(self):
+        try:
+            expected = R.load_files()
+        except (ImportError, SystemExit):
+            self.skipTest("coletor de rotas indisponivel")
+        self.assertEqual(M.evil_source_files(M.DISC), expected)
+
+    def test_server_asks_for_the_discs_first_then_serves_the_fighters(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "DATA", Path(tmp)):
+            setup = M.Setup(tmp)
+            server = M.make_server(setup.pack, 0, setup)
+            self.addCleanup(lambda: (server.shutdown(), server.server_close(), setattr(M.Handler, "portable", None)))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{server.server_port}"
+            get = lambda p: urllib.request.urlopen(url + p).read()
+            self.assertIn(b"setup.js", get("/"))
+            self.assertIn(b"<title>ModelView Ex Plus</title>", get("/"))
+            self.assertEqual(json.loads(get("/api/chars")), [])
+            M.cache_write(Path(tmp) / "cache", "0c", {"key": "0c", "name": "Ryu"}, [b"x"])
+            M.write_text(Path(tmp) / "config.json", json.dumps({"version": M.CACHE_VERSION, "keys": ["0c"]}))
+            self.assertNotIn(b"setup.js", get("/"))
+            self.assertEqual(json.loads(get("/api/char/0c"))["name"], "Ryu")
+            self.assertEqual(json.loads(get("/api/info"))["name"], "ModelView Ex Plus")
+
+
+class PortableOffRepo(unittest.TestCase):
+    def test_setup_routes_do_not_exist_outside_the_pack(self):
+        server = M.make_server(None)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close()))
+        url = f"http://127.0.0.1:{server.server_port}"
+        for path in ("/setup", "/api/setup/state"):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(url + path)
+            ctx.exception.close()
+            self.assertEqual(ctx.exception.code, 404)
+        self.assertEqual(json.loads(urllib.request.urlopen(url + "/api/info").read()), {"portable": False, "name": "Model View"})

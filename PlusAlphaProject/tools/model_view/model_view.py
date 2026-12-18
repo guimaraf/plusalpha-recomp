@@ -8,21 +8,27 @@ Uso:
   python model_view.py                 abre o programa
   python model_view.py --no-window     so o servidor (mostra o endereco)
   python model_view.py --check         decodifica os 26 lutadores, a Evil Sakura e o Sagat e sai
+  python model_view.py --portable      modo pacote (ModelView Ex Plus): discos pedidos na primeira vez, cache em dados/
 
 O Sagat (chave 0cs) vem do disco do EX2 Plus (PlusAlphaProject/disc-ex2), convertido para o PAC do slot do Ryu
 por tools/model_view2/ex2_to_alpha.py; sem esse disco ele nao aparece.
 """
 import argparse
 import base64
+import datetime
+import gzip
+import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import threading
 import time
 import webbrowser
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -51,8 +57,21 @@ SAGAT_EX2_ID, SAGAT_SLOT = 0x16, 0x0C
 KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY, SAGAT_KEY]
 EXTRA_NAMES = {EVIL_KEY: "Evil Sakura", SAGAT_KEY: "Sagat"}
 EVIL_EDITS = TOOLS / "evil_sakura_palette_edits.json"
+CLIPS = None                                      # pasta das acoes gravadas; sem ela, DATA/clips (no pacote: programa/clips)
+APP_NAME = "Model View"
+PORTABLE_NAME = "ModelView Ex Plus"               # nome da ferramenta no pacote portatil
+PORTABLE_MARK = "portable.json"                   # marcador na raiz do programa dentro do pacote
+CACHE_VERSION = 1                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
+# Executavel de cada disco e o SHA-256 dele (qualquer dump do mesmo jogo serve; nada do disco e gravado aqui)
+DISC_SPECS = {
+    "alpha": {"exe": "SLUS_005.48", "title": "Street Fighter EX Plus Alpha",
+              "sha256": "4ffe98eb4f246b4d455392e537e8d9f029d34f2e95e301aef2cb61f5e3e99820"},
+    "ex2": {"exe": "SLUS_011.05", "title": "Street Fighter EX2 Plus",
+            "sha256": "8b0f5b5c56e05db5ab9ced44c742887608a2ede0c1891894ad237f49913e13e8"},
+}
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/view3d.js": ("view3d.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+          "/view3d.js": ("view3d.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+          "/setup": ("setup.html", "text/html"), "/setup.js": ("setup.js", "text/javascript")}
 MAX_BODY = 1 << 20
 IDLE_SECONDS = 150                                # sem sinal da janela, encerra (minimizada, ela avisa 1x/min)
 
@@ -108,7 +127,7 @@ class Library:
         """(memoria da Evil Sakura, inicio do PAC nela, PAC com as cores em uso)."""
         import evil_sakura_recipe as R
         if self.recipe_files is None:
-            self.recipe_files = R.load_files()
+            self.recipe_files = evil_source_files(self.disc)
         files = self.recipe_files
         mem = R.stock_mem(0, files)
         R.Recipe(0, files).apply(mem)
@@ -116,6 +135,10 @@ class Library:
         buf = mem.read(R.OVL_BASE[0], R.OVL_WINDOW) + mem.read(R.PAC_BASE[0], size)
         base = R.apply_pac_ops(files, files["sak_pac"], use_edits=False)
         return buf, R.OVL_WINDOW, base, R.palette_edits()
+
+    def export_base(self, key):
+        """PAC de partida da exportacao: o da Evil Sakura com a receita, ou o do disco."""
+        return self.evil()[2] if key == EVIL_KEY else self.pac(key)
 
     def payload(self, key):
         with self.lock:
@@ -159,6 +182,24 @@ def ex2_to_alpha():
         import ex2_to_alpha as module
         _EX2 = module
     return _EX2
+
+
+def evil_source_files(disc):
+    """Arquivos de origem da receita da Evil Sakura (o mesmo que evil_sakura_recipe.load_files, so com o leitor
+    ISO do Model View: o da receita puxa o coletor de rotas, que o pacote nao leva)."""
+    import evil_sakura_recipe as R
+    files = {}
+    with open(disc, "rb") as h:
+        def read(path, exact=False):
+            lba, size = disc_reader.find_file(h, path)
+            data = b"".join(disc_reader.read_user_sector(h, lba + i) for i in range(max(1, (size + 2047) // 2048)))
+            return data[:size] if exact else data
+        for k, path in R.SRC_FILES.items():
+            files[k] = read(path, True)
+        files["sak_ovl"] = [read(p) for p in R.SAK_OVL]
+        files["ryu_ovl2"] = read(R.RYU_OVL2)
+        files["exe"] = read(R.EXE_FILE)
+    return files
 
 
 def char_name(key):
@@ -323,9 +364,10 @@ def clean_edits(raw):
 def load_clips(key):
     """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura; o Sagat
     so tem a propria: PL0CS.json, nunca a do Ryu, que traria os nomes dos especiais dele)."""
-    path = DATA / "clips" / f"PL{key.upper()}.json"
+    folder = CLIPS or DATA / "clips"
+    path = folder / f"PL{key.upper()}.json"
     if key == EVIL_KEY and not path.is_file():
-        path = DATA / "clips" / f"PL{int(key[:2], 16):02X}.json"
+        path = folder / f"PL{int(key[:2], 16):02X}.json"
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -386,22 +428,222 @@ def post(lib, route, body):
         if key == SAGAT_KEY:
             paths = export_sagat(lib.sagat(), edits, DATA / "export")
             return {"path": paths[0], "paths": paths}
-        base = lib.evil()[2] if key == EVIL_KEY else lib.pac(key)
+        base = lib.export_base(key)
         out = DATA / "export" / ("P19_evil_sakura.PAC" if key == EVIL_KEY else f"P{key.upper()}.PAC")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(F.patch_palettes(base, edits))
         return {"path": str(out)}
     if route == "/api/apply-evil":
+        if Handler.portable:
+            raise ValueError("Não há mod no pacote: use a predefinição ou o PAC exportado.")
         if key != EVIL_KEY:
             raise ValueError("só a Evil Sakura usa a receita")
         return {"count": apply_evil(clean_edits(body["edits"]))}
     raise LookupError(route)
 
 
+# ------------------------------------------------------------------ pacote portatil (ModelView Ex Plus)
+
+def verify_disc(kind, path):
+    """Confere um disco pelo SHA-256 do executavel (aceita qualquer dump do mesmo jogo). Devolve {bin, sha256}."""
+    spec = DISC_SPECS[kind]
+    wrong = f"Este não é o disco do {spec['title']} (USA)."
+    text = str(path or "").strip().strip('"')
+    if not text:
+        raise ValueError("Informe o caminho do disco.")
+    p = Path(text)
+    if not p.is_file():
+        raise ValueError("Arquivo não encontrado.")
+    try:
+        track = disc_reader.resolve_data_track(p).resolve()
+    except (ValueError, OSError):
+        raise ValueError("Não consegui achar o arquivo .bin dentro deste .cue.")
+    if not track.is_file():
+        raise ValueError(f"O .cue aponta para {track.name}, que não está na mesma pasta.")
+    if track.stat().st_size % 2352:
+        raise ValueError(wrong + " A imagem precisa ser .bin (ou .cue) com 2352 bytes por setor.")
+    try:
+        with open(track, "rb") as h:
+            lba, size = disc_reader.find_file(h, spec["exe"])
+            data = b"".join(disc_reader.read_user_sector(h, lba + i) for i in range((size + 2047) // 2048))[:size]
+    except (ValueError, LookupError, OSError, struct.error):
+        raise ValueError(wrong)
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != spec["sha256"]:
+        raise ValueError(wrong + " O executável é de outra versão do jogo.")
+    return {"bin": str(track), "sha256": digest}
+
+
+def browse_disc(kind):
+    """Seletor de arquivos nativo do Windows (PowerShell + OpenFileDialog em STA); devolve o caminho ou ''."""
+    if os.name != "nt":
+        raise ValueError("O seletor de arquivos só existe no Windows: cole o caminho do disco.")
+    title = f"Escolha a imagem do disco do {DISC_SPECS[kind]['title']} (USA)"
+    script = ("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+              "Add-Type -AssemblyName System.Windows.Forms;"
+              "$top=New-Object System.Windows.Forms.Form;$top.TopMost=$true;$top.ShowInTaskbar=$false;"
+              "$top.StartPosition='CenterScreen';$top.Size=New-Object System.Drawing.Size(1,1);$top.Show();$top.Activate();"
+              "$d=New-Object System.Windows.Forms.OpenFileDialog;"
+              f"$d.Title='{title}';"
+              "$d.Filter='Imagens de disco (*.cue;*.bin;*.img;*.iso)|*.cue;*.bin;*.img;*.iso|Todos os arquivos (*.*)|*.*';"
+              "$d.CheckFileExists=$true;"
+              "if($d.ShowDialog($top) -eq 'OK'){[Console]::Out.Write($d.FileName)};$top.Close()")
+    exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    run = subprocess.run([str(exe if exe.is_file() else "powershell"), "-NoProfile", "-STA", "-NonInteractive",
+                          "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+                          base64.b64encode(script.encode("utf-16-le")).decode()],
+                         capture_output=True, timeout=900, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if run.returncode:
+        raise ValueError("Não consegui abrir o seletor de arquivos: cole o caminho do disco.")
+    return run.stdout.decode("utf-8", "replace").strip()
+
+
+def pack_pacs(pacs):
+    """PACs de partida da exportacao (um, ou os tres do Sagat) -> bytes comprimidos."""
+    raw = struct.pack("<I", len(pacs)) + b"".join(struct.pack("<I", len(p)) + bytes(p) for p in pacs)
+    return zlib.compress(raw, 6)
+
+
+def unpack_pacs(blob):
+    raw = zlib.decompress(blob)
+    n, at, out = struct.unpack_from("<I", raw, 0)[0], 4, []
+    for _ in range(n):
+        size = struct.unpack_from("<I", raw, at)[0]
+        out.append(raw[at + 4:at + 4 + size])
+        at += 4 + size
+    return out
+
+
+class PackLibrary:
+    """Lutadores do pacote: so le o cache em dados/cache (os discos nao sao mais abertos)."""
+
+    def __init__(self, data):
+        self.data = Path(data)
+
+    def config(self):
+        try:
+            return json.loads((self.data / "config.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+
+    def stale(self):
+        cfg = self.config()
+        return bool(cfg) and cfg.get("version") != CACHE_VERSION
+
+    def keys(self):
+        cfg = self.config()
+        if cfg.get("version") != CACHE_VERSION:
+            return []
+        return [k for k in KEYS if k in cfg.get("keys", []) and (self.data / "cache" / f"{k}.json.gz").is_file()]
+
+    def ready(self):
+        return bool(self.keys())
+
+    def payload(self, key):
+        if key not in self.keys():
+            raise LookupError(key)
+        return json.loads(gzip.decompress((self.data / "cache" / f"{key}.json.gz").read_bytes()))
+
+    def export_pacs(self, key):
+        if key not in self.keys():
+            raise LookupError(key)
+        return unpack_pacs((self.data / "cache" / f"{key}.pac.z").read_bytes())
+
+    def export_base(self, key):
+        return self.export_pacs(key)[0]
+
+    def sagat(self):
+        return {"pacs": self.export_pacs(SAGAT_KEY)}
+
+
+def cache_write(folder, key, payload, pacs):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{key}.json.gz").write_bytes(gzip.compress(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 6, mtime=0))
+    (folder / f"{key}.pac.z").write_bytes(pack_pacs(pacs))
+
+
+class Setup:
+    """Importacao dos discos para dados/cache, em uma thread; a pagina consulta o progresso."""
+
+    def __init__(self, data):
+        self.data = Path(data)
+        self.pack = PackLibrary(data)
+        self.lock = threading.Lock()
+        self.progress = {"state": "idle", "done": 0, "total": 0, "current": "", "errors": {}}
+
+    def state(self):
+        cfg = self.pack.config()
+        return {"name": PORTABLE_NAME, "ready": self.pack.ready(), "stale": self.pack.stale(),
+                "alpha": (cfg.get("alpha") or {}).get("path", ""), "ex2": (cfg.get("ex2") or {}).get("path", ""),
+                "sagat": SAGAT_KEY in self.pack.keys(), "count": len(self.pack.keys()),
+                "progress": dict(self.progress)}
+
+    def start(self, alpha, ex2):
+        with self.lock:
+            if self.progress["state"] == "running":
+                raise ValueError("Já existe uma importação em andamento.")
+            a = verify_disc("alpha", alpha)
+            e = verify_disc("ex2", ex2) if str(ex2 or "").strip() else None
+            lib = Library(a["bin"], e["bin"] if e else self.data / "sem-ex2.bin")
+            total = len(lib.keys())
+            self.progress = {"state": "running", "done": 0, "total": total, "current": "", "errors": {}}
+        paths = {"alpha": {"path": str(alpha).strip().strip('"'), **a},
+                 "ex2": {"path": str(ex2).strip().strip('"'), **e} if e else None}
+        threading.Thread(target=self.run, args=(lib, paths), daemon=True).start()
+
+    def run(self, lib, paths):
+        new = self.data / "cache.novo"
+        shutil.rmtree(new, ignore_errors=True)
+        errors, keys = {}, []
+        try:
+            for i, key in enumerate(lib.keys()):
+                self.progress.update(done=i, current=char_name(key))
+                try:
+                    payload = lib.payload(key)
+                    pacs = lib.sagat()["pacs"] if key == SAGAT_KEY else [lib.export_base(key)]
+                    cache_write(new, key, payload, pacs)
+                    keys.append(key)
+                except Exception as exc:     # um lutador com erro nao derruba os outros
+                    errors[char_name(key)] = f"{type(exc).__name__}: {exc}"
+                lib.payloads.pop(key, None)
+            self.progress.update(done=len(keys) + len(errors), current="", errors=errors)
+            if errors:
+                shutil.rmtree(new, ignore_errors=True)
+                self.progress["state"] = "error"
+                return
+            shutil.rmtree(self.data / "cache", ignore_errors=True)
+            os.replace(new, self.data / "cache")
+            write_text(self.data / "config.json", json.dumps({
+                "version": CACHE_VERSION, "keys": keys, **paths,
+                "imported_at": datetime.datetime.now().isoformat(timespec="seconds")}, indent=1, ensure_ascii=False) + "\n")
+            self.progress["state"] = "done"
+        except Exception as exc:
+            shutil.rmtree(new, ignore_errors=True)
+            self.progress.update(state="error", errors={**errors, "Importação": f"{type(exc).__name__}: {exc}"})
+
+
+def setup_post(setup, route, body):
+    if route == "/api/setup/browse":
+        kind = body.get("kind")
+        if kind not in DISC_SPECS:
+            raise ValueError("disco desconhecido")
+        return {"path": browse_disc(kind)}
+    if route == "/api/setup/check":
+        kind = body.get("kind")
+        if kind not in DISC_SPECS:
+            raise ValueError("disco desconhecido")
+        return {"ok": bool(verify_disc(kind, body.get("path")))}
+    if route == "/api/setup/import":
+        setup.start(body.get("alpha"), body.get("ex2"))
+        return {"started": True}
+    raise LookupError(route)
+
+
 # ------------------------------------------------------------------ servidor
 
 class Handler(BaseHTTPRequestHandler):
-    lib, last_seen, hosts = None, 0.0, ()
+    lib, last_seen, hosts, portable = None, 0.0, (), None
 
     def log_message(self, *_a):
         pass
@@ -432,11 +674,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         def run():
             path = self.path.split("?")[0]
-            if path in STATIC:
+            if self.portable and path == "/" and not self.portable.pack.ready():
+                path = "/setup"                                  # primeira vez (ou versao nova): pede os discos
+            if path in STATIC and (self.portable or path not in ("/setup", "/setup.js")):
                 name, ctype = STATIC[path]
-                return self.send(200, (WEB / name).read_bytes(), ctype)
+                body = (WEB / name).read_bytes()
+                if self.portable and name.endswith(".html"):
+                    body = body.replace(b"<title>Model View</title>", f"<title>{PORTABLE_NAME}</title>".encode())
+                return self.send(200, body, ctype)
             if path == "/api/ping":
                 return self.send(200, {"ok": True})
+            if path == "/api/info":
+                return self.send(200, {"portable": bool(self.portable), "name": PORTABLE_NAME if self.portable else APP_NAME})
+            if self.portable and path == "/api/setup/state":
+                return self.send(200, self.portable.state())
             if path == "/api/chars":
                 keys = self.lib.keys() if self.lib else [k for k in KEYS if k != SAGAT_KEY]
                 return self.send(200, [{"key": k, "name": char_name(k)} for k in keys])
@@ -452,7 +703,12 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 < size <= MAX_BODY or self.headers.get("Content-Type") != "application/json":
                 raise ValueError("pedido inválido")
-            return self.send(200, post(self.lib, self.path, json.loads(self.rfile.read(size))))
+            body = json.loads(self.rfile.read(size))
+            if self.path.startswith("/api/setup/"):
+                if not self.portable:
+                    raise LookupError(self.path)
+                return self.send(200, setup_post(self.portable, self.path, body))
+            return self.send(200, post(self.lib, self.path, body))
         self.guard(run)
 
 
@@ -468,10 +724,10 @@ def open_window(url):
     webbrowser.open(url)
 
 
-def make_server(lib, port=0):
+def make_server(lib, port=0, setup=None):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
-    Handler.lib = lib
+    Handler.lib, Handler.portable = lib, setup
     Handler.hosts = tuple(f"{h}:{server.server_port}" for h in ("127.0.0.1", "localhost"))
     Handler.last_seen = time.monotonic()
     return server
@@ -502,19 +758,37 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="decodifica tudo e sai")
     ap.add_argument("--no-window", action="store_true", help="nao abre janela nem encerra sozinho")
     ap.add_argument("--port", type=int, default=0)
+    ap.add_argument("--portable", action="store_true", help="modo pacote: le o cache de dados/ (a pasta do pacote)")
+    ap.add_argument("--data-dir", type=Path, help="pasta dados/ do modo pacote (padrao: ao lado de programa/)")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if args.portable or (PROJECT / PORTABLE_MARK).is_file():
+        return run_portable(args)
     lib = Library()
     if args.check:
         return check(lib)
     if not lib.disc.is_file():
         print(f"Disco não encontrado: {lib.disc}")
         return 1
-    server = make_server(lib, args.port)
+    return serve(make_server(lib, args.port), APP_NAME, args.no_window)
+
+
+def run_portable(args):
+    """Pacote: dados/ (config, cache, predefinicoes, exportacao) fica ao lado de programa/; as acoes gravadas vao
+    junto do programa. A tela de discos aparece na primeira vez; depois so o cache e lido."""
+    global DATA, CLIPS
+    DATA = Path(args.data_dir) if args.data_dir else PROJECT.parent / "dados"
+    CLIPS = PROJECT / "clips"
+    DATA.mkdir(parents=True, exist_ok=True)
+    setup = Setup(DATA)
+    return serve(make_server(setup.pack, args.port, setup), PORTABLE_NAME, args.no_window)
+
+
+def serve(server, name, no_window):
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"Model View em {url}", flush=True)
-    if args.no_window:
+    print(f"{name} em {url}", flush=True)
+    if no_window:
         server.serve_forever()
         return 0
     threading.Thread(target=server.serve_forever, daemon=True).start()

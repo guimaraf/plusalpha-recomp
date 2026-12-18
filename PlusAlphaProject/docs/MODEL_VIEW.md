@@ -41,6 +41,36 @@ Os dois são variantes que o jogo escolhe com Select (mod Extra Characters), e o
   - Ações e golpes: só os que o Sagat tem no α (Tiger Fake, Tiger Shot, Ground Tiger Shot, Tiger Blow, Tiger Crush, Tiger Cannon, Tiger Raid, Tiger Cyclone, Tiger Storm e Guard Break), com os nomes da Command List do EX2. Os especiais do Ryu não entram.
   - "Exportar PAC" grava um PAC convertido por roupa editada (`P0C_sagat_roupa1.PAC` a `roupa3`), com as cores dessa roupa e as da magia; sem edição, grava só o da roupa 1. O mod não usa esse arquivo: as cores do Sagat ainda não têm entrega no jogo.
 
+## Pacote portátil (ModelView Ex Plus)
+
+Para passar a ferramenta a outra pessoa sem instalar nada. O nome que ela vê é **ModelView Ex Plus** (janela, telas, `.bat` e zip); dentro do repositório o programa continua se chamando Model View, com `tools/model_view.bat`.
+
+Gerar (o Python do pacote é uma cópia enxuta de `tools/python`):
+
+```
+cd PlusAlphaProject
+python tools/model_view_build.py          # pasta model_view_build/ModelView Ex Plus/ e model_view_build/ModelView-Ex-Plus-<data>.zip
+```
+
+`model_view_build/` é saída de build e fica fora do Git. O pacote leva o Python, só os módulos que o programa importa, a interface web e as ações gravadas (`local/model_view/clips`, só números e nomes de golpes). **Não leva nada do jogo** (sem PAC, EXE, texturas ou discos): o script confere que não há assinatura `PS-X EXE`, nem arquivo de disco ou arquivo grande fora do Python.
+
+Como a pessoa usa:
+
+1. Descompacta o zip e dá dois cliques em `ModelView Ex Plus.bat` (requer Windows com Edge ou Chrome).
+2. Na primeira vez, a janela pede o disco do Street Fighter EX Plus Alpha (obrigatório) e o do EX2 Plus (opcional, só para o Sagat). Cada campo aceita o caminho colado ou o botão "Procurar...", que abre o seletor nativo do Windows. O disco é aceito se o executável (`SLUS_005.48` no α, `SLUS_011.05` no EX2) tiver o SHA-256 conhecido (constantes `DISC_SPECS` em `model_view.py`), então qualquer dump `.bin`/`.cue` (2352 bytes por setor) do mesmo jogo serve.
+3. A importação mostra o progresso por lutador ("Importando Ryu... 12/28") e termina num botão **Start**. Se um lutador falhar, aparece o erro e "Tentar de novo". Sem o disco do EX2, o Sagat não entra na lista.
+4. Nas próximas vezes abre direto na tela dos lutadores, lendo só o cache: os discos podem ter sido movidos. O botão "Discos..." (embaixo da lista) importa de novo ou acrescenta o EX2.
+
+Onde ficam os dados, em `dados/` ao lado do `.bat`:
+
+| Pasta | Conteúdo |
+|---|---|
+| `dados/config.json` | caminhos dos discos, SHA-256 conferidos e `version` do cache |
+| `dados/cache/` | por lutador, `<chave>.json.gz` (o que `/api/char/<chave>` devolve, sem predefinições e ações) e `<chave>.pac.z` (PAC de partida da exportação; no Sagat, os três PAC convertidos) |
+| `dados/presets/`, `dados/export/` | predefinições e PAC exportados |
+
+Decisões: o PAC de partida fica no cache (cerca de 10 MB no total) para que "Exportar PAC" funcione sem o disco; "Usar estas cores no mod" fica escondido, porque o pacote não tem mod. O cache tem versão (`CACHE_VERSION`): se o programa mudar o conteúdo do cache, ele pede nova importação. O pacote é detectado por `programa/portable.json` (ou `--portable`; `--data-dir` troca a pasta `dados`); `--no-window` sobe só o servidor.
+
 ## Para onde vão os arquivos
 
 | Ação | Destino |
