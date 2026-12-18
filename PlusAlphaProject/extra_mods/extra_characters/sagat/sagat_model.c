@@ -5,13 +5,15 @@
  * "ex2-disc"; without it Ryu offers no variant. Right after Ryu's PAC is read, the
  * side's PAC is replaced by one built from Ryu's (animations, boxes, effects) with
  * Sagat's mesh, texture and bone lengths (ex2/ex2_fighter.c); when the fighter is
- * set up, the skeleton pointer of that side is moved to Sagat's bone lengths. This
+ * set up, the skeleton pointer of that side is moved to Sagat's bone lengths. His
+ * texture is the EX2's with the owner's repaint on top (sagat_texture.c). This
  * file also holds the joint skin, the draw hook, the removal of Ryu's cloth, the
  * animation bank lookup (ids redirected to Sagat's animations) and the pose
  * server. His moves are sagat_moves.c; his voices, sagat_voice.c. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "sagat.h"
+#include "sagat_texture.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -92,6 +94,10 @@ void sagat_apply_pac(uint32_t side) {
             return;
         }
         psx_mod_counter_add("sagat.built", 1);
+        /* Own texture (tools/sagat_texture_recipe.py): repainted palettes and indices over the EX2 page, only when the
+         * page and palettes just built are the expected original ones; otherwise Sagat keeps the EX2 texture. */
+        psx_mod_counter_add(sagat_texture_apply(sagat_pacs[c].data, sagat_pacs[c].size, c) ? "sagat.texture_applied"
+                                                                                        : "sagat.texture_guard_fail", 1);
     }
     if (!psx_mod_host_write_ram(es_pac_base[side], sagat_pacs[c].data, sagat_pacs[c].size)) {
         psx_mod_counter_add("sagat.write_failed", 1);

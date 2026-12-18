@@ -551,6 +551,30 @@ Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos
 - Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `extra_mods/extra_characters/fighter_names/fighter_names_recipe.h` e `check` confere formato e paleta.
 - Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
 
+### Textura própria do Sagat (2026-12-18)
+
+O dono do projeto repintou a textura das três roupas do Sagat (cores mais vivas, musculatura mais marcada, como nos outros lutadores) e testou no Model View. Ela substitui a textura do EX2 no jogo e no Model View, do mesmo jeito do retoque do rosto e das cores da Evil Sakura: o repositório guarda só as diferenças; a página original continua vindo do disco do EX2 do jogador.
+
+- **Origem dos PNGs (fora do Git):** `local/sagat_texture/sagat_roupa1.png`, `sagat_roupa2.png` e `sagat_roupa3.png`, o "Salvar PNG" composto do Model View (256×256, 16 cores; cada texel com a paleta do polígono que o cobre).
+- **Comandos** (`cd PlusAlphaProject`):
+
+```
+python tools/sagat_texture_recipe.py import [pasta]     # PNGs -> tools/sagat_texture_edits.json (padrão: local/sagat_texture)
+python tools/sagat_texture_recipe.py check              # confere o JSON contra o disco do EX2, a malha e o cabeçalho
+python tools/sagat_texture_recipe.py header             # gera extra_mods/extra_characters/sagat/sagat_texture_recipe.h
+python tools/sagat_texture_recipe.py preview <pasta>    # PNGs da textura final e comparação com os de entrada (pasta fora do Git)
+```
+
+- **O que é substituído:** os 21304 texels cobertos por polígonos da malha convertida (mesma rasterização do Model View: o primeiro polígono que cobre o texel decide a paleta) e as paletas 0 a 4 de cada roupa (as que o modelo usa). Cada cor do PNG é arredondada para 5 bits (`round(v * 31 / 255)`, como o Model View faz ao importar); preto opaco vira `0x0421` (`0x0000` é transparente); o bit STP é o da entrada original do índice. Cada cor vai para o índice onde mais texels já a tinham (menos texels no JSON); as entradas de paleta que nenhuma cor usa ficam como no EX2. Mais de 16 cores numa paleta: `import` para com erro claro, sem quantizar. Texels de borda cobertos por polígonos de duas paletas recebem a mesma cor nas duas quando o índice está livre na segunda.
+- **O que não é substituído:** os texels que nenhum polígono cobre (metade de baixo da página, sprites e efeitos do KAO do EX2, as marcas com X e um rosto e um torso alternativos no canto direito, que nenhum polígono da malha usa; as páginas do Ryu e da Sakura no α não têm troca de rosto, mas confira no jogo) e as paletas 5 a 15.
+- **Formato** (`tools/sagat_texture_edits.json`, 142 KB, um trecho por linha): `{"formato", "ex2_id", "slot", "pagina_crc32", "roupas": [3 × {"paletas_crc32", "paletas": {"n": [16 cores BGR555]}, "resultado": {CRCs após aplicar}, "trechos": [[linha, x0, "um dígito hexa de índice por texel"], ...]}]}`. Os CRCs guardam a página e as paletas originais e o resultado.
+- **Aplicação (Python, referência):** `tools/model_view2/ex2_texture.py`, chamado por `ex2_to_alpha.build` (`texture="auto"`; `texture=None` dá a conversão pura; `info["textura"]` = `aplicada`, `guarda` ou `None`). Vale para o par (EX2 `0x16`, slot `0x0C`). O Model View passa a mostrar a textura nova como padrão (o pacote leva `sagat_texture_edits.json` e `ex2_texture.py`).
+- **Aplicação (C, jogo):** `extra_mods/extra_characters/sagat/sagat_texture.c` (`sagat_texture_apply`), chamado em `sagat_apply_pac` logo depois de `ex2_build_pac`, só na primeira montagem de cada roupa, com os dados de `sagat_texture_recipe.h` (só números: CRCs, paletas novas, trechos e dígitos de índice; 159 KB). Guarda: só aplica se o CRC da página e o das paletas da TIM recém-montada baterem com os originais do EX2 e se o resultado bater com os CRCs gravados; senão a TIM fica intacta (textura do EX2).
+- **Contadores:** `sagat.texture_applied` (uma vez por roupa montada) e `sagat.texture_guard_fail` (deve ficar em 0).
+- **Testes:** `tools/tests/test_sagat_texture_recipe.py` (reimport reproduz as cores 5 bits dos PNGs em todo texel coberto, fora do modelo idêntico ao EX2, nenhuma paleta com mais de 16 cores, JSON estável, cabeçalho coerente) e a paridade C × Python em `test_ex2_fighter_parity.py` (a TIM das três roupas com a textura, byte a byte, e a recusa de uma TIM adulterada).
+- **Dependentes:** o cabeçalho de textura não entra nas imagens de variantes nativas (`xc_variant_images.py` só lê as receitas de overlay), então `aot/gen_profile.py` não precisa ser refeito. A build precisa recompilar `sagat_model.c` e `sagat_texture.c` (código C do plugin).
+- **Pendente:** build e teste no jogo (rostos, torso e as três roupas, contador `sagat.texture_applied`).
+
 ## Fatos úteis sobre o EX2
 
 - **Código do EX2 recompilado:** o código C gerado do port do EX2 cobre só o executável (a partir de `0x80130000`), e o arquivo de símbolos tem um único nome. Os golpes ficam nos overlays `OVL/PLxx_1.OVL`, carregados em `0x8002C000`, fora desse código.

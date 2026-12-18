@@ -28,6 +28,7 @@ ZIP_PREFIX = "ModelView-Ex-Plus"
 # Arquivos do programa (relativos a tools/): so o que o Model View importa de verdade
 PROGRAM = [
     "extract_psx_exe.py", "evil_sakura_recipe.py", "evil_sakura_face_edits.json", "evil_sakura_palette_edits.json",
+    "sagat_texture_edits.json", "model_view2/ex2_texture.py",
     "model_view/model_view.py", "model_view/formats.py",
     "model_view2/ex2_to_alpha.py", "model_view2/ex2_anims.py", "model_view2/ex2_formats.py",
     "model_view2/ex2_hits.py", "model_view2/formats.py",

@@ -20,6 +20,9 @@ Desenho:
 - Codigos: poligono de normal por vertice do EX2 vira 0x34/0x3C; plano vira 0x24/0x2C com a media das normais.
 - Textura: a pagina do KAO ja esta no formato da VRAM; cada roupa recebe o TIM do slot com a pagina e as 16 paletas
   daquele conjunto. Pagina 0x28 e CLUT 0x7800 | paleta, como nos lutadores do alpha.
+- Textura propria (Sagat no slot do Ryu): quando existe `tools/sagat_texture_edits.json`, `build` aplica as diferencas
+  (paletas novas e indices novos na area do modelo) sobre essa TIM, em `ex2_texture.apply_to_tim`; `texture=None` desliga
+  (conversao pura do EX2) e o estado fica em `info["textura"]` ("aplicada", "guarda" ou None). O plugin faz o mesmo em C.
 - Arranjo do PAC: secoes usadas depois da carga (0, 1, 2, 6, 7, 8) primeiro, o esqueleto logo depois, e as texturas
   (3, 4, 5, 9, 10), que o jogo manda para a VRAM logo apos a leitura, no fim. O overlay do lado 2 e carregado depois,
   por cima do fim do PAC do lado 1. A montagem do lutador (0x80163CB0) usa a secao 3, ja enviada a VRAM, como area
@@ -41,6 +44,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import ex2_anims as A  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import ex2_hits as H  # noqa: E402
+import ex2_texture as TX  # noqa: E402
 import formats as F  # noqa: E402
 
 DISC_A = PROJECT / "disc-a" / "Street Fighter EX Plus Alpha (USA).bin"
@@ -332,7 +336,7 @@ def skeleton_raw(exe, char_id, count):
     return exe[o:o + 6 * count]
 
 
-def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
+def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0, texture="auto"):
     """(pac, info): PAC do slot com malha, textura da roupa `costume` (0, 1 ou 2) e esqueleto do lutador do EX2.
 
     O jogo so manda para a VRAM a TIM da roupa escolhida (secao 3, 9 ou 10), e a roupa ja esta definida quando o PAC
@@ -355,7 +359,7 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
         sec[0], poses, redirects, anim_info = A.build_bank(slot_pac, ex2_pac, mapping, A.SPLITS.get((ex2_id, slot_id)),
                                                            A.EXTRA_ALIASES.get((ex2_id, slot_id)))
         sec[6], sec[7], hit_info = H.build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects)
-    tim = costume_tim(sec[F.COSTUMES[0]], kao, costume)
+    tim, texture_state = TX.apply_to_tim(costume_tim(sec[F.COSTUMES[0]], kao, costume), ex2_id, slot_id, costume, texture)
     sec[4] = ball_sprite_section(sec[4], kao)
     skel = skeleton_raw(exe_e, ex2_id, len(bones))
     table, body, pos = [0] * F.SECTIONS, bytearray(), 4 * F.SECTIONS
@@ -382,7 +386,7 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0):
     if anim_info is not None:
         anim_info["stage"] += table[0]           # area da pose, a partir do inicio do PAC
     info = {"animacoes": anim_info, "golpes": hit_info, "poses": poses, "redirects": redirects, "tamanho": len(pac), "residente": resident, "pacotes": packets, "esqueleto": skel_off, "malha": len(sec[1]),
-            "poligonos": sum(len(p) for p in parts), **stats}
+            "poligonos": sum(len(p) for p in parts), "textura": texture_state, **stats}
     return pac, info
 
 

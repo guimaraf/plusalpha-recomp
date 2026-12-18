@@ -99,6 +99,10 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 - **Verificar:** `check`; testes; `mod_instruction_sites` em `game.toml` atualizado (o código gerado precisa ser regenerado); contadores de voz (`voice_unmapped` deve ficar em 0); teste manual de vozes de cada golpe, vitória, provocação e dor.
 - **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; vitória e provocação do hospedeiro ficam mudas se o EX2 não as tem; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
 
+### 11. Textura própria (opcional)
+
+- **Ferramenta:** `tools/sagat_texture_recipe.py` (`import`/`check`/`header`/`preview`) é o molde: PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `<lutador>_texture.c` aplica no jogo com a mesma guarda, e a paridade entra em `test_ex2_fighter_parity`. Guia: "Textura própria do Sagat" em `IMPORTAR_LUTADOR_EX2.md`.
+
 ### Ritmo de cada etapa
 
 1. Implementar, rodar `check` e os testes, `python aot/gen_profile.py` quando um `*_recipe.h` mudar (o código do lutador roda nativo por variantes geradas: [NATIVO_VARIANTES.md](NATIVO_VARIANTES.md); lutador novo precisa entrar no `tools/xc_variant_images.py`), e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).

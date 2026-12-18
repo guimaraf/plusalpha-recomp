@@ -189,6 +189,7 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_model.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_moves.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_voice.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_texture.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/evil_sakura/evil_sakura.c")
 # The retained set is linked with --export-all-symbols. The AOT set has far more
 # symbols than a PE export table holds (ld: "export ordinal too large"), and the

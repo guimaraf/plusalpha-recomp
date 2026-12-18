@@ -61,7 +61,7 @@ CLIPS = None                                      # pasta das acoes gravadas; se
 APP_NAME = "Model View"
 PORTABLE_NAME = "ModelView Ex Plus"               # nome da ferramenta no pacote portatil
 PORTABLE_MARK = "portable.json"                   # marcador na raiz do programa dentro do pacote
-CACHE_VERSION = 1                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
+CACHE_VERSION = 2                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
 # Executavel de cada disco e o SHA-256 dele (qualquer dump do mesmo jogo serve; nada do disco e gravado aqui)
 DISC_SPECS = {
     "alpha": {"exe": "SLUS_005.48", "title": "Street Fighter EX Plus Alpha",

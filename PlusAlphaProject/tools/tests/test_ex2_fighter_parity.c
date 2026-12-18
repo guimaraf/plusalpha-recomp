@@ -1,8 +1,12 @@
 /* Paridade C x Python do conversor do Sagat (extra_mods/extra_characters/ex2/ex2_fighter.c x tools/model_view2/ex2_to_alpha.py).
  *   t.exe <disco do EX2 (.bin, setores de 2352)> <PL/P0C.PAC do alpha> <SLUS_005.48> <pasta com P0C_EX2_16_<roupa>.PAC do Python>
  * Imprime, por roupa, o tamanho, o numero de bytes diferentes do PAC do Python e os ids e slots que as receitas citam.
- * Saida 0 so se as tres roupas sairem identicas. Compilar com: gcc -I<PlusAlphaProject>/extra_mods/extra_characters/ex2 ex2_fighter.c este.c -lm */
+ * Saida 0 so se as tres roupas sairem identicas. A textura propria (sagat_texture.c) e conferida a parte: depois da conversao pura,
+ * aplica-se sagat_texture_apply e compara-se com P0C_EX2_16_<roupa>_tex.PAC (Python com a textura), e confere-se que uma TIM adulterada
+ * nao recebe nada (guarda). Compilar com: gcc -I<PlusAlphaProject>/extra_mods/extra_characters/ex2 -I<...>/sagat ex2_fighter.c
+ * sagat_texture.c este.c -lm */
 #include "ex2_fighter.h"
+#include "sagat_texture.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +68,30 @@ int main(int argc, char** argv) {
             if (ref[i] != out.data[i]) ++diff;
         printf("roupa %d: tamanho %u python %ld diferencas %ld\n", c, out.size, rn, diff);
         bad |= !ref || diff || rn != (long)out.size;
+        {   /* textura propria: aplicada na copia, igual ao Python; adulterada, recusada sem tocar no PAC */
+            snprintf(path, sizeof(path), "%s/P0C_EX2_16_%d_tex.PAC", argv[4], c);
+            long tn = 0;
+            uint8_t* tex = slurp(path, &tn);
+            uint8_t* copy = (uint8_t*)malloc(out.size);
+            memcpy(copy, out.data, out.size);
+            const int applied = sagat_texture_apply(copy, out.size, (uint32_t)c);
+            long tdiff = 0;
+            for (long i = 0; tex && i < tn && i < (long)out.size; ++i)
+                if (tex[i] != copy[i]) ++tdiff;
+            uint32_t tim;
+            memcpy(&tim, copy + 12, 4);
+            const int again = sagat_texture_apply(copy, out.size, (uint32_t)c);      /* ja aplicada: nao e mais a original */
+            memcpy(copy, out.data, out.size);
+            copy[tim + 8 + 12 + 512 + 12 + 5000] ^= 0x11;                              /* um texel da pagina original adulterado */
+            uint8_t* tampered = (uint8_t*)malloc(out.size);
+            memcpy(tampered, copy, out.size);
+            const int refused = !sagat_texture_apply(copy, out.size, (uint32_t)c) && memcmp(copy, tampered, out.size) == 0;
+            printf("  textura aplicada %d diferencas %ld tamanho %u python %ld de_novo %d adulterada_recusada %d\n", applied, tdiff, out.size, tn, again, refused);
+            bad |= !tex || !applied || tdiff || tn != (long)out.size || again || !refused;
+            free(tex);
+            free(copy);
+            free(tampered);
+        }
         printf("  throw_anim");
         for (int k = 0; k < 4; ++k) printf(" 0x%X", out.throw_anim[k]);
         printf(" throw_rec");

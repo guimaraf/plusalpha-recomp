@@ -219,7 +219,7 @@ class RealSagat(unittest.TestCase):
         cls.ryu = T.read_disc(A_DISC, "PL/P0C.PAC")
         cls.sag = T.read_disc(E_DISC, "PL/P16X.PAC")
         cls.kao = T.read_disc(E_DISC, "PLTEX/KAO_16.DP")
-        cls.built = [T.build(cls.ryu, cls.exe_a, 0x0C, cls.sag, cls.kao, cls.exe_e, 0x16, c) for c in range(3)]
+        cls.built = [T.build(cls.ryu, cls.exe_a, 0x0C, cls.sag, cls.kao, cls.exe_e, 0x16, c, texture=None) for c in range(3)]
 
     def test_fits_the_fighter_window(self):
         offs = F.sections(self.ryu)
