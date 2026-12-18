@@ -4,6 +4,10 @@ Reprodutivel: o disco e lido somente para leitura (hashes sha256 dos extents de 
 QUES.PAC) e a unica escrita e o perfil, por padrao ao lado deste script. O perfil nao
 declara `static_output`: a saida estatica fica por build, via `--out-dir` do pipeline.
 
+As imagens das variantes Sagat e Evil Sakura (metodo `generated_image_files`) vem de
+tools/xc_variant_images.py: o perfil guarda so sha256, entries e excluded_ranges delas; os bytes ficam
+no diretorio da build (`--generated-dir` do pipeline), nunca no repositorio.
+
 Uso: python aot/gen_profile.py [--disc <cue>] [--out <overlays.json>]
 """
 import argparse
@@ -15,6 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 FRAMEWORK = PROJECT.parent / 'psxrecomp'
+sys.path.insert(0, str(PROJECT / 'tools'))
 BASE = 0x800D6400
 PL_P1_BASE = 0x80043000
 PL_P2_BASE = 0x8008CA00
@@ -58,6 +63,19 @@ def validate_interior(disc, p1, p2):
                 raise ValueError(f'imagens identicas com entradas diferentes: {name} {other}')
 
 
+def generated_images(disc):
+    """Uma spec `generated_image_files` por imagem gerada (SAGAT_1/2, EVIL_SAKURA_1/2)."""
+    import xc_variant_images as xc
+    specs = []
+    for filename, (_body, manifest, _win, _cls) in sorted(xc.generate(disc).items()):
+        specs.append(dict(method='generated_image_files', file=filename, load_addr=manifest['load_addr'],
+                          sha256=manifest['sha256'], allow_missing=True, supplemental_entries=False,
+                          trusted_entry_roots=True,
+                          entry_pointer_offsets=ptr(0, 1, 2, 3, 4), entries=manifest['entries'],
+                          excluded_ranges=manifest['excluded_ranges']))
+    return specs
+
+
 def build_profile(disc):
     def extent(name, lo, size, entries=()):
         data = disc.read(name)[lo - BASE:lo - BASE + size]
@@ -93,7 +111,7 @@ def build_profile(disc):
             # 0x3134 (ate 0x800E960C) cobre as jump tables de 0x800E954C, antes fora do extent.
             extent('OVL3/QUES.PAC', 0x800E64D8, 0x3134),
         ]),
-    ]
+    ] + generated_images(disc)
     return {
         'schema': 'psxrecomp AOT methods v1',
         'game_id': 'SLUS-00548',
@@ -101,7 +119,10 @@ def build_profile(disc):
             'sha256': 'e1050b3b8a3d26e04d4bbe196a7ded17cd0ff1e7de944d0fd7e161c48d60f9ca',
             'sha1': '4a25dab2bdc11372ab8496c807c28d49a476137d',
             'md5': '2a57b43b0b2f3f094ce203d32e910e2a'},
-        'expected_records': 59,
+        # 59 imagens de estoque + 4 geradas (Sagat e Evil Sakura, lados 1 e 2).
+        # strict_bounds: obrigatorio para excluded_ranges das imagens geradas.
+        'strict_bounds': True,
+        'expected_records': 63,
         'images': images,
     }
 

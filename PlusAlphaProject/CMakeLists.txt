@@ -87,7 +87,11 @@ if(NOT BUILD_DECOUPLED_LAUNCHER)
         if(NOT _pairs_valid OR NOT _guards_match)
             message(FATAL_ERROR "AOT static audit did not validate every pair and guard.")
         endif()
-        if(NOT _recipes EQUAL 59 OR NOT _variants GREATER 0)
+        # Expected record count comes from the AOT profile (59 stock images + the generated
+        # Sagat/Evil Sakura variants), so the two cannot drift apart.
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/aot/overlays.json" _aot_profile)
+        string(JSON _expected_recipes GET "${_aot_profile}" expected_records)
+        if(NOT _recipes EQUAL _expected_recipes OR NOT _variants GREATER 0)
             message(FATAL_ERROR "Incomplete AOT static coverage (${_recipes} recipes, ${_variants} variants).")
         endif()
         math(EXPR _last "${_file_count} - 1")

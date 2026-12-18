@@ -101,7 +101,7 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 
 ### Ritmo de cada etapa
 
-1. Implementar, rodar `check` e os testes, e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).
+1. Implementar, rodar `check` e os testes, `python aot/gen_profile.py` quando um `*_recipe.h` mudar (o código do lutador roda nativo por variantes geradas: [NATIVO_VARIANTES.md](NATIVO_VARIANTES.md); lutador novo precisa entrar no `tools/xc_variant_images.py`), e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).
 2. Teste manual do usuário.
 3. **Só depois do teste manual**: versionar e registrar a etapa no `IMPORTAR_LUTADOR_EX2.md` (ou em um guia novo, para o lutador novo), com data.
 

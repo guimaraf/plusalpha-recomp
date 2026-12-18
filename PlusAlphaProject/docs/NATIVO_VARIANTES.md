@@ -1,0 +1,79 @@
+# Variantes nativas dos lutadores modificados (Sagat e Evil Sakura)
+
+Em 2026-12-18, o código que o mod Extra Characters grava nos overlays de lutador passou a rodar compilado (AOT), e não mais no interpretador.
+
+## Problema
+
+O plugin grava código nos overlays do lutador, na RAM, logo depois de o overlay ser lido do disco (gancho `0x8018ED60`):
+
+- o Sagat, no overlay do Ryu (`PL0C`);
+- a Evil Sakura, no overlay da Sakura (`PL19`).
+
+Ele grava nos lados 1 (`0x80043000`) e 2 (`0x8008CA00`).
+
+O runtime escolhe a versão compilada de cada função comparando o CRC dos bytes vivos com o CRC das variantes compiladas. Como nenhuma variante tinha os bytes alterados, esse código rodava no interpretador. Medida de 2026-12-15, com a Evil Sakura no lado 1: 43 PCs interpretados e cerca de 3,58 M de instruções.
+
+## Solução
+
+O runtime não mudou. A build passou a gerar e compilar as quatro versões alteradas da janela de código, como imagens extras do perfil AOT.
+
+1. **Gerador:** `tools/xc_variant_images.py` monta, para Sagat e Evil Sakura nos lados 1 e 2, a janela do overlay exatamente como o plugin a deixa.
+   - **Origem dos bytes:**
+     - o overlay de estoque, lido do disco do Plus Alpha em setores inteiros;
+     - as palavras dos `*_recipe.h`, aplicadas na mesma ordem do C.
+   - **Disco do EX2 na build:** não é necessário. Do EX2 só vêm dados em tempo de execução: modelo, animações e voz.
+   - **Faixas excluídas:** são preenchidas com zero e declaradas como excluídas no manifesto:
+     - a cauda não escrita (RAM antiga);
+     - as tabelas de dados;
+     - os 0x70 bytes de voz do Sagat que vêm do EX2.
+   - **Entradas declaradas:**
+     - os inícios de rotina;
+     - os alvos de `j`/`jal` e de ponteiros gravados;
+     - os **pontos de retorno de desvios**. Quando o plugin troca uma instrução de estoque em `A` por `j` para código novo, e o código novo volta para `A+8`, o `A+8` fica órfão e precisa ser entrada própria. Exemplo: o gancho de voz do Sagat `0x8004477C` salta para `0x8004E300` e volta por `j 0x80044784`.
+   - **Uso:**
+     - `python tools/xc_variant_images.py generate --disc <cue> --out-dir <dir>`;
+     - `check`, que gera duas vezes e compara.
+2. **Pipeline AOT:** o `psxrecomp/tools/aot_overlay_pipeline.py` tem o método genérico `generated_image_files`.
+   - O corpo da imagem vem de `--generated-dir`, com `sha256` obrigatório.
+   - Com `trusted_entry_roots: true`, as entradas declaradas viram raízes de chamada (`call_root`) no `compile_overlays.py`, sem exigir `jr $ra`. Isso é necessário porque os desvios da Evil Sakura reaproveitam o frame de quem saltou e saem só por `j`.
+   - A opção só é aceita nesse método. As imagens de estoque não mudam.
+3. **Perfil e build:**
+   - `aot/gen_profile.py` declara as quatro specs, e `aot/overlays.json` passa de 59 para 63 registros.
+   - `tools/build_online.ps1` roda o gerador antes do AOT, só na origem `aot`. Se o gerador falhar, a build para.
+   - O `CMakeLists.txt` lê a contagem esperada de `expected_records` do perfil.
+   - Nenhuma imagem gerada vai para o Git: elas ficam em `<build>/aot-generated/`.
+
+As funções que o mod não altera continuam casando com a variante de estoque. As alteradas ganham uma segunda variante no mesmo endereço, e o código novo ganha endereços próprios. Se uma guarda do plugin falhar e nada for gravado, vale a variante de estoque.
+
+## Resultado (2026-12-18, build incremental `build-auto-20261215-152207`)
+
+- **Imagens compiladas e auditadas:**
+
+  | Imagem | Entradas exigidas | Variantes |
+  |---|--:|--:|
+  | Evil Sakura (cada lado) | 33 | 1.395 |
+  | Sagat (cada lado) | 60 | 1.567 |
+
+  Auditoria de codegen: `STATUS: CLEAN`.
+- **Versus no monitor 1:**
+  - Sagat × Evil Sakura e Evil Sakura × Sagat, com normais, especiais, teleporte, Hadouken no ar e super: **0 PCs interpretados** nas janelas dos overlays de lutador, nos dois lados.
+  - Controle Ryu × Sakura: 0.
+- **Oráculo:**
+  - A RAM da janela, logo depois da carga, é igual byte a byte à imagem gerada fora das faixas excluídas, nos quatro casos.
+  - `mod_counters` sem `*_guard` nem `*_mismatch`.
+- **Evidências (fora do Git):** `.tmp/claude/nativo/ev4-a`, `ev4-b` e `ev4-c` (arquivos `medicao.json` e capturas).
+
+## Distribuição
+
+O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
+
+- o disco do Plus Alpha;
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat.
+
+Nenhum dado do EX2 é distribuído.
+
+## Ao mudar uma receita ou importar outro lutador
+
+- **Receita mudou:** depois de regenerar um `*_recipe.h`, rode `python aot/gen_profile.py`, porque o perfil fixa o `sha256` de cada imagem. Sem isso, a build recusa a imagem.
+- **Lutador novo:** o gerador precisa conhecer a variante nova. Acrescente-a em `VARIANTS`/`STOCK_FILE` e na montagem da janela, siga o padrão das duas existentes e depois rode `gen_profile.py`.
+- **Conferência:** meça com `dirty_ram_stats` (`per_pc`) numa luta. A meta é zero PCs de overlay interpretados.

@@ -6,7 +6,8 @@
     "sha1": "4a25dab2bdc11372ab8496c807c28d49a476137d",
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
-  "expected_records": 59,
+  "strict_bounds": true,
+  "expected_records": 63,
   "images": [
     {
       "method": "fixed_address_files",
@@ -183,6 +184,482 @@
           "size": 12596,
           "load_addr": "0x800e64d8",
           "sha256": "d66482601b93b72e8983c47f7be569d1b6546c80e10cf447a797d3e533108d86"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "EVIL_SAKURA_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "4df811ee209670e141008e1489644ff384366be68417c26ea80f29d0e174c909",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80044be0",
+        "0x8004b0c0",
+        "0x8004b26c",
+        "0x8004b280",
+        "0x8004b4f8",
+        "0x8004b534",
+        "0x8004c9f4",
+        "0x8004ca0c",
+        "0x8004ca7c",
+        "0x8004cb40",
+        "0x8004cbf8",
+        "0x8004ccfc",
+        "0x8004cd04",
+        "0x8004cd1c",
+        "0x8004ce2c",
+        "0x8004ce34",
+        "0x8004ce44",
+        "0x8004ceb4",
+        "0x8004cef8",
+        "0x8004cf08",
+        "0x8004cf10",
+        "0x8004cf80",
+        "0x8004d07c",
+        "0x8004d1d8",
+        "0x8004d24c",
+        "0x8004d260",
+        "0x8004d4dc",
+        "0x8004d500"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8004ac74",
+          "end": "0x8004afdc",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "21c09a3d807b34415227e664ac9cb05ea9441b5a0eb9e9146f67b556085c3911"
+        },
+        {
+          "start": "0x8004b000",
+          "end": "0x8004b0b8",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "21adda4213710f5713a6a5a9bb588a0877a2321f3eb61b798f542ab3fa68e02c"
+        },
+        {
+          "start": "0x8004b0b8",
+          "end": "0x8004b0c0",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x8004b274",
+          "end": "0x8004b280",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+        },
+        {
+          "start": "0x8004b548",
+          "end": "0x8004b550",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x8004b550",
+          "end": "0x8004b848",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e7b28c0da6712c08decad78458bb373e1d9fcdb09d958e29e34130b4304d9c3b"
+        },
+        {
+          "start": "0x8004b848",
+          "end": "0x8004b850",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x8004b850",
+          "end": "0x8004c9f4",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
+        },
+        {
+          "start": "0x8004cf1c",
+          "end": "0x8004cf80",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
+        },
+        {
+          "start": "0x8004d518",
+          "end": "0x8004e7f0",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "ada56877632a1e70ce5ae7bc1b7cfae30826a1ec4c33d22e195535dea1bc23d8"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "EVIL_SAKURA_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "19e2b47759a36e5e75cefc583440ddf5369966d6803db0b7093ab22effe0440c",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x8008e5e0",
+        "0x80094ac0",
+        "0x80094c6c",
+        "0x80094c80",
+        "0x80094ef8",
+        "0x80094f34",
+        "0x800963f4",
+        "0x8009640c",
+        "0x8009647c",
+        "0x80096540",
+        "0x800965f8",
+        "0x800966fc",
+        "0x80096704",
+        "0x8009671c",
+        "0x8009682c",
+        "0x80096834",
+        "0x80096844",
+        "0x800968b4",
+        "0x800968f8",
+        "0x80096908",
+        "0x80096910",
+        "0x80096980",
+        "0x80096a7c",
+        "0x80096bd8",
+        "0x80096c4c",
+        "0x80096c60",
+        "0x80096edc",
+        "0x80096f00"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80094674",
+          "end": "0x800949dc",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "21c09a3d807b34415227e664ac9cb05ea9441b5a0eb9e9146f67b556085c3911"
+        },
+        {
+          "start": "0x80094a00",
+          "end": "0x80094ab8",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "f4a5b1c919cd4e8590436bddaf6574226c2e211acdf956b72e9d1d0bb469da20"
+        },
+        {
+          "start": "0x80094ab8",
+          "end": "0x80094ac0",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x80094c74",
+          "end": "0x80094c80",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+        },
+        {
+          "start": "0x80094f48",
+          "end": "0x80094f50",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x80094f50",
+          "end": "0x80095248",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e7b28c0da6712c08decad78458bb373e1d9fcdb09d958e29e34130b4304d9c3b"
+        },
+        {
+          "start": "0x80095248",
+          "end": "0x80095250",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x80095250",
+          "end": "0x800963f4",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
+        },
+        {
+          "start": "0x8009691c",
+          "end": "0x80096980",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
+        },
+        {
+          "start": "0x80096f18",
+          "end": "0x800981f0",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "ada56877632a1e70ce5ae7bc1b7cfae30826a1ec4c33d22e195535dea1bc23d8"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "SAGAT_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "f6ebcf85b0441bd9702ad5828fa0df4f5356a1c1ec6af5b087633d322b0f72fb",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80044784",
+        "0x80045108",
+        "0x80045490",
+        "0x800455cc",
+        "0x80045874",
+        "0x80045a64",
+        "0x80045b08",
+        "0x80045b6c",
+        "0x80046d00",
+        "0x80046fd8",
+        "0x80046ffc",
+        "0x80047010",
+        "0x80047518",
+        "0x8004753c",
+        "0x8004854c",
+        "0x80048618",
+        "0x8004c860",
+        "0x8004ca98",
+        "0x8004cab0",
+        "0x8004ce04",
+        "0x8004ce24",
+        "0x8004ceb0",
+        "0x8004d010",
+        "0x8004d160",
+        "0x8004d170",
+        "0x8004d250",
+        "0x8004d260",
+        "0x8004d2a8",
+        "0x8004d2c0",
+        "0x8004d2dc",
+        "0x8004d5c8",
+        "0x8004d61c",
+        "0x8004d634",
+        "0x8004d914",
+        "0x8004d938",
+        "0x8004d94c",
+        "0x8004db70",
+        "0x8004dbbc",
+        "0x8004dbd0",
+        "0x8004dcb0",
+        "0x8004dce4",
+        "0x8004dd50",
+        "0x8004de20",
+        "0x8004de68",
+        "0x8004de70",
+        "0x8004deb8",
+        "0x8004dfd0",
+        "0x8004e024",
+        "0x8004e03c",
+        "0x8004e290",
+        "0x8004e2b4",
+        "0x8004e2cc",
+        "0x8004e300",
+        "0x8004e33c",
+        "0x8004e370",
+        "0x8004e3a8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80045480",
+          "end": "0x80045490",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb"
+        },
+        {
+          "start": "0x80046c20",
+          "end": "0x80046d00",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "fc74acac1063a72561b109d3a8bd03e5dd128d2c4560c35c61bc98c8af27f36b"
+        },
+        {
+          "start": "0x8004c800",
+          "end": "0x8004c860",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "7022a405c495f019cc48d6ad5b6640e3233f1b0199a70e9be0ae7ffa1784e4de"
+        },
+        {
+          "start": "0x8004cecc",
+          "end": "0x8004ced0",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+        },
+        {
+          "start": "0x8004ced0",
+          "end": "0x8004d010",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e7fcc71e51cb7dd8efdd2d0a9b2fa1a9ef018e83446931dbaf204c05c0efa862"
+        },
+        {
+          "start": "0x8004dd08",
+          "end": "0x8004dd10",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x8004dd10",
+          "end": "0x8004dd50",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "a72146d2e46f800d562dc873982816c43d176d24254e49313de999eaa9ba8492"
+        },
+        {
+          "start": "0x8004e2ec",
+          "end": "0x8004e300",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
+        },
+        {
+          "start": "0x8004e3e0",
+          "end": "0x8004e450",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "SAGAT_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "b6c006252fe5158ef03596d388a73dc32eda32f8de837d6232a883c0a0f3cc2e",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x8008e184",
+        "0x8008eb08",
+        "0x8008ee90",
+        "0x8008efcc",
+        "0x8008f274",
+        "0x8008f464",
+        "0x8008f508",
+        "0x8008f56c",
+        "0x80090700",
+        "0x800909d8",
+        "0x800909fc",
+        "0x80090a10",
+        "0x80090f18",
+        "0x80090f3c",
+        "0x80091f4c",
+        "0x80092018",
+        "0x80096260",
+        "0x80096498",
+        "0x800964b0",
+        "0x80096804",
+        "0x80096824",
+        "0x800968b0",
+        "0x80096a10",
+        "0x80096b60",
+        "0x80096b70",
+        "0x80096c50",
+        "0x80096c60",
+        "0x80096ca8",
+        "0x80096cc0",
+        "0x80096cdc",
+        "0x80096fc8",
+        "0x8009701c",
+        "0x80097034",
+        "0x80097314",
+        "0x80097338",
+        "0x8009734c",
+        "0x80097570",
+        "0x800975bc",
+        "0x800975d0",
+        "0x800976b0",
+        "0x800976e4",
+        "0x80097750",
+        "0x80097820",
+        "0x80097868",
+        "0x80097870",
+        "0x800978b8",
+        "0x800979d0",
+        "0x80097a24",
+        "0x80097a3c",
+        "0x80097c90",
+        "0x80097cb4",
+        "0x80097ccc",
+        "0x80097d00",
+        "0x80097d3c",
+        "0x80097d70",
+        "0x80097da8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8008ee80",
+          "end": "0x8008ee90",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb"
+        },
+        {
+          "start": "0x80090620",
+          "end": "0x80090700",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "fc74acac1063a72561b109d3a8bd03e5dd128d2c4560c35c61bc98c8af27f36b"
+        },
+        {
+          "start": "0x80096200",
+          "end": "0x80096260",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "7022a405c495f019cc48d6ad5b6640e3233f1b0199a70e9be0ae7ffa1784e4de"
+        },
+        {
+          "start": "0x800968cc",
+          "end": "0x800968d0",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+        },
+        {
+          "start": "0x800968d0",
+          "end": "0x80096a10",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e7fcc71e51cb7dd8efdd2d0a9b2fa1a9ef018e83446931dbaf204c05c0efa862"
+        },
+        {
+          "start": "0x80097708",
+          "end": "0x80097710",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x80097710",
+          "end": "0x80097750",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "a72146d2e46f800d562dc873982816c43d176d24254e49313de999eaa9ba8492"
+        },
+        {
+          "start": "0x80097cec",
+          "end": "0x80097d00",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
+        },
+        {
+          "start": "0x80097de0",
+          "end": "0x80097e50",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }
       ]
     }

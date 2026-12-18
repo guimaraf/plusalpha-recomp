@@ -199,6 +199,13 @@ try {
                 if ($ExpectedHash -and ("$BakedHash".Trim() -ne $ExpectedHash.ToLower())) {
                     throw "Recompilador defasado: --codegen-hash $BakedHash difere de $ExpectedHash em overlay_codegen_hash.h. Recompile psxrecomp-game."
                 }
+                # Imagens de codigo das variantes Sagat e Evil Sakura (o que o plugin deixa na janela do
+                # overlay do lutador): geradas do disco alpha e dos *_recipe.h, nunca versionadas. Erro aborta.
+                $AotGenerated = Join-Path $BuildDir 'aot-generated'
+                & $Python (Join-Path $PSScriptRoot 'xc_variant_images.py') generate `
+                    --disc (Join-Path $ProjectRoot 'disc-a\Street Fighter EX Plus Alpha (USA).cue') `
+                    --out-dir $AotGenerated
+                if ($LASTEXITCODE -ne 0) { throw "Geracao das imagens das variantes falhou: $LASTEXITCODE" }
                 $AotWork = Join-Path $BuildDir 'aot-work'
                 $AotWorkers = [Math]::Min($Jobs, 3)
                 & $Python (Join-Path $Framework 'tools\aot_overlay_pipeline.py') static `
@@ -206,6 +213,7 @@ try {
                     --game-toml (Join-Path $ProjectRoot 'game.toml') `
                     --disc (Join-Path $ProjectRoot 'disc-a\Street Fighter EX Plus Alpha (USA).cue') `
                     --recompiler $Recompiler --work-dir $AotWork --out-dir $StaticOverlayDir `
+                    --generated-dir $AotGenerated `
                     --gcc (Join-Path $UcrtBin 'gcc.exe') --cmake $CMake --workers $AotWorkers --cps --reuse
                 if ($LASTEXITCODE -ne 0) { throw "Geracao AOT dos overlays falhou: $LASTEXITCODE" }
             }
