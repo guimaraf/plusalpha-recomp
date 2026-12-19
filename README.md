@@ -3,11 +3,36 @@
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/227-street-fighter-ex-plus-alpha/)
 [![Verified developer on RecompStore](https://recompstore.com/assets/press/verified-dark.svg)](https://recompstore.com/dev/guimaraf)
 
-**[Download v0.2.52 for Windows x64](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** — requires your own SCPH1001.BIN BIOS and supported game disc.
+**[Download v0.2.53 for Windows x64](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)** — requires your own SCPH1001.BIN BIOS and supported game disc.
 
 Independent static/hybrid port of **Street Fighter EX Plus Alpha** for PlayStation, dedicated exclusively to the North American edition `SLUS-00548`.
 
 The repository contains only source code, configuration, and discovery data necessary to generate the port. It does not contain BIOS, game images, extracted executables, saves, or code generated from these files.
+
+## New tool: ModelView Ex2 Plus
+
+[![ModelView Ex2 Plus showing Ryu performing a Hadou-Ken, with the fighter list, palettes and texture](docs/images/modelview-ex2-plus.png)](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)
+
+**ModelView Ex2 Plus** is a portable 3D viewer for the fighters of **Street Fighter EX2 Plus**. It is a separate companion tool: it does not need this port, and it does not change the game.
+
+- View 30 fighter entries (including alternate versions) in their different costumes, in solid or wireframe mode.
+- Play their animations, including named moves such as specials and supers, with speed and frame-by-frame controls.
+- Edit color palettes, compare them with the original and save them as presets.
+- Export textures as PNG and import your own to preview them on the model.
+- Save images with a transparent background at 1×, 2× or 4× size.
+- Use the interface in English or Brazilian Portuguese.
+
+**How to use:**
+
+1. Download [`ModelView-Ex2-Plus-20261218.zip`](https://github.com/guimaraf/plusalpha-recomp/releases/download/v0.2.53/ModelView-Ex2-Plus-20261218.zip) and extract it to a writable folder.
+2. Run `ModelView Ex2 Plus.bat`.
+3. Select your own Street Fighter EX2 Plus (USA) disc image (`.cue` or `.bin`). It is only needed for the first import.
+
+It requires Windows 10 or 11 with Microsoft Edge or Google Chrome. Nothing is installed, and no game files are included.
+
+## Version 0.2.53
+
+Version 0.2.53 adds a RecompLauncher SDK profile for disc selection, display settings, and default save backups. It repackages the tested 0.2.51 Windows x64 executable, whose internal version remains 0.2.51; no game code was rebuilt. Easy Setup and gameplay through RecompLauncher have not yet been tested.
 
 ## Version 0.2.52
 
@@ -37,15 +62,15 @@ The maintainer has tested offline gameplay and online matches, including online 
 
 ## Download and play
 
-The **[v0.2.52 release](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** provides a portable Windows x64 package:
+The **[v0.2.53 release](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)** provides a portable Windows x64 package:
 
-1. Download and extract `exPlusAlpha-v0.2.52-Windows-x64.zip` into a writable folder.
+1. Download and extract `exPlusAlpha-v0.2.53-Windows-x64.zip` into a writable folder.
 2. Run `exPlusAlpha.exe` and select your own supported USA disc image and **SCPH1001.BIN** BIOS in the launcher.
 3. For online play, both players should use the same release and matching supported game content.
 
 The package includes the runtime/launcher, required non-system DLLs, UI assets and fonts, bundled mod resources, license notices, and an integrity manifest. Diagnostic tools, build tools, personal settings, and saves are excluded. **Python, CMake, and MSYS2 are not required to play.** Game images and BIOS files are not included.
 
-A SHA-256 checksum is provided beside the ZIP. See the **[v0.2.52 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** for the repackaging details, the **[v0.2.51 release notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.51.md)** for the latest change, the **[v0.2.5 notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.5.md)** for the BIOS selection change, and the **[v0.2.4-alpha notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.4-alpha.md)** for earlier scoreboard details.
+A SHA-256 checksum is provided beside the ZIP. See the **[v0.2.53 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)** for the RecompLauncher integration, the **[v0.2.52 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** for the repackaging details, the **[v0.2.51 release notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.51.md)** for the latest game package change, the **[v0.2.5 notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.5.md)** for the BIOS selection change, and the **[v0.2.4-alpha notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.4-alpha.md)** for earlier scoreboard details.
 
 The project is also [listed on PlayPorted](https://playported.com/ports/227-street-fighter-ex-plus-alpha/).
 
