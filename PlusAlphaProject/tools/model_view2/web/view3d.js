@@ -2,6 +2,7 @@
 // No EX2 as partes 0 a 2 (pele das juntas, unidades, vazia) vem antes das dos ossos: toda parte e o valor do alpha + 2.
 // Evidencia: o osso 7 tem a parte 7 (24 poligonos) e as partes 8 e 9 (28 e 25) sao as outras maos; o osso 11 tem a 12 e as
 // partes 13 e 14 (28 e 25). Os valores de mao dos 30 lutadores so vao de 0 a 3.
+import { t } from "/i18n2.js";
 export const PART_SHIFT = 2;
 export const HANDS = [[7, 6], [11, 11]];          // osso da mao, base da malha (valores 1 a 3 -> base + valor)
 
@@ -14,7 +15,7 @@ void main(){ vec4 w=uBone*vec4(pos,1.); gl_Position=uView*w; vUv=uv; vPal=pal; v
 // uPass: 0 cores, 1 leitura de paleta e indice, 2 linhas do arame
 const FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uPage, uPals; uniform vec3 uLight; uniform float uLit, uBlink; uniform int uPass;
+uniform sampler2D uPage, uPals, uOver; uniform vec3 uLight; uniform float uLit, uBlink; uniform int uPass, uUseOver;
 in vec2 vUv; flat in float vPal; in vec3 vCol; in vec3 vN; out vec4 o;
 void main(){
   vec3 c=vCol; int idx=0; int p=int(vPal+.5); float sel=0.;
@@ -23,6 +24,10 @@ void main(){
     vec4 t=texelFetch(uPals, ivec2(idx,p),0);
     if(t.a<.1) discard;
     c=t.rgb; sel=t.a<.9?1.:0.;
+    if(uUseOver==1){                       // textura importada: alfa 255 = cor propria, 128 = transparente, 0 = usa a paleta
+      vec4 q=texelFetch(uOver, ivec2(clamp(vUv,vec2(0.),vec2(255.))),0);
+      if(q.a>.1){ if(q.a<.75) discard; c=q.rgb; sel=0.; }
+    }
   }
   if(uPass==1){ o=vec4(float(p)/255.,float(idx)/255.,1.,1.); return; }
   if(uPass==2){ o=vec4(uBlink>.5?vec3(.95,.75,.3):vec3(.04,.05,.06),1.); return; }
@@ -105,8 +110,8 @@ function skinVertices(skin, matrices) {
 export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
-    const gl = this.gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
-    if (!gl) throw new Error("Este computador não oferece WebGL 2, necessário para o modelo 3D.");
+    const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    if (!gl) throw new Error(t("webgl"));
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
       const s = gl.createShader(type);
@@ -116,12 +121,13 @@ export class Viewer {
     }
     gl.linkProgram(prog); gl.useProgram(prog);
     this.u = {};
-    for (const n of ["uBone", "uView", "uPage", "uPals", "uLight", "uLit", "uBlink", "uPass"]) this.u[n] = gl.getUniformLocation(prog, n);
-    gl.uniform1i(this.u.uPage, 0); gl.uniform1i(this.u.uPals, 1);
+    for (const n of ["uBone", "uView", "uPage", "uPals", "uLight", "uLit", "uBlink", "uPass", "uOver", "uUseOver"]) this.u[n] = gl.getUniformLocation(prog, n);
+    gl.uniform1i(this.u.uPage, 0); gl.uniform1i(this.u.uPals, 1); gl.uniform1i(this.u.uOver, 2);
     this.page = this.texture();
     this.pals = [this.texture(), this.texture()];            // [editada, original]
     this.floor = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
     this.cloth = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
+    this.over = this.texture(); this.hasOver = false;        // textura importada (so visual), RGBA do tamanho da pagina
     this.skin = { vao: gl.createVertexArray(), buf: gl.createBuffer(), count: 0 };
     this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer();
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);   // sem culling: no EX2 a ordem dos vertices nao concorda com a normal
@@ -210,10 +216,21 @@ export class Viewer {
     return this.last.compare ? [[1, -.5], [0, .5]] : [[0, 0]];
   }
 
-  draw({ matrices, hands, mode, lit, blink, compare, props }) {
+  setOver(rgba, w, h) {                           // rgba nulo remove a importacao
+    const gl = this.gl;
+    this.hasOver = Boolean(rgba);
+    if (!rgba) return;
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.over); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // opts: { transparent: fundo com alfa 0 e sem piso, size: [w, h] em pixels } para exportar imagens
+  draw(args, opts = {}) {
+    const { matrices, hands, mode, lit, blink, compare, props } = this.args = args;
     this.props = props;
     const gl = this.gl, c = this.canvas, dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+    const w = opts.size ? opts.size[0] : Math.max(1, Math.round(c.clientWidth * dpr)), h = opts.size ? opts.size[1] : Math.max(1, Math.round(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     this.last = { matrices, hands, compare };
     if (this.model.cloth) {
@@ -225,7 +242,8 @@ export class Viewer {
       this.skin.count = v.length / 12; this.layout(this.skin.vao, this.skin.buf, v);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-    gl.clearColor(.087, .094, .11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (opts.transparent) gl.clearColor(0, 0, 0, 0); else gl.clearColor(.087, .094, .11, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // luz presa a camera, um pouco acima e a esquerda (em coordenadas do jogo)
     const dir = [-.45 * Math.cos(this.yaw) - Math.sin(this.yaw), -.6, -Math.cos(this.yaw) + .45 * Math.sin(this.yaw)], n = Math.hypot(...dir);
     gl.uniform3fv(this.u.uLight, dir.map(v => v / n));
@@ -233,7 +251,7 @@ export class Viewer {
       gl.uniformMatrix4fv(this.u.uView, false, this.view(shift));
       gl.uniform1i(this.u.uPass, 0); gl.uniform1f(this.u.uLit, 0);
       gl.uniformMatrix4fv(this.u.uBone, false, IDENTITY);
-      if (!compare || slot) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
+      if (!opts.transparent && (!compare || slot)) { gl.bindVertexArray(this.floor.vao); gl.drawArrays(gl.LINES, 0, this.floor.count); }
       gl.uniform1f(this.u.uLit, lit ? 1 : 0); gl.uniform1f(this.u.uBlink, blink);
       if (mode !== "wire") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); this.bodies(slot, false); gl.disable(gl.POLYGON_OFFSET_FILL); }
       if (mode !== "solid") { gl.uniform1i(this.u.uPass, 2); gl.uniform1f(this.u.uBlink, mode === "wire" ? 1 : 0); this.bodies(slot, true); }
@@ -243,6 +261,8 @@ export class Viewer {
   bodies(slot, lines) {
     const gl = this.gl, { matrices, hands } = this.last;
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.pals[slot]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.over);
+    gl.uniform1i(this.u.uUseOver, slot === 0 && this.hasOver ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.page);
     gl.bindVertexArray(this.vao);
     matrices.forEach((m, i) => {

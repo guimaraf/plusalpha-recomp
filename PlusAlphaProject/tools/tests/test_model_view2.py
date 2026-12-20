@@ -1,6 +1,9 @@
 """Testes do Model View 2 (tools/model_view2): decodificador do EX2 Plus, predefinicoes, servidor e frontend."""
 import json
+import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -71,7 +74,7 @@ class Formats(unittest.TestCase):
         self.assertEqual(len(ids), 30)
         self.assertNotIn(0x1D, ids)
         self.assertEqual(M.KEYS[0x0C], "0c")
-        self.assertEqual(M.START, "0c")
+        self.assertIn('START = "0c"', (WEB / "app.js").read_text(encoding="utf-8"))
 
 
 class Presets(unittest.TestCase):
@@ -96,10 +99,9 @@ class Presets(unittest.TestCase):
             self.assertEqual(M.post(None, "/api/preset/save", body), {"presets": ["Azul"]})
             self.assertEqual(M.post(None, "/api/preset/load", body), {"edits": {3: {1: 31}}})
             self.assertEqual(M.post(None, "/api/preset/delete", body), {"presets": []})
-            with self.assertRaises(ValueError):
-                M.post(None, "/api/export-pac", {"key": "0c", "edits": {}})
-            with self.assertRaises(LookupError):
-                M.post(None, "/api/apply-evil", {"key": "0c", "edits": {}})
+            for route in ("/api/export-pac", "/api/apply-evil"):      # so do alpha
+                with self.assertRaises(LookupError):
+                    M.post(None, route, {"key": "0c", "edits": {}})
 
 
 class Frontend(unittest.TestCase):
@@ -113,11 +115,133 @@ class Frontend(unittest.TestCase):
     def test_no_alpha_features(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         app = (WEB / "app.js").read_text(encoding="utf-8")
-        for text in ("apply-evil", "export", "Exportar PAC", "Evil", "Magias e efeitos", 'id="action"'):
+        for text in ("apply-evil", 'id="export"', "Exportar PAC", "Evil", "Magias e efeitos"):
             self.assertNotIn(text, html)
-        for text in ("apply-evil", "/api/export-pac", "19e", "clips"):
+        for text in ("apply-evil", "/api/export-pac", "19e", "redirects"):
             self.assertNotIn(text, app)
         self.assertIn("Model View 2 — EX2 Plus", html)
+
+    def test_features_of_model_view_1(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        for el in ("action", "follow", "nobg", "shot-size", "import-tex", "clear-tex", "tex-info", "props"):
+            self.assertIn(f'id="{el}"', html)
+        ids = set(re.findall(r'id="([\w-]+)"', html)) | {"lang"}
+        app = (WEB / "app.js").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r'\$\("([\w-]+)"\)', app)) - ids, set())       # todo elemento usado existe
+        js = (WEB / "view3d.js").read_text(encoding="utf-8")
+        for text in ("setOver(rgba", "uUseOver", "opts.transparent"):
+            self.assertIn(text, js)
+
+
+class Languages(unittest.TestCase):
+    """O i18n2.js junta as chaves do EX2 as do Model View 1; nomes de acoes gravadas sem portugues em ingles."""
+
+    @staticmethod
+    def run_i18n(clips):
+        node = shutil.which("node")
+        if not node:
+            raise unittest.SkipTest("node nao encontrado")
+        with tempfile.TemporaryDirectory() as tmp:              # no servidor os dois ficam na mesma pasta (a raiz)
+            shutil.copy(TOOLS / "model_view" / "web" / "i18n.js", Path(tmp) / "i18n.js")
+            shutil.copy(WEB / "i18n2.js", Path(tmp) / "i18n2.js")
+            (Path(tmp) / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+            run = subprocess.run([node, str(TOOLS / "tests" / "i18n_names.mjs"), str(Path(tmp) / "i18n2.js")],
+                                 input=json.dumps(clips), capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if run.returncode:
+            raise AssertionError(run.stderr)
+        return json.loads(run.stdout)
+
+    def test_keys(self):
+        keys = self.run_i18n([])["keys"]
+        self.assertEqual(sorted(keys["pt"]), sorted(keys["en"]))
+        have, prefixes, used = set(keys["pt"]), {k.split(".")[0] for k in keys["pt"]}, set()
+        for f in ("index.html", "setup.html"):
+            used |= set(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', (WEB / f).read_text(encoding="utf-8")))
+        for f in ("app.js", "setup.js", "view3d.js"):
+            text = (WEB / f).read_text(encoding="utf-8")
+            used |= {k for k in re.findall(r'"([a-z]+(?:\.[a-z0-9]+)+)"', text) if k.split(".")[0] in prefixes}
+        self.assertTrue({"props", "set.ex2", "bone.joints"} <= used)
+        self.assertEqual(sorted(used - have), [])
+        for code in re.findall(r'MVError\("(\w+)"', Path(M.__file__).read_text(encoding="utf-8")):
+            self.assertIn("err." + code, have)
+
+    def test_recorded_names_have_no_portuguese_in_english(self):
+        clips = [{k: c[k] for k in ("chave", "grupo", "nome")}
+                 for f in sorted((M.PROJECT / "local" / "model_view2" / "clips").glob("PL*.json"))
+                 for c in json.loads(f.read_text(encoding="utf-8"))["clips"]]
+        if not clips:
+            self.skipTest("sem as acoes gravadas em local/model_view2/clips")
+        words = re.compile(r"(?<![\w-])(fraco|médio|forte|recebendo|golpe|vitória|nocaute|andar|socos?|chutes?|pé|agachado|"
+                           r"arremesso|segure|solte|pulo|defesa|dano|derrubado|corrida|recuo|parado|luta)(?![\w-])", re.I)
+        self.assertEqual([n for n in self.run_i18n(clips)["names"] if words.search(n["en"]) or not n["en"].strip()], [])
+
+
+class Clips(unittest.TestCase):
+    def test_alternates_use_the_recording_of_the_base_fighter(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "CLIPS", Path(tmp)):
+            self.assertIsNone(M.load_clips("16"))
+            (Path(tmp) / "PL16.json").write_text(json.dumps({"clips": [1], "postura": [768]}), encoding="utf-8")
+            self.assertEqual(M.load_clips("16"), {"clips": [1], "rest": [768]})
+            self.assertEqual(M.load_clips("1c"), M.load_clips("16"))
+
+
+class Pack(unittest.TestCase):
+    """Modo pacote (ModelView Ex2 Plus): tela do disco primeiro, depois so o cache; idioma no config.json."""
+
+    def serve(self, setup=None):
+        server = M.make_server(setup.pack if setup else None, 0, setup)
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), setattr(M.Handler, "portable", None)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        def call(path, body=None):
+            req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"} if body is not None else {})
+            try:
+                with urllib.request.urlopen(req) as res:
+                    raw = res.read()
+                    return res.status, json.loads(raw) if "json" in res.headers["Content-Type"] else raw.decode("utf-8")
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    return exc.code, json.loads(exc.read())
+        return call
+
+    def test_disc_screen_first_then_the_fighters(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "DATA", Path(tmp)):
+            call = self.serve(M.Setup(tmp))
+            page = call("/")[1]
+            self.assertIn("setup.js", page)
+            self.assertIn("<title>ModelView Ex2 Plus</title>", page)
+            self.assertEqual(call("/api/chars"), (200, []))
+            self.assertEqual(call("/api/lang", {"lang": "en"}), (200, {"lang": "en"}))
+            self.assertFalse(call("/api/setup/state")[1]["stale"])       # config so com o idioma nao e "versao velha"
+            code, data = call("/api/setup/check", {"path": ""})
+            self.assertEqual((code, data["code"]), (400, "disc_path_empty"))
+            M.cache_write(Path(tmp) / "cache", "0c", {"key": "0c", "name": "Ryu"})
+            cfg = {"version": M.CACHE_VERSION, "names": {"0c": "Ryu"}, "lang": "en"}
+            M.write_text(Path(tmp) / "config.json", json.dumps(cfg))
+            self.assertNotIn("setup.js", call("/")[1])
+            self.assertEqual(call("/api/chars"), (200, [{"key": "0c", "name": "Ryu"}]))
+            self.assertEqual(call("/api/char/0c")[1]["name"], "Ryu")
+            self.assertEqual(call("/api/char/16")[0], 404)
+            self.assertEqual(call("/api/info")[1], {"portable": True, "name": "ModelView Ex2 Plus"})
+            M.write_text(Path(tmp) / "config.json", json.dumps({**cfg, "version": M.CACHE_VERSION - 1}))
+            self.assertTrue(call("/api/setup/state")[1]["stale"])
+            self.assertIn("setup.js", call("/")[1])
+
+    def test_outside_the_pack(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(M, "DATA", Path(tmp)):
+            call = self.serve()
+            for path in ("/setup", "/setup.js", "/api/setup/state"):
+                self.assertEqual(call(path)[0], 404)
+            self.assertEqual(call("/api/setup/import", {"path": "x"})[0], 404)
+            self.assertEqual(call("/api/info")[1], {"portable": False, "name": "Model View 2"})
+            self.assertEqual(call("/api/lang"), (200, {"lang": None}))
+            self.assertEqual(call("/api/lang", {"lang": "pt"}), (200, {"lang": "pt"}))
+            self.assertEqual(json.loads((Path(tmp) / "lang.json").read_text(encoding="utf-8")), {"lang": "pt"})
+            self.assertEqual(call("/api/lang", {"lang": "fr"})[1]["code"], "lang_invalid")
+            self.assertEqual(call("/api/char/zz")[1]["code"], "unknown_fighter")
+            self.assertIn("export const DICT", call("/i18n.js")[1])
 
 
 class Server(unittest.TestCase):
@@ -227,6 +351,44 @@ class RealDisc(unittest.TestCase):
         self.assertNotEqual(t[3]["palettes"], t[9]["palettes"])
         self.assertEqual(t[3]["texels"], t[9]["texels"])
 
+    def test_alternates_have_the_animations_of_the_base_fighter(self):
+        own = lambda k: [a for a in self.lib.payload(k)["anims"] if a["id"] >= 0x300]
+        for alt, base in M.CLIPS_FROM.items():
+            self.assertEqual(own(alt), own(base), alt)
+
+    def test_recorded_frames_are_ticks_of_the_animation(self):
+        """`fr` conta ticks desde o comeco da animacao: nas que repetem ou saltam, nao passa do ultimo, fora o
+        0x325 do Shadow, que da 3 voltas inteiras sem zerar (o frontend da a volta). Nas que param,
+        o contador segue com a ultima pose na tela (todas as `stop`; ex.: Skullomania 0x338, Bison 0x30A), e o frontend tambem a segura."""
+        files = sorted((M.PROJECT / "local" / "model_view2" / "clips").glob("PL*.json"))
+        if not files:
+            self.skipTest("sem as acoes gravadas")
+        for f in files:
+            anims = {a["id"]: a for a in self.lib.payload(f.stem[2:].lower())["anims"]}
+            for c in json.loads(f.read_text(encoding="utf-8"))["clips"]:
+                for a, fr in zip(c["anim"], c["fr"]):
+                    rec = anims.get(a)
+                    if rec and rec["same"] is not None:
+                        rec = anims[rec["same"]]
+                    if (f.stem, a) == ("PL07", 0x325):
+                        self.assertEqual((max(x for b, x in zip(c["anim"], c["fr"]) if b == a) + 1) % 21, 0)
+                    elif rec and rec["end"] != "stop":
+                        self.assertLessEqual(fr, sum(max(1, q["t"]) for q in rec["frames"][1:]), (f.stem, c["chave"], hex(a)))
+
+    def test_import_job_fills_the_cache_with_the_direct_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            setup = M.Setup(tmp)
+            setup.start(str(M.DISC))
+            for _ in range(600):
+                if setup.progress["state"] != "running":
+                    break
+                threading.Event().wait(0.2)
+            self.assertEqual(setup.progress["state"], "done", setup.progress)
+            self.assertEqual((setup.state()["ready"], setup.state()["count"]), (True, 30))
+            self.assertEqual(setup.pack.roster(), self.lib.roster())
+            for key in ("01", "0c", "1c"):
+                self.assertEqual(setup.pack.payload(key), json.loads(json.dumps(self.lib.payload(key))))
+
     def test_server_payload(self):
         server = M.make_server(self.lib)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -240,8 +402,33 @@ class RealDisc(unittest.TestCase):
             with urllib.request.urlopen(url + f"/api/char/{key}") as r:
                 data = json.load(r)
             self.assertEqual(data["key"], key)
-            self.assertIsNone(data["clips"])
-            self.assertEqual(data["presets"], [])
+            self.assertIn("clips", data)
+            self.assertIsInstance(data["presets"], list)
+
+
+class PublicPackage(unittest.TestCase):
+    """O pacote do 2 e publico: do Model View 1 so vao as funcoes comuns e os textos sem os lutadores dos mods."""
+
+    def setUp(self):
+        sys.path.insert(0, str(TOOLS))
+        import model_view_build
+        self.build, self.one = model_view_build, TOOLS / "model_view"
+
+    def test_common_parts_are_clean(self):
+        source = (self.one / "model_view.py").read_text(encoding="utf-8")
+        texts = (self.one / "web" / "i18n.js").read_text(encoding="utf-8")
+        for original, clean in ((source, self.build.common_module(source)), (texts, self.build.common_texts(texts))):
+            self.assertTrue(self.build.PRIVATE.search(original.encode("utf-8")))
+            self.assertIsNone(self.build.PRIVATE.search(clean.encode("utf-8")))
+        compile(self.build.common_module(source), "model_view.py", "exec")
+
+    def test_scan_refuses_private_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "ok.txt").write_text("Sakura", encoding="utf-8")
+            self.build.public_scan(Path(tmp))
+            (Path(tmp) / "x.pyc").write_bytes(b"\x00Evil Sakura")
+            with self.assertRaises(SystemExit):
+                self.build.public_scan(Path(tmp))
 
 
 if __name__ == "__main__":

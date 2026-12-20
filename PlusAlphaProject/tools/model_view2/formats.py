@@ -225,7 +225,7 @@ def decode_bank(pac, bank, first):
             out.append({"id": first + i, "same": seen[off]})
         else:
             seen[off] = first + i
-            # o mod da Evil Sakura guarda registros antes do PAC: o deslocamento e negativo
+            # um registro pode ficar antes do inicio do PAC: o deslocamento e negativo
             anim = decode_anim(pac, bank, off if off < 0x80000000 else off - 0x100000000)
             out.append({"id": first + i, "same": None, **anim})
         i += 1

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Model View 2 — EX2 Plus</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{display:block;overflow:auto}
+.card{max-width:760px;margin:0 auto;position:relative;top:5vh;padding:28px 32px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.card h1{font-size:24px;color:var(--hot);margin:0 0 6px}
+.card p{margin:6px 0}
+.disc{margin:20px 0 6px}
+.disc strong{display:block;margin-bottom:6px}
+.disc .row input[type=text]{flex:1;min-width:0;background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.msg{min-height:1.4em;margin:5px 0 0;font-size:12px;color:var(--dim)}
+.msg.ok{color:#6fcf7f}
+.msg.bad{color:#ff7b72}
+.big{padding:8px 22px;font-size:15px;background:var(--hot);color:#1b1300;border-color:var(--hot);font-weight:600}
+.big:disabled{background:var(--btn);color:var(--dim);border-color:var(--line)}
+.bar-out{height:16px;background:var(--btn);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:18px 0 8px}
+.bar-in{height:100%;width:0;background:var(--hot);transition:width .25s}
+.errs{margin:12px 0;padding:0;list-style:none;color:#ff7b72;font-size:12px}
+.actions-row{display:flex;gap:10px;margin-top:20px;align-items:center}
+#lang{margin:0 0 14px}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <h1 id="app-name">ModelView Ex2 Plus</h1>
+  <div id="lang"></div>
+
+  <section id="s-discs">
+    <p id="intro" data-i18n="set.intro">Para começar, informe o disco do jogo. Ele é lido só uma vez, neste computador, para montar a biblioteca de lutadores; nada é instalado nem enviado para fora.</p>
+    <p id="stale" class="msg bad" data-i18n="set.stale" hidden>Esta versão do programa usa um formato novo: importe o disco de novo.</p>
+    <div class="disc">
+      <strong data-i18n="set.ex2">Disco do Street Fighter EX2 Plus</strong>
+      <div class="row"><input type="text" id="ex2" data-i18n-placeholder="set.path" placeholder="Caminho do .cue ou .bin" data-i18n-aria-label="set.ex2.aria" aria-label="Disco do Street Fighter EX2 Plus"><button id="ex2-browse" data-i18n="set.browse">Procurar...</button></div>
+      <p class="msg" id="ex2-msg"></p>
+    </div>
+    <div class="actions-row"><button class="big" id="import" data-i18n="set.import" disabled>Importar</button><button id="back" data-i18n="set.back" hidden>Voltar</button></div>
+  </section>
+
+  <section id="s-run" hidden>
+    <p id="run-text"></p>
+    <div class="bar-out"><div class="bar-in" id="bar"></div></div>
+    <ul class="errs" id="errs"></ul>
+    <div class="actions-row"><button class="big" id="start" data-i18n="set.start" hidden>Start</button><button class="big" id="retry" data-i18n="set.retry" hidden>Tentar de novo</button><button id="discs-again" data-i18n="set.discs.again" hidden>Voltar ao disco</button></div>
+  </section>
+</div>
+<script type="module" src="/setup.js"></script>
+</body>
+</html>

@@ -48,7 +48,10 @@ EXE = BUILD / "Street_Fighter_EX2_Plus.exe"
 DISC_CUE = PROJECT / "disc-ex2" / "Street Fighter EX2 Plus (USA).cue"
 UCRT = REPO / "tools" / "msys64" / "ucrt64" / "bin"
 BIOS_CANDIDATES = (Path(r"E:\GamesRecompsPorts\PS1\SCPH1001.BIN"), REPO / "gameFiles" / "bios" / "SCPH1001.BIN")
-CARD_CANDIDATES = (PROJECT / "local" / "model_view2" / "ex2_card1.mcd", REPO / ".tmp" / "claude" / "ex2" / "mc" / "card1.mcd")
+# save do EX2 com todos liberados; sem ele, Kairi, Shadow, Garuda e Hayate ficam bloqueados na selecao
+CARD_CANDIDATES = (PROJECT / "local" / "model_view2" / "ex2_card1.mcd",
+                   Path(r"E:\GamesRecompsPorts\PS1\street-fighter-ex2-plus.23006.mcd"))
+CARD_SAVE = b"BASLUS-01105"                             # nome do save do EX2 Plus (USA) no diretorio do card
 OUT = PROJECT / "local" / "model_view2" / "clips"
 EVIDENCE = REPO.parent / "relatorios" / "model_view2" / "gravacao"
 
@@ -59,6 +62,7 @@ ANIM_AT, FRAME_AT = 0xA, 0x10                           # id da animacao (+0x1DA
 ADDR_SCENE = 0x801E6670                                 # 7 Mode Select, 0 selecao, 1 luta (ja no carregamento)
 ADDR_FLAGS = 0x801E669C                                 # 0x600 liga no primeiro nocaute e nao separa round de partida
 ADDR_CURSOR = 0x801E6680                                # id do lutador sob o cursor, +0 lado 1, +1 lado 2
+ADDR_SAVE = 0x801F4ED0                                  # bits de liberacao na copia viva do save (0xFF = tudo liberado)
 START_X = -352                                          # x do lado 1 na postura, no comeco da luta
 SLOT_MENU, SLOT_FIGHT, SLOT_GAUGE = 3, 1, 6
 
@@ -102,7 +106,10 @@ class Ex2Session(AS.Session):
             raise RuntimeError(f"porta {self.port} ocupada; nao lanco.")
         mc = self.evidence / "memcard"
         mc.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.card or first_existing(CARD_CANDIDATES, "memory card do EX2 (--card)"), mc / "card1.mcd")
+        card = Path(self.card or first_existing(CARD_CANDIDATES, "memory card do EX2 (--card)"))
+        if CARD_SAVE not in card.read_bytes()[:0x800]:
+            raise RuntimeError(f"{card} nao tem save do EX2 Plus: nem todos os lutadores estariam liberados")
+        shutil.copyfile(card, mc / "card1.mcd")
         bios = self.bios or first_existing(BIOS_CANDIDATES, "BIOS")
         cmd = [str(EXE), "--no-launcher", "--game", "game.toml", "--memcard-dir", str(mc), "--bios", str(bios),
                "--disc", str(DISC_CUE), "--debug-port", str(self.port), "--hidden-window"]
@@ -172,6 +179,24 @@ class Game:
         else:
             raise RuntimeError("Mode Select nao alcancado")
         self.wait(60)
+
+    def load_card(self):
+        """Option > Memory Card > Data Load > slot 1 > YES: o jogo nao le o save sozinho, e sem ele Kairi, Shadow,
+        Garuda e Hayate ficam bloqueados na selecao. Volta ao Mode Select com o cursor em Arcade."""
+        for b, w in (("down", 30), ("down", 30), ("cross", 200), ("down", 30), ("down", 30), ("cross", 250),
+                     ("cross", 400), ("cross", 400), ("left", 40), ("cross", 900)):
+            self.tap(b, w=w)
+        self.shot("memory_card")
+        if 0xFF not in bytes.fromhex(self.s.read_ram(ADDR_SAVE, 0x20)[1]):
+            raise RuntimeError("o save do EX2 nao carregou (ver memory_card.png)")
+        for _ in range(4):
+            if self.u8(ADDR_SCENE) == 7:
+                break
+            self.tap("start", w=200)
+        else:
+            raise RuntimeError("Mode Select nao alcancado depois do Memory Card")
+        self.tap("up")
+        self.tap("up")
 
     def game_option(self):
         """DAMAGE em LIGHT e TIME STOP em ON, para as lutas durarem; sai para o Mode Select (cursor em Option)."""
@@ -363,6 +388,18 @@ def charge_gauge(rec, cid, rounds=60):
     return saved
 
 
+def charge_gauge_any(rec, cid, tries=(60, 45, 30)):
+    """Com 60 especiais defendidos, alguns lutadores (Ken, Pullum) nao deixam estado aproveitavel: tenta com menos."""
+    for k, rounds in enumerate(tries):
+        try:
+            return charge_gauge(rec, cid, rounds)
+        except RuntimeError as exc:
+            flags = rec.g.s.read_ram(ADDR_FLAGS, 4)[0] & 0x600
+            print(f"  barra com {rounds} especiais: {exc} (nocaute: {bool(flags)})", flush=True)
+            if k + 1 == len(tries):
+                raise
+
+
 def drop_dead_throws(clips):
     """Arremessos cuja animacao ja aparece num golpe normal nao agarraram (o botao deu um golpe normal perto)."""
     plain = {a for c in clips if c["grupo"] == "Golpes normais" for a in c["anim"]}
@@ -514,7 +551,7 @@ def record_char(rec, cid, deadline, lists, valid):
     rec.watch_all()
     g.enter_versus(cid)
     g.cmd("turbo", enabled=1)
-    print(f"  barra: {charge_gauge(rec, cid)} estados com os dois parados", flush=True)
+    print(f"  barra: {charge_gauge_any(rec, cid)} estados com os dois parados", flush=True)
     clips, rest = run_actions(rec, acts, deadline)
     seen = {a for c in clips for a in c["anim"]}
     clips += end_of_fight(rec, valid, rest, seen)
@@ -606,6 +643,7 @@ def main(argv=None):
     summary = {}
     try:
         game.start()
+        game.load_card()
         game.game_option()
         for cid in chars:
             name = f"PL{cid:02X}"

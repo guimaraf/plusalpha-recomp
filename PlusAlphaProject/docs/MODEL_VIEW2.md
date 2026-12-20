@@ -1,6 +1,6 @@
 # Model View 2 (EX2 Plus)
 
-Cópia do [Model View](MODEL_VIEW.md) adaptada para os lutadores de Street Fighter EX2 Plus. Lê o disco do próprio jogador (`PlusAlphaProject/disc-ex2/Street Fighter EX2 Plus (USA).bin`); nada do jogo é gravado no repositório. O Model View original não foi alterado.
+Cópia do [Model View](MODEL_VIEW.md) adaptada para os lutadores de Street Fighter EX2 Plus. Lê o disco do próprio jogador (`PlusAlphaProject/disc-ex2/Street Fighter EX2 Plus (USA).bin`); nada do jogo é gravado no repositório.
 
 ## Abrir
 
@@ -12,15 +12,55 @@ python tools/model_view2/model_view2.py --no-window   # só o servidor local
 python -m unittest discover -s tools/tests -p test_model_view2.py
 ```
 
+## O que dá para fazer
+
+O mesmo do Model View 1 (detalhes em [MODEL_VIEW.md](MODEL_VIEW.md)):
+
+- **Ações com nome**, gravadas do próprio EX2 Plus por `tools/model_view2/record_moves2.py`, com "Deslocar" e "Seguir". Os nomes também aparecem na lista de animações.
+- **Salvar imagem** sem fundo e em 1×, 2× ou 4× a janela.
+- **Importar textura** (botão ou PNG solto sobre o modelo), só para ver; a pele das juntas também recebe a imagem. "Salvar PNG" grava a textura composta, com a paleta de cada polígono.
+- **PT-BR e EN**, com o seletor no topo da lista.
+- **Pacote portátil**, o ModelView Ex2 Plus.
+
 A comparação das animações com as do α e o processo de importação de lutadores estão em [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md) (`tools/model_view2/alpha_map.py`).
 
 ## Diferenças para o Model View
 
 - Elenco: ids `00`–`1E`, sem o `1D` (Extra, em `PL2/P1DX.PAC`, com textura embutida ainda não decodificada). Os ids alternativos `12`, `13`, `14`, `1A`, `1B` e `1C` não têm nome no EXE e aparecem como "<lutador da textura> (alt.)".
-- Sem Evil Sakura, "Usar estas cores no mod", "Exportar PAC", ações gravadas e "Magias e efeitos" (a paleta de efeitos do KAO não foi identificada). O seletor traz só as animações cruas.
+- Sem Evil Sakura, "Usar estas cores no mod", "Exportar PAC" e "Magias e efeitos" (a paleta de efeitos do KAO não foi identificada).
+- Ids alternativos: as animações próprias são idênticas às do lutador de base, então usam a gravação dele (`CLIPS_FROM` em `model_view2.py`).
 - Predefinições continuam, em `PlusAlphaProject/local/model_view2/presets/` (fora do Git).
 - Sem culling: no EX2 a ordem dos vértices não concorda com a normal (cerca de 50%), então os dois lados de cada polígono são desenhados. O Model View original usa culling.
 - Pele das juntas: a parte 0 da malha cobre as juntas com polígonos cujos vértices seguem dois ossos; o visualizador os calcula a cada quadro.
+
+## Código compartilhado com o Model View 1
+
+- `model_view2.py` importa de `model_view.py` a conferência do disco, o seletor de arquivos, `MVError` e a janela.
+- Textos: o servidor entrega o `i18n.js` do 1 e, por cima, `web/i18n2.js`, com as chaves que só existem aqui ou que mudam. Um texto comum se altera só no `i18n.js`; um texto do EX2, nos dois idiomas do `i18n2.js`.
+- `web/app.js` e `web/view3d.js` são cópias adaptadas: o que mudar em um precisa ser levado ao outro.
+- Idioma salvo em `local/model_view2/lang.json` (no pacote, em `dados/config.json`).
+
+## Gravar as ações
+
+```
+cd PlusAlphaProject
+python tools/model_view2/record_moves2.py --chars "0C,16"
+```
+
+Precisa da build de análise do EX2 (ver [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md)). O resultado fica em `local/model_view2/clips/` (fora do Git). Nas gravações, `fr` é o tick da animação (0 = primeiro), como o `+0x1DA` do α.
+
+## Pacote portátil (ModelView Ex2 Plus)
+
+```
+cd PlusAlphaProject
+python tools/model_view_build.py --tool 2     # model_view_build/ModelView Ex2 Plus/ e ModelView-Ex2-Plus-<data>.zip
+```
+
+O pacote do 2 é público: do Model View 1 ele leva só um módulo gerado com as funções comuns e o `i18n.js` sem os textos dos
+mods. A montagem para se sobrar algum texto privado ou caminho da máquina (`public_scan`) ou se a pasta de saída já tiver
+`dados/` (biblioteca do usuário); nesse caso, use `--out <pasta>`.
+
+Funciona como o ModelView Ex Plus, com um disco só: na primeira abertura pede o EX2 Plus (USA), confere o SHA-256 do executável, importa os 30 lutadores para `dados/cache` e, dali em diante, abre sem o disco. O pacote não leva nada do jogo. `CACHE_VERSION` em `model_view2.py` sobe quando o conteúdo do cache mudar.
 
 ## Formato dos dados (EXE `SLUS_011.05`, carga em `0x80130000`)
 
@@ -43,6 +83,7 @@ O osso 7 (mão esquerda) tem a parte 7 e o 11 tem a parte 12; as partes 8 e 9, e
 
 ### Limites conhecidos
 
+- **Ações sem gravação:** golpes que dependem da situação não saem com o robô e só aparecem nas animações cruas: agarrões de comando do Zangief e do Darun, contragolpes (Ryusui), golpes que pedem o adversário perto ou caído e os de botão repetido (Lightning Kick, Electricity).
 - **Peças de golpe** ficam escondidas; a opção "Peças de golpe" as mostra numa posição aproximada, porque é o código do lutador que as posiciona no jogo:
   - Skullomania, ossos 19 e 20: um disco de 312 de largura e uma coluna de 291 de altura (efeitos);
   - Shadow, osso 19: a espada (382 de comprimento). A versão alt. não tem esse osso, e a parte fica sem uso;

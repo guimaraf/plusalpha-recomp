@@ -8,85 +8,98 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<nav id="fighters" aria-label="Lutadores"></nav>
+<nav id="fighters" data-i18n-aria-label="nav.aria" aria-label="Lutadores"></nav>
 
 <main>
   <header class="bar">
-    <h1 id="title"></h1><span class="brand">Model View 2 — EX2 Plus</span>
-    <div class="seg" id="costumes" role="group" aria-label="Roupa">
-      <button data-sec="3">Roupa 1</button><button data-sec="9">Roupa 2</button><button data-sec="10">Roupa 3</button>
+    <h1 id="title"></h1>
+    <div class="seg" id="costumes" role="group" data-i18n-aria-label="costume.aria" aria-label="Roupa">
+      <button data-sec="3" data-i18n="costume.1">Roupa 1</button><button data-sec="9" data-i18n="costume.2">Roupa 2</button><button data-sec="10" data-i18n="costume.3">Roupa 3</button>
     </div>
     <span class="grow"></span>
-    <label><input type="checkbox" id="compare"> Comparar com a original</label>
-    <label><input type="checkbox" id="light" checked> Luz</label>
-    <label title="Espada, máscara e efeitos que o jogo só mostra em golpes; aqui ficam numa posição aproximada"><input type="checkbox" id="props"> Peças de golpe</label>
-    <select id="mode" aria-label="Modo de desenho">
-      <option value="solid">Sólido</option><option value="wire">Arame</option><option value="both">Sólido e arame</option>
+    <label><input type="checkbox" id="compare"> <span data-i18n="bar.compare">Comparar com a original</span></label>
+    <label><input type="checkbox" id="light" checked> <span data-i18n="bar.light">Luz</span></label>
+    <label data-i18n-title="props.title" title="Espada, máscara e efeitos que o jogo só mostra em golpes; aqui ficam numa posição aproximada"><input type="checkbox" id="props"> <span data-i18n="props">Peças de golpe</span></label>
+    <select id="mode" data-i18n-aria-label="mode.aria" aria-label="Modo de desenho">
+      <option value="solid" data-i18n="mode.solid">Sólido</option><option value="wire" data-i18n="mode.wire">Arame</option><option value="both" data-i18n="mode.both">Sólido e arame</option>
     </select>
-    <button id="reset-view" title="Voltar a câmera para a frente">Centralizar</button>
-    <button id="shot">Salvar imagem</button>
+    <button id="reset-view" data-i18n="bar.center" data-i18n-title="bar.center.title" title="Voltar a câmera para a frente">Centralizar</button>
+    <span class="exportbox">
+      <button id="shot" data-i18n="shot" data-i18n-title="shot.title" title="Salva o quadro atual como PNG">Salvar imagem</button>
+      <label data-i18n-title="nobg.title" title="Fundo transparente e sem a grade do piso"><input type="checkbox" id="nobg" checked> <span data-i18n="nobg">Sem fundo</span></label>
+      <select id="shot-size" data-i18n-aria-label="shotsize.aria" aria-label="Tamanho da imagem" data-i18n-title="shotsize.title" title="Tamanho em relação à janela">
+        <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option>
+      </select>
+    </span>
   </header>
 
   <div id="stage">
     <canvas id="view"></canvas>
-    <p id="hint">Arraste para girar, use a roda para aproximar e o botão direito para mover. Clique no modelo para achar a cor.</p>
-    <div id="compare-labels" hidden><span>Original</span><span>Editada</span></div>
+    <p id="hint" data-i18n="hint">Arraste para girar, use a roda para aproximar e o botão direito para mover. Clique no modelo para achar a cor. Solte um PNG de textura aqui para vê-lo no modelo.</p>
+    <div id="compare-labels" hidden><span data-i18n="compare.original">Original</span><span data-i18n="compare.edited">Editada</span></div>
     <p id="status" role="status"></p>
   </div>
 
-  <section class="timeline" aria-label="Animação">
-    <select id="anim" aria-label="Animação"></select>
-    <button id="prev" title="Quadro anterior (←)" aria-label="Quadro anterior">◀</button>
-    <button id="play" title="Tocar ou pausar (espaço)">Pausar</button>
-    <button id="next" title="Próximo quadro (→)" aria-label="Próximo quadro">▶</button>
-    <input type="range" id="scrub" min="0" value="0" aria-label="Quadro">
+  <section class="timeline" data-i18n-aria-label="timeline.aria" aria-label="Animação">
+    <select id="action" data-i18n-aria-label="action.aria" aria-label="Ação"></select>
+    <select id="anim" data-i18n-aria-label="anim.aria" aria-label="Animação"></select>
+    <button id="prev" data-i18n-title="prev.title" title="Quadro anterior (←)" data-i18n-aria-label="prev.aria" aria-label="Quadro anterior">◀</button>
+    <button id="play" data-i18n-title="play.title" title="Tocar ou pausar (espaço)">Pausar</button>
+    <button id="next" data-i18n-title="next.title" title="Próximo quadro (→)" data-i18n-aria-label="next.aria" aria-label="Próximo quadro">▶</button>
+    <input type="range" id="scrub" min="0" value="0" data-i18n-aria-label="scrub.aria" aria-label="Quadro">
     <output id="frame"></output>
-    <select id="speed" aria-label="Velocidade">
+    <select id="speed" data-i18n-aria-label="speed.aria" aria-label="Velocidade">
       <option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">⅒×</option>
     </select>
-    <label><input type="checkbox" id="loop" checked> Repetir</label>
-    <label title="Move o corpo pelo cenário: pulos, corridas e golpes que avançam"><input type="checkbox" id="travel" checked> Deslocar</label>
+    <label><input type="checkbox" id="loop" checked> <span data-i18n="loop">Repetir</span></label>
+    <label data-i18n-title="travel.title" title="Move o corpo pelo cenário: pulos, corridas e golpes que avançam"><input type="checkbox" id="travel" checked> <span data-i18n="travel">Deslocar</span></label>
+    <label data-i18n-title="follow.title" title="A câmera acompanha o lutador quando ele se desloca"><input type="checkbox" id="follow" checked> <span data-i18n="follow">Seguir</span></label>
   </section>
 </main>
 
-<aside aria-label="Editor de paletas">
+<aside data-i18n-aria-label="aside.aria" aria-label="Editor de paletas">
   <section>
-    <div class="row"><h2>Paletas</h2><span class="grow"></span>
-      <button id="undo" title="Desfazer (Ctrl+Z)">Desfazer</button><button id="redo" title="Refazer (Ctrl+Y)">Refazer</button></div>
+    <div class="row"><h2 data-i18n="palettes">Paletas</h2><span class="grow"></span>
+      <button id="undo" data-i18n="undo" data-i18n-title="undo.title" title="Desfazer (Ctrl+Z)">Desfazer</button><button id="redo" data-i18n="redo" data-i18n-title="redo.title" title="Refazer (Ctrl+Y)">Refazer</button></div>
     <div id="palettes"></div>
-    <p class="note">Ctrl ou Shift para marcar várias cores. Clique no nome para marcar a paleta toda.</p>
+    <p class="note" data-i18n="palettes.note">Ctrl ou Shift para marcar várias cores. Clique no nome para marcar a paleta toda.</p>
   </section>
 
   <section id="editor" hidden>
-    <div class="row"><input type="color" id="picker" aria-label="Cor"><div><strong id="sel-name"></strong><br><span id="sel-value" class="mono"></span></div>
-      <span class="grow"></span><button id="revert">Restaurar</button></div>
+    <div class="row"><input type="color" id="picker" data-i18n-aria-label="color.aria" aria-label="Cor"><div><strong id="sel-name"></strong><br><span id="sel-value" class="mono"></span></div>
+      <span class="grow"></span><button id="revert" data-i18n="revert">Restaurar</button></div>
     <div id="rgb">
       <label>R <input type="range" min="0" max="31" id="r"><output></output></label>
       <label>G <input type="range" min="0" max="31" id="g"><output></output></label>
       <label>B <input type="range" min="0" max="31" id="b"><output></output></label>
     </div>
     <div id="hsv">
-      <label>Matiz <input type="range" min="-180" max="180" value="0" id="dh"><output>0</output></label>
-      <label>Saturação <input type="range" min="-100" max="100" value="0" id="ds"><output>0</output></label>
-      <label>Brilho <input type="range" min="-100" max="100" value="0" id="dv"><output>0</output></label>
+      <label><span data-i18n="hue">Matiz</span> <input type="range" min="-180" max="180" value="0" id="dh"><output>0</output></label>
+      <label><span data-i18n="sat">Saturação</span> <input type="range" min="-100" max="100" value="0" id="ds"><output>0</output></label>
+      <label><span data-i18n="bright">Brilho</span> <input type="range" min="-100" max="100" value="0" id="dv"><output>0</output></label>
     </div>
-    <label class="check"><input type="checkbox" id="same" checked> Mudar junto as cores iguais desta roupa</label>
-    <label class="check"><input type="checkbox" id="blink"> Piscar a seleção no modelo</label>
+    <label class="check"><input type="checkbox" id="same" checked> <span data-i18n="same">Mudar junto as cores iguais desta roupa</span></label>
+    <label class="check"><input type="checkbox" id="blink"> <span data-i18n="blink">Piscar a seleção no modelo</span></label>
   </section>
 
   <section>
-    <div class="row"><h2>Textura</h2><span class="grow"></span><button id="save-tex">Salvar PNG</button></div>
+    <div class="row wrap"><h2 data-i18n="texture">Textura</h2><span class="grow"></span>
+      <button id="save-tex" data-i18n="texture.save" data-i18n-title="texture.save.title" title="Salva a textura como aparece no modelo (paleta de cada polígono)">Salvar PNG</button>
+      <button id="import-tex" data-i18n="texture.import" data-i18n-title="texture.import.title" title="Só para visualizar: não muda o jogo. Também dá para soltar um PNG sobre o modelo.">Importar textura</button>
+      <button id="clear-tex" data-i18n="texture.clear" data-i18n-title="texture.clear.title" title="Volta à textura original desta roupa">Remover importada</button>
+      <input type="file" id="tex-file" accept="image/png,image/*" hidden></div>
     <canvas id="texture" width="256" height="256"></canvas>
+    <p id="tex-info" class="note" hidden></p>
   </section>
 
   <section>
-    <h2>Predefinições</h2>
-    <form id="save-form" class="row"><input id="preset-name" placeholder="Nome" maxlength="48" aria-label="Nome da predefinição" required><button>Salvar</button></form>
+    <h2 data-i18n="presets">Predefinições</h2>
+    <form id="save-form" class="row"><input id="preset-name" data-i18n-placeholder="preset.name" placeholder="Nome" maxlength="48" data-i18n-aria-label="preset.name.aria" aria-label="Nome da predefinição" required><button data-i18n="preset.save">Salvar</button></form>
     <ul id="presets"></ul>
   </section>
 
   <section class="actions">
-    <button id="revert-all">Restaurar todas as cores</button>
+    <button id="revert-all" data-i18n="revert.all">Restaurar todas as cores</button>
   </section>
 </aside>
 <script type="module" src="/app.js"></script>
