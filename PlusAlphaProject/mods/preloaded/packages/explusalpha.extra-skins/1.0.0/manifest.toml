@@ -12,8 +12,8 @@ game_id = "SLUS-00548"
 
 [[feature]]
 id = "cjack-seu-madruga"
-name = "C. Jack: Seu Madruga"
-description = "Replaces the texture of C. Jack's third costume with a painted Seu Madruga look. Works in the offline modes; online matches keep the original costume."
+name = "C. Jack Skin 3: Seu Madruga"
+description = "C. Jack's Skin 3 is replaced by the Seu Madruga skin. Skins 1 and 2 stay original. Works in the offline modes; online matches keep the original skin."
 group = "Extra Skins"
 default_enabled = false
 
