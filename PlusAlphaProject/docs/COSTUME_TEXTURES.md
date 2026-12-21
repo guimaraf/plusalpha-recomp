@@ -1,6 +1,6 @@
-# Costumes (texturas de roupa pintadas)
+# Extra Skins (texturas de roupa pintadas)
 
-Mod **Costumes** do próprio port (pacote `explusalpha.costumes`, catálogo do launcher, grupo Gameplay). Vem desligado por padrão. Cada feature troca a **textura de uma roupa** de um lutador por uma textura pintada pelo dono do projeto. A primeira é **C. Jack: Seu Madruga** (`cjack-seu-madruga`): substitui a terceira roupa do C. Jack (id `0x08`, `PL/P08.PAC`).
+Mod **Extra Skins** do próprio port (pacote `explusalpha.extra-skins`, aba de mods do launcher, grupo "Extra Skins", onde cada skin tem a própria caixa de ligar e desligar; o plugin interno continua `explusalpha.costumes`). Vem desligado por padrão. Cada feature troca a **textura de uma roupa** de um lutador por uma textura pintada pelo dono do projeto. A primeira é **C. Jack: Seu Madruga** (`cjack-seu-madruga`): substitui a terceira roupa do C. Jack (id `0x08`, `PL/P08.PAC`).
 
 Vale em todos os modos **offline** (Arcade, Versus, Survival etc.). Nas partidas **online** o framework limpa o plano de mods e fica a roupa original. O modelo, as animações e as outras duas roupas não mudam.
 

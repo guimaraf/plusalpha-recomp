@@ -1,9 +1,9 @@
 format_version = 8
-id = "explusalpha.costumes"
+id = "explusalpha.extra-skins"
 version = "1.0.0"
-name = "Costumes"
+name = "Extra Skins"
 author = "Ex Plus Alpha"
-description = "Replaces the textures of some fighter costumes with painted ones."
+description = "Extra skins: painted textures that replace some fighter costumes."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -12,9 +12,9 @@ game_id = "SLUS-00548"
 
 [[feature]]
 id = "cjack-seu-madruga"
-name = "C. Jack: Seu Madruga costume"
+name = "C. Jack: Seu Madruga"
 description = "Replaces the texture of C. Jack's third costume with a painted Seu Madruga look. Works in the offline modes; online matches keep the original costume."
-group = "Gameplay"
+group = "Extra Skins"
 default_enabled = false
 
 [[plugin]]

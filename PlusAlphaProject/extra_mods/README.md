@@ -18,7 +18,7 @@ extra_mods/
                                        e as receitas sagat_*_recipe.h + sagat_ball_shock.h
     evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
-  costume_textures/                    plugin explusalpha.costumes: troca a textura de uma roupa por um PNG pintado (hoje: C. Jack, roupa 3)
+  costume_textures/                    plugin explusalpha.costumes (pacote Extra Skins): troca a textura de uma roupa por um PNG pintado (hoje: C. Jack, roupa 3)
     costume_texture.c / .h             aplicação sobre a TIM (guarda de CRC, restauração, idempotente), C puro
     costume_textures.c                 plugin: ganchos de PAC dos dois lados; costume_textures_recipe.h é gerado (docs/COSTUME_TEXTURES.md)
   player_nameplates/                   placas de nome e placar do Versus (online e nomes offline, ex.: torneio)
