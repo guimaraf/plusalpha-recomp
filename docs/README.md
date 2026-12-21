@@ -5,6 +5,7 @@ Links relativos a `docs/`. Documentos de projeto específicos ficam em `PlusAlph
 ## Estado e plano
 - [PLANO_100.md](PLANO_100.md): plano por fases e seção "Andamento" (fonte do estado atual).
 - [../pendencia.md](../pendencia.md): só o que ainda está pendente.
+- [PROXIMA_RELEASE.md](PROXIMA_RELEASE.md): plano e novidades da release de 24/12/2026.
 - [pendenciasResolvidas.md](pendenciasResolvidas.md): histórico das pendências já resolvidas.
 - [newWords.md](newWords.md): governança dos micro-lotes da Fase 2 e tabela de resultados.
 - [newChat.md](newChat.md): briefing curto para retomar o trabalho em um novo chat.

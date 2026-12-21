@@ -28,6 +28,10 @@ python tools/costume_texture_recipe.py preview <pasta>        PNG final composto
 python -m unittest tools.tests.test_costume_texture_recipe    testes (paridade C x Python com gcc e disco; pulam sem eles)
 ```
 
+## Quem faz as skins (decisão do usuário, 2026-12-20)
+
+Só entram skins preparadas pelo dono do projeto. Não haverá importação de skins pelo jogador nem um sistema para trocar skin com facilidade. O usuário entrega o PNG já pronto (16 cores, 4 bits, conferido no Model View); o agente faz a adaptação abaixo. Ideia registrada para depois: a roupa 3 do Skullomania repete a roupa 1 e pode virar uma skin de homenagem (ver [`docs/PROXIMA_RELEASE.md`](../../docs/PROXIMA_RELEASE.md)).
+
 ## Trocar a textura ou adicionar outra roupa
 
 - **Trocar a pintura**: refaça o PNG (mesmo formato), rode `import`, `check` e `header`, e recompile o jogo (o cabeçalho entra no executável).

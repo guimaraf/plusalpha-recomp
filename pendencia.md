@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 2026-12-14. Aqui fica só o que está aberto. O que já foi feito está em [`docs/pendenciasResolvidas.md`](docs/pendenciasResolvidas.md), e o plano completo em [`docs/PLANO_100.md`](docs/PLANO_100.md).
+Atualizado em 2026-12-20. Aqui fica só o que está aberto. O que já foi feito está em [`docs/pendenciasResolvidas.md`](docs/pendenciasResolvidas.md), e o plano completo em [`docs/PLANO_100.md`](docs/PLANO_100.md).
 
 **Onde estamos:** Fase 3 em andamento, pausada em 2026-12-14 a pedido do usuário. Robôs estão provando a execução nativa dos overlays (ver §3); os testes manuais (Bloco B) vêm depois, só com o que eles não alcançarem.
 
@@ -12,6 +12,14 @@ Atualizado em 2026-12-14. Aqui fica só o que está aberto. O que já foi feito 
 | Overlays, pontos de entrada vistos rodando nativos (heurística, 2026-12-14) | 9.458 de 10.644 (88,9%); 0 interpretados |
 
 Build de referência: `PlusAlphaProject\build-auto-f30b`.
+
+## 0. Release de 24/12/2026 (registrado em 2026-12-20)
+
+Plano, novidades, decisões e conferências em [`docs/PROXIMA_RELEASE.md`](docs/PROXIMA_RELEASE.md). O usuário define antes de 24/12 o que entra; até lá nada é publicado.
+
+- [ ] Lista final do que entra (decisão do usuário).
+- [ ] Random Stages no Survival: hoje o código só sorteia no Versus. Estender ou anunciar só "Versus".
+- [ ] Conferir no ZIP da release os pacotes Extra Skins, Extra Characters e Random Stages.
 
 ## 1. Testes manuais (usuário joga, agente analisa)
 
