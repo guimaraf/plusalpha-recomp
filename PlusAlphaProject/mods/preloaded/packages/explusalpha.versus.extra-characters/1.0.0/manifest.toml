@@ -15,8 +15,8 @@ id = "extra-characters"
 name = "Extra Characters"
 description = """Extra fighters for offline Versus. To pick one, hold Select on the fighter's cell (the cursor turns yellow) and confirm with any button.
 
-- Evil Sakura (hold Select on Sakura): darker colors, red eyes, the teleport of Akuma and Evil Ryu (forward, down, down-forward or back, down, down-back with three punches or three kicks), a purple Hadouken that can also be thrown in the air.
-- Sagat (hold Select on Ryu, work in progress): Sagat's body from Street Fighter EX2 Plus, still with Ryu's moves. Needs your own Street Fighter EX2 Plus (USA) disc, selected below.
+- Evil Sakura (hold Select on Sakura): darker colors, red eyes, the teleport of Akuma and Evil Ryu (forward, down, down-forward or back, down, down-back with three punches or three kicks), a purple Hadouken that can also be thrown in the air, Akuma's Shakunetsu Hadouken and his lower defense.
+- Sagat (hold Select on Ryu): from Street Fighter EX2 Plus, with his own model, animations, normals, specials, supers and voice. Needs your own Street Fighter EX2 Plus (USA) disc, selected below.
 
 Works in Versus only; other modes and online matches keep the original fighters."""
 group = "Gameplay"

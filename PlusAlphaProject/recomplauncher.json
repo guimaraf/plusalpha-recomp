@@ -3,13 +3,32 @@
   "format": 1,
   "name": "Street Fighter EX Plus Alpha",
   "repo": "guimaraf/plusalpha-recomp",
-  "game": {
-    "kind": "iso",
-    "label": "Your USA disc (SLUS-00548): select the .cue with its .bin tracks beside it. Select your own SCPH1001.BIN BIOS in the game launcher.",
-    "check": {
-      "iso9660": "SLUS_005.48"
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your USA disc (SLUS-00548): select the .cue with its .bin tracks beside it. Select your own SCPH1001.BIN BIOS in the game launcher.",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ],
+      "check": {
+        "iso9660": "SLUS_005.48"
+      }
+    },
+    {
+      "id": "ex2",
+      "label": "Street Fighter EX2 Plus disc (USA, SLUS-01105): the .cue with its .bin beside it",
+      "help": "Only for Sagat, in the Extra Characters mod. The game plays without it.",
+      "role": "other",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file"
+        }
+      ]
     }
-  },
+  ],
   "start": {
     "program": [
       "exPlusAlpha.exe"
@@ -18,8 +37,9 @@
       "--game",
       "{install}/game.toml",
       "--disc",
-      "{game}",
-      "--launcher"
+      "{input:game}",
+      "--launcher",
+      "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}"
     ]
   },
   "config": [
@@ -161,6 +181,106 @@
       "defaults": {
         "video/vsync": "\"immediate\""
       }
+    },
+    {
+      "id": "extra_characters",
+      "label": "Extra Characters",
+      "group": "Mods",
+      "help": "Adds Evil Sakura and Sagat to offline Versus. Hold Select on Sakura or Ryu. Sagat needs your EX2 Plus disc.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.extra-characters/extra-characters=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.extra-characters/extra-characters=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "random_stages",
+      "label": "Random Stages",
+      "group": "Mods",
+      "help": "Plays each offline Versus match on a random stage.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.random-stages/random-stages=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.random-stages/random-stages=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "random_stages_music",
+      "label": "Random Stages Music",
+      "group": "Mods",
+      "help": "Which theme plays on the random stage.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "Stage theme",
+          "args": [
+            "--mod-option=explusalpha.versus.random-stages/random-stages/music=stage"
+          ]
+        },
+        {
+          "label": "Character theme",
+          "args": [
+            "--mod-option=explusalpha.versus.random-stages/random-stages/music=character"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cjack_seu_madruga",
+      "label": "C. Jack Skin 3: Seu Madruga",
+      "group": "Mods",
+      "help": "Replaces C. Jack's third costume in the offline modes.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.extra-skins/cjack-seu-madruga=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.extra-skins/cjack-seu-madruga=off"
+          ]
+        }
+      ]
     }
   ],
   "saves": [
