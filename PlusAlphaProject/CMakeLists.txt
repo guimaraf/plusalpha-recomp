@@ -162,7 +162,11 @@ include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")
 if(PSX_NETPLAY AND (NOT PSXRECOMP_HAS_RECOMP_NET OR NOT PSXRECOMP_HAS_RBENGINE OR NOT PSXRECOMP_HAS_LOBBY_CLIENT))
     message(FATAL_ERROR "Online requested but the complete transport, rollback and lobby stack is unavailable.")
 endif()
+# PGXP: compile the PGXP hooks into the one runtime. Without them the PGXP Precision mod
+# corrects only some vertices of a mesh, and the mixed triangles open cracks in the fighters.
+# The mod stays optional; this only changes what it can track when it is on.
 psxrecomp_add_game_runtime(psx-runtime
+    PGXP
     GEN_MARKER "${_dispatch}"
     GEN_FULL_GLOB "${_generated}/SLUS_005.48_full_*.c"
     GEN_FULL_FALLBACK "${_generated}/SLUS_005.48_full.c"
