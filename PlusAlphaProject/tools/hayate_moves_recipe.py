@@ -11,7 +11,7 @@ na rotina do projetil dela (0x8004A6EC..0x8004BA44) e na folga entre os setores 
 despacho dos especiais e dos arremessos, gravadas por ultimo e com guarda.
 
 Campos novos no lutador (livres: so os especiais da Hokuto usavam): +0x1474 escala de tempo, +0x1476 resto do
-acumulador, +0x1477 passos deste quadro.
+acumulador, +0x1477 passos deste quadro, +0x1478 dano do Orochi-Fujin em curso (teto em hayate_moves.c).
 
     python hayate_moves_recipe.py check            confere contra os discos
     python hayate_moves_recipe.py header [saida]   gera hayate_moves_recipe.h
@@ -86,6 +86,7 @@ GLOBALS[0x801E5FBA] = 0x801D1FD2             # distancia entre os lutadores
 # Movimentacao: 11 palavras do bloco da entrada 0x30 (andar, pulos), nos dois jogos na mesma ordem
 MOTION, MOTION_EX2, MOTION_WORDS = 0x80044838, 0x8002D9B4, 11
 EXTRA_FIELDS = {0x15C2: 0x1474, 0x1E2: 0x1476}
+OROCHI_DONE = 0x1478                         # u16: dano ja tirado pelo Orochi-Fujin em curso; zera a cada comando
 
 U = T.Unit
 UNITS = (
@@ -110,18 +111,26 @@ TABLES = {
 HIT_RECORDS = H.HAYATE_RECORDS              # registros dos arremessos: +0x74 do EX2 -> vaga no PAC convertido
 
 # Comandos na ordem do EX2 (0x8002DFD0): estado, contador do combinador no lutador, tabela, limite da permissao, barra
-# exigida, ganho de barra, bits (1 = no ar, 2 = tres socos, 4 = direcoes espelhadas quando virado para o outro lado)
+# exigida, ganho de barra, bits (1 = no ar, 2 = tres socos, 4 = direcoes espelhadas quando virado para o outro lado),
+# contador que zera ao disparar (0 = nenhum). Como no EX2, so o Resshin e o Raizan zeram, um o do outro: um especial nao
+# apaga o meio 236 ja feito, e 236+P, 236+K emenda no Raizan.
+#
+# Limite dos supers: o EX2 usa 0x11 para tudo. No alpha a permissao (0x8015D718) so deixa um especial ou super (modo
+# 0x13) virar super com o limite 0xF ou 0x63; com 0x11 ela recusa sempre. Por isso a decisao pede 0x11 a partir de um
+# normal (a janela do EX2) e SUPER_FROM_SPECIAL a partir do modo 0x13.
+SUPER_LIMIT, SUPER_FROM_SPECIAL = 0x11, 0xF
 CMD_3P, CMD_AIR, CMD_MIRROR = 2, 1, 4
+ASM_CONSTS = {"SUPER_LIMIT": SUPER_LIMIT, "SUPER_FROM_SPECIAL": SUPER_FROM_SPECIAL, "OROCHI_DONE": OROCHI_DONE}
 COMMANDS = (
-    (8, 0x1364, "TAB_214214P", 0x11, 150, 0, CMD_3P),
-    (5, 0x1354, "TAB_236236P", 0x11, 50, 0, 0),
-    (6, 0x1358, "TAB_236236K", 0x11, 50, 0, 0),
-    (7, 0x1360, "TAB_214214P", 0x11, 50, 0, CMD_AIR | CMD_MIRROR),
-    (3, 0x134C, "TAB_623P", 6, 0, 6, 0),
-    (1, 0x1344, "TAB_236P", 6, 0, 3, 0),
-    (2, 0x1348, "TAB_236K", 6, 0, 5, 0),
-    (4, 0x135C, "TAB_421P", 6, 0, 2, 0),
-    (0, 0x1340, "TAB_PK", 3, 50, 0, 0),
+    (8, 0x1364, "TAB_214214P", SUPER_LIMIT, 150, 0, CMD_3P, 0),
+    (5, 0x1354, "TAB_236236P", SUPER_LIMIT, 50, 0, 0, 0x1358),
+    (6, 0x1358, "TAB_236236K", SUPER_LIMIT, 50, 0, 0, 0x1354),
+    (7, 0x1360, "TAB_214214P", SUPER_LIMIT, 50, 0, CMD_AIR | CMD_MIRROR, 0),
+    (3, 0x134C, "TAB_623P", 6, 0, 6, 0, 0),
+    (1, 0x1344, "TAB_236P", 6, 0, 3, 0, 0),
+    (2, 0x1348, "TAB_236K", 6, 0, 5, 0, 0),
+    (4, 0x135C, "TAB_421P", 6, 0, 2, 0, 0),
+    (0, 0x1340, "TAB_PK", 3, 50, 0, 0, 0),
 )
 # tabelas do combinador 0x8015830C: {tipo, n, passos, botoes}; 2000 frente, 4000 baixo, 8000 tras
 P, K = 0x0980, 0x0640
@@ -389,12 +398,7 @@ de_loop:
     nop
     beqz  s3, de_end
     lbu   t0, 0xa(s1)               # bits
-    lbu   v0, 0x1513(s0)            # chao ou ar
-    addiu v1, zero, 3
-    xor   v0, v0, v1
-    sltiu v0, v0, 1
-    andi  v1, t0, 1
-    bne   v0, v1, de_next
+    nop
     andi  v0, t0, 4
     beqz  v0, de_match
     lhu   v1, 0x70(s0)              # virado para o outro lado: esquerda e direita trocadas
@@ -419,6 +423,13 @@ de_match:
     sh    s2, 0x1500(s0)
     andi  v0, v0, 0xffff
     beqz  v0, de_next
+    lbu   t0, 0xa(s1)
+    lbu   v0, 0x1513(s0)            # chao ou ar: so depois do combinador, que tem de ver todos os quadros (como no EX2,
+    addiu v1, zero, 3               # o comando pode comecar no chao e acabar no ar, e o contrario)
+    xor   v0, v0, v1
+    sltiu v0, v0, 1
+    andi  v1, t0, 1
+    bne   v0, v1, de_next
     lbu   v1, 8(s1)                 # barra exigida
     lbu   v0, 0x1515(s0)
     nop
@@ -448,6 +459,14 @@ de_bar:
     nop
 de_perm:
     lbu   a1, 5(s1)                 # limite do cancelamento
+    lbu   v0, 0x1512(s0)
+    addiu v1, zero, 0x13
+    bne   v0, v1, de_ask
+    addiu v1, zero, SUPER_LIMIT
+    bne   a1, v1, de_ask            # especial ou super em super: o limite que o alpha aceita
+    nop
+    addiu a1, zero, SUPER_FROM_SPECIAL
+de_ask:
     lbu   a2, 4(s1)
     jal   F_PERM
     move  a0, s0
@@ -467,9 +486,13 @@ de_perm:
 de_gain:
     sb    v0, 0x1515(s0)
 de_mode:
-    sw    zero, 0x1354(s0)          # um super nao deixa o outro meio andado
-    sw    zero, 0x1358(s0)
-    sw    zero, 0x1364(s0)
+    sh    zero, OROCHI_DONE(s0)     # dano que o Orochi-Fujin ja tirou (hayate_moves.c)
+    lbu   v0, 0xb(s1)               # contador que este comando zera
+    nop
+    beqz  v0, de_set
+    addu  v0, s0, v0
+    sw    zero, 0x1300(v0)
+de_set:
     move  a0, s0
     jal   F_SETMODE
     addiu a1, zero, 0x13
@@ -555,7 +578,7 @@ class Recipe:
     def _build(self):
         self.free = [[a + self.d, b + self.d] for a, b in REGIONS]
         self.where, self.blocks, self.logs = {}, {}, {}
-        dummy = {**EXE, **{k: 0x80040000 for k in ("SPECIALS", "THROWS", "REC_MAP", "COMMAND_ROWS", "normals", "F_ADV_LO")}}
+        dummy = {**EXE, **ASM_CONSTS, **{k: 0x80040000 for k in ("SPECIALS", "THROWS", "REC_MAP", "COMMAND_ROWS", "normals", "F_ADV_LO")}}
         dummy["F_ADV_LO"] = 1
         local_words, _ = SP.asm(ASM, 0x80040000, dummy)
         local_at = self._place("locais", 4 * len(local_words))
@@ -571,7 +594,7 @@ class Recipe:
             self._place(name, 2 * len(t))
         self._place("REC_MAP", 4)
         self._place("COMMAND_ROWS", 12 * (len(COMMANDS) + 1))
-        syms = {**EXE, **self.where, "SPECIALS": SPECIALS + self.d, "THROWS": THROWS + self.d, "F_ADV_LO": 1}
+        syms = {**EXE, **ASM_CONSTS, **self.where, "SPECIALS": SPECIALS + self.d, "THROWS": THROWS + self.d, "F_ADV_LO": 1}
         words, labels = SP.asm(ASM, local_at, syms)
         self.labels = labels
         self.blocks["locais"] = (local_at, words)
@@ -593,8 +616,8 @@ class Recipe:
         for name, t in TABS.items():
             self._data(name, struct.pack(f"<{len(t)}H", *t))
         self._data("REC_MAP", bytes(self.recs.get(k, 0) for k in range(4)))
-        rows = b"".join(struct.pack("<IBBHBBBB", self.where[tab], state, perm, ctr, bar, gain, bits, 0)
-                        for state, ctr, tab, perm, bar, gain, bits in COMMANDS)
+        rows = b"".join(struct.pack("<IBBHBBBB", self.where[tab], state, perm, ctr, bar, gain, bits, zero and zero - 0x1300)
+                        for state, ctr, tab, perm, bar, gain, bits, zero in COMMANDS)
         self._data("COMMAND_ROWS", rows + bytes(12))
         d = self.d
         self.used = {int(w.split()[1], 16) for log in self.logs.values() for _p, w in log if w.startswith("animacao")}
@@ -671,6 +694,7 @@ def emit_header(files):
     out.append(f"static const HmAnim hm_anims[{len(pairs)}] = {{")
     out += ["    " + ", ".join(pairs[k:k + 6]) + "," for k in range(0, len(pairs), 6)] + ["};", ""]
     out.append(f"static const uint8_t hm_records[4] = {{{', '.join(str(recs.get(k, 0)) for k in range(4))}}};")
+    out.append(f"#define HM_OROCHI_DONE 0x{OROCHI_DONE:X}u   /* u16 no lutador: dano ja tirado pelo Orochi-Fujin */")
     out.append(f"#define HM_VOICE_AREA 0x{VOICE_AREA:08X}u")
     out.append(f"#define HM_WAVES_AREA 0x{WAVES_AREA:08X}u   /* pacotes dos efeitos (hayate_effects.c) */")
     out.append(f"#define HM_WAVES_BYTES 0x{WAVES_BYTES:X}u")

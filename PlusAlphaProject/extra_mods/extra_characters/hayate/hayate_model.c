@@ -296,5 +296,6 @@ void hayate_register(const char* id) {
     xc_site(id, HY_SITE_ROOM_B, HY_WORD_ROOM_B, hayate_packet_room);
     xc_site(id, HY_SITE_ROOM_C, HY_WORD_ROOM_C, hayate_packet_room);
     xc_site(id, HY_SITE_TROUSERS, HY_WORD_TROUSERS, hayate_trousers);
+    hayate_moves_register(id);
     hayate_voice_register(id);
 }

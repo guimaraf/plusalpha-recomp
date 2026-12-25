@@ -26,6 +26,28 @@ O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e e
 O Shiraha-Tenjin e o Orochi-Fujin atacam sozinhos no fim da espera mesmo sem pegar nada, como no EX2. A sequência longa do
 Orochi-Fujin só sai quando ele pega um ataque.
 
+## Cancelamentos
+
+As regras são as do EX2; a janela e a marca de acerto são do motor. Aprovado no teste manual do usuário
+(2026-12-25), junto com o dano do Orochi-Fujin.
+
+| De | Para | Quando |
+|---|---|---|
+| normal | especial | até 6 quadros do começo do golpe, sem contar a pausa do acerto |
+| normal | super | até 17 quadros (`0x11`), idem |
+| especial | super | depois de acertar (ou ser defendido) e a partir do 11º quadro do especial |
+| super | outro super | idem; nunca o mesmo super |
+| Orochi-Fujin | nada | os acertos dele não têm a marca de cancelável (`0x4000` no registro), como no EX2 |
+
+- No ar só existe o Tsumujikagero-Kyoku: é ele que cancela o Hisen-Zan (623 + soco) e a subida do Raizan-Sho.
+- Um especial não apaga o meio 236 já feito: 236 + soco, 236 + chute emenda do Kamaitachi no Raizan-Sho.
+
+## Dano do Orochi-Fujin
+
+Decisão do usuário (2026-12-25): no máximo 65% da vida cheia (130 de 200). No EX2 a sequência que pega um ataque tirava até
+173. O gancho `0x8015C5EC` (valor final do dano) reduz cada acerto dele a 3/4 e corta o que passar de 130 somados; a soma fica
+em `+0x1478` do lutador e zera a cada comando.
+
 ## Arquivos
 
 | Arquivo | Papel |
@@ -73,8 +95,15 @@ Orochi-Fujin só sai quando ele pega um ataque.
 3. **Arremesso sem fim e Orochi-Fujin caindo através do chão:** a escala de tempo era lida do adversário, que não tem o campo.
    Quem está agarrado (modo `0x1D`) anda uma vez por quadro.
 
+4. **Supers que não cancelavam nada:** a decisão pedia ao motor o limite `0x11` do EX2, e o alpha só deixa um especial ou super
+   virar super com `0xF` ou `0x63` (`0x8015D718`). A partir do modo `0x13` ela agora pede `0xF`. Além disso, todo comando zerava
+   os contadores dos supers; no EX2 só o Resshin e o Raizan zeram, um o do outro.
+5. **Comando perdido na passagem do chão para o ar:** a decisão pulava o combinador dos comandos de chão com ele no ar, e o do
+   Tsumujikagero com ele no chão. O combinador tem de ver todos os quadros; o teste de chão ou ar vem depois, como no EX2.
+
 ## Diferenças em relação ao EX2
 
+- O Orochi-Fujin tira no máximo 65% da vida (seção acima).
 - Sem os raios do Guard Break e sem o corte de tela do Orochi-Fujin.
 - O som `0x3B` do Kamaitachi não existe no alpha; toca o `0x0A`.
 - As câmeras de arremesso são as do alpha.

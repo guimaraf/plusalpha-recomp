@@ -4,12 +4,24 @@
  * decision, translated from his EX2 overlay) go over Hokuto's specials, which he never reaches, and the unused tail of
  * the overlay window; then the walk and jump speeds and, last, the dispatch words that lead to them. Every replaced
  * word is checked first: when one is not Hokuto's stock word, or the PAC in RAM does not serve the animations the code
- * asks for, nothing is written and he keeps Hokuto's moves. */
+ * asks for, nothing is written and he keeps Hokuto's moves.
+ *
+ * The Orochi-Fujin is weaker than in the EX2, where a caught attack cost up to 173 of the 200 points of life: each of
+ * its hits does 3/4 and the whole move stops at 65% (hayate_orochi_damage). */
 #include "mod_plugins.h"
+#include "cpu_state.h"
 #include "hayate.h"
 #include "hayate_moves_recipe.h"
 
 #include <stdint.h>
+
+#define HM_SITE_DAMAGE   0x8015C5ECu /* damage function (0x8015C054), final value: s1 = damage, s2 = who takes it */
+#define HM_WORD_DAMAGE   0x964214F2u /* lhu v0,0x14F2(s2) */
+#define HM_OPPONENT      0x68u
+#define HM_MODE          0x1512u
+#define HM_STATE         0x1517u
+#define HM_LIFE_FULL     200u
+#define HM_OROCHI_MAX    (HM_LIFE_FULL * 65u / 100u)
 
 static uint8_t s_moves[2];      /* the side's overlay in RAM has his moves */
 
@@ -73,6 +85,28 @@ void hayate_moves_sync(uint32_t side) {
     s_moves[side] = hayate_side_live[side];
     for (uint32_t k = 0; k < (uint32_t)(sizeof(hm_patches_side1) / sizeof(hm_patches_side1[0])) && s_moves[side]; ++k)
         if (psx_mod_read_word(p[k].addr) != p[k].value) s_moves[side] = 0;
+}
+
+/* The Orochi-Fujin is special 8 (mode 0x13) and, when it caught an attack, ends as throw 3 (mode 0x19). The damage done so
+ * far stays in the fighter (his decision routine clears it), so a state load brings back the right count. */
+static void hayate_orochi_damage(struct CPUState* cpu, uint32_t address) {
+    const uint32_t fighter = psx_mod_read_word(cpu->gpr[18] + HM_OPPONENT), offset = fighter - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (side >= 2 || offset % ES_PLAYER_STEP || !hayate_side_live[side] || !s_moves[side]) return;
+    const uint32_t mode = psx_mod_read_byte(fighter + HM_MODE), state = psx_mod_read_byte(fighter + HM_STATE);
+    if (!(mode == 0x13u && state == 8u) && !(mode == 0x19u && state == 3u)) return;
+    const uint32_t done = psx_mod_read_half(fighter + HM_OROCHI_DONE);
+    const uint32_t left = done < HM_OROCHI_MAX ? HM_OROCHI_MAX - done : 0;
+    uint32_t damage = cpu->gpr[17] * 3u / 4u;
+    if (!damage) damage = 1;
+    if (damage > left) damage = left;
+    psx_mod_write_half(fighter + HM_OROCHI_DONE, (uint16_t)(done + damage));
+    cpu->gpr[17] = damage;
+}
+
+void hayate_moves_register(const char* id) {
+    xc_site(id, HM_SITE_DAMAGE, HM_WORD_DAMAGE, hayate_orochi_damage);
 }
 
 void hayate_moves_reset(void) { s_moves[0] = s_moves[1] = 0; }

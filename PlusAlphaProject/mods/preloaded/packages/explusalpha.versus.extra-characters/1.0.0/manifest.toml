@@ -17,6 +17,7 @@ description = """Extra fighters for offline Versus. To pick one, hold Select on 
 
 - Evil Sakura (hold Select on Sakura): darker colors, red eyes, the teleport of Akuma and Evil Ryu (forward, down, down-forward or back, down, down-back with three punches or three kicks), a purple Hadouken that can also be thrown in the air, Akuma's Shakunetsu Hadouken and his lower defense.
 - Sagat (hold Select on Ryu): from Street Fighter EX2 Plus, with his own model, animations, normals, specials, supers and voice. Needs your own Street Fighter EX2 Plus (USA) disc, selected below.
+- Hayate (hold Select on Hokuto, the normal one): from Street Fighter EX2 Plus, with his own model, sword, animations, normals, specials, supers and voice. Needs the same disc.
 
 Works in Versus only; other modes and online matches keep the original fighters."""
 group = "Gameplay"
@@ -26,7 +27,7 @@ default_enabled = false
 feature = "extra-characters"
 id = "ex2-disc"
 label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD), used for Sagat. Without it, Sagat is not offered."
+description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD), used for Sagat and Hayate. Without it, they are not offered."
 format = "psx-disc"
 file_patterns = "*.cue,*.bin,*.chd,*.iso"
 file_description = "PS1 disc images"

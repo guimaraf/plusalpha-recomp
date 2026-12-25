@@ -43,6 +43,10 @@ class Sim(SimFull):
     def alu(self, pc):
         w = self.fetch(pc)
         op, rs, rt = w >> 26, w >> 21 & 31, w >> 16 & 31
+        if op == 0 and w & 63 == 7:                          # srav (a permissao do executavel)
+            v = self.r[rt] & 0xFFFFFFFF
+            self.r[w >> 11 & 31] = ((v - (v >> 31 << 32)) >> (self.r[rs] & 31)) & 0xFFFFFFFF
+            return None
         if op not in (0x22, 0x26, 0x2A, 0x2E):
             return super().alu(pc)
         a = (self.r[rs] + s16(w & 0xFFFF)) & 0xFFFFFFFF
@@ -256,6 +260,59 @@ class Moves(unittest.TestCase):
             self.assertEqual((calls.count("a"), calls.count("i")), (20, 20), junk)
             self.assertEqual((sim.rd(ALPHA_F + 0x1474, 2), sim.rd(ALPHA_F + 0x1476, 2)), (junk, junk))
 
+    def perm(self, limit, state, mode, count, hit, now=5):
+        """A permissao de verdade do executavel do alpha (0x8015D718)."""
+        sim = Sim()
+        exe, lo, hi = self.files["exe_a"], R.EXE["F_PERM"], 0x8015D8E4
+        sim.mem.update({a: exe[a - 0x80101000 + 0x800] for a in range(lo, hi)})
+        sim.poke(ALPHA_F + 0x68, 4, ALPHA_F + ALPHA_STEP)
+        sim.poke(ALPHA_F + 0x1512, 1, mode)
+        sim.poke(ALPHA_F + 0x1517, 1, now)
+        sim.poke(ALPHA_F + 0x1521, 1, count)
+        sim.poke(ALPHA_F + 0x70, 2, 0x4000 if hit else 0)
+        sim.call(lo, (ALPHA_F, limit, state))
+        return sim.r[2] & 0xFFFF
+
+    def test_a_super_cancels_specials_and_other_supers(self):
+        """O limite 0x11 do EX2 nunca libera especial -> super no alpha (visto pelo usuario em 2026-12-25)."""
+        self.assertEqual(self.perm(0x11, 7, 0x13, 20, True, now=3), 0)
+        for tab, fields, state in (("TAB_236236P", {"x1515": 50}, 5), ("TAB_236236K", {"x1515": 50}, 6),
+                                   ("TAB_214214P", {"x1515": 50, "x1513": 3}, 7),
+                                   ("TAB_214214P", {"x1515": 150, "x1500": 0x980}, 8)):
+            limit = self.decide(tab, x1512=0x13, **fields)["limite"]
+            self.assertEqual(limit, R.SUPER_FROM_SPECIAL)
+            self.assertEqual(self.perm(limit, state, 0x13, 20, True, now=3), 1, "acertou")
+            self.assertEqual(self.perm(limit, state, 0x13, 20, False, now=3), 0, "no vazio")
+            self.assertEqual(self.perm(limit, state, 0x13, 10, True, now=3), 0, "cedo demais")
+            self.assertEqual(self.perm(limit, state, 0x13, 20, True, now=state), 0, "nele mesmo")
+            normal = self.decide(tab, x1512=0x12, **fields)["limite"]
+            self.assertEqual(normal, 0x11)
+            self.assertEqual([self.perm(normal, state, 0x12, n, False) for n in (0x11, 0x12)], [1, 0])
+        for tab in ("TAB_236P", "TAB_236K", "TAB_623P", "TAB_421P"):
+            self.assertEqual(self.decide(tab, x1512=0x13)["limite"], 6)
+
+    def test_every_command_is_read_on_the_ground_and_in_the_air(self):
+        """O combinador anda uma direcao por quadro: sem ser chamado no chao, o 214214 comecado antes de o Hisen-Zan sair do
+        chao se perdia (visto em 2026-12-25)."""
+        for air in (0, 3):
+            sim = Sim()
+            sim.mem.update(self.image(self.r1))
+            sim.poke(ALPHA_F + 0x68, 4, ALPHA_F + ALPHA_STEP)
+            sim.poke(ALPHA_F + 0x1513, 1, air)
+            seen = []
+            sim.stubs[R.EXE["F_MATCH"]] = lambda s, c=seen: c.append(s.r[5] - ALPHA_F) or 0
+            sim.stubs[R.EXE["F_MASH"]] = lambda s: 0
+            sim.call(self.r1.labels["decide"], (ALPHA_F,))
+            self.assertEqual(seen, [row[1] for row in R.COMMANDS])
+
+    def test_only_a_super_clears_a_half_done_super(self):
+        clears = {"TAB_236236P": 0x1358, "TAB_236236K": 0x1354}
+        for tab in ("TAB_236P", "TAB_236K", "TAB_623P", "TAB_421P", "TAB_236236P", "TAB_236236K"):
+            got = self.decide(tab, x1515=50, x1354=4, x1358=4, x1364=4, x1478=9)
+            for off in (0x1354, 0x1358, 0x1364):
+                self.assertEqual(got[off], 0 if clears.get(tab) == off else 4, (tab, hex(off)))
+            self.assertEqual(got[0x1478], 0)
+
     def decide(self, match, **fields):
         """Roda a decisao com o combinador respondendo ao comando `match`; devolve (modo pedido, campos)."""
         sim = Sim()
@@ -279,6 +336,7 @@ class Moves(unittest.TestCase):
         sim.stubs[R.EXE["F_SETMODE"]] = lambda s: out.update(modo=s.r[5]) or 0
         sim.call(self.r1.labels["decide"], (f,))
         out.update(estado=sim.rb(f + 0x1517), forca=sim.rb(f + 0x1518), barra=sim.rb(f + 0x1515), depois=sim.rd(f + 0x1500, 2))
+        out.update({off: sim.rd(f + off, 2) for off in (0x1354, 0x1358, 0x1364, 0x1478)})
         return out
 
     def test_the_decision_follows_the_ex2_rules(self):

@@ -17,6 +17,7 @@ int hayate_pac_live(uint32_t side);
 
 int hayate_moves_live(uint32_t side);           /* hayate_moves.c: the side's overlay has his moves */
 int hayate_own_code(uint32_t ra);               /* a return address (side 1 terms) in his code */
+void hayate_moves_register(const char* id);
 void hayate_moves_reset(void);
 void hayate_moves_sync(uint32_t side);          /* after a state load, like the next two */
 void hayate_voice_sync(uint32_t side);
