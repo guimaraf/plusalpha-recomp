@@ -96,9 +96,6 @@ typedef struct Ponytail {
 } Ponytail;
 
 static Ponytail s_tail[2];
-static uint32_t s_vblanks;
-
-static void hayate_vblank(void) { ++s_vblanks; }
 
 static void hy_world(uint32_t fighter, uint32_t bone, Ex2Mat* o) {
     const uint32_t rec = fighter + HY_BONES + HY_BONE_STEP * bone;
@@ -158,7 +155,7 @@ static void hayate_links(uint32_t side, uint32_t fighter, const Ex2Mat* bones, E
     hy_apply(&head, 0.0f, 0.0f, -56.0f, 1.0f, head_ball);
     hy_apply(&torso, 32.0f, 0.0f, 0.0f, 1.0f, chest);
     hy_apply(&torso, -64.0f, 16.0f, 0.0f, 0.0f, push);
-    const uint32_t passed = s_vblanks - t->frame;
+    const uint32_t passed = xc_vblanks - t->frame;
     if (!t->started || passed > 30 || hy_distance(root, t->node[0]) > 400.0f) {     /* new fight, scene cut, state load */
         for (int i = 0; i < 3; ++i) memcpy(t->node[i], root, sizeof(root));
         for (int k = 0; k < 60; ++k) hy_tail_step(t, head_ball, chest, push);
@@ -167,7 +164,7 @@ static void hayate_links(uint32_t side, uint32_t fighter, const Ex2Mat* bones, E
         memcpy(t->node[0], root, sizeof(root));
         hy_tail_step(t, head_ball, chest, push);
     }
-    t->frame = s_vblanks;
+    t->frame = xc_vblanks;
     if (ex2_mat_inverse(&head, &inv)) ex2_mat_mul(&bones[3], &inv, &to_camera);
     else to_camera = bones[3];
     for (int l = 0; l < (int)EX2_LINKS; ++l) {
@@ -244,7 +241,7 @@ static void hayate_draw(struct CPUState* cpu, uint32_t address) {
     const int side = ex2_side_of(&s_hayate, cpu->gpr[4]);
     if (side >= 0) hayate_swords((uint32_t)side, cpu->gpr[4]);
     (void)ex2_side_draw(&s_hayate, cpu);
-    if (side >= 0 && hayate_moves_live((uint32_t)side)) hayate_effects_draw(cpu, (uint32_t)side, cpu->gpr[4], s_vblanks);
+    if (side >= 0 && hayate_moves_live((uint32_t)side)) hayate_effects_draw(cpu, (uint32_t)side, cpu->gpr[4], xc_vblanks);
 }
 
 static void hayate_anim_lookup(struct CPUState* cpu, uint32_t address) {
@@ -282,7 +279,6 @@ static void hayate_object(struct CPUState* cpu, uint32_t address) {
 }
 
 void hayate_register(const char* id) {
-    (void)psx_mod_register_vblank_plugin(id, hayate_vblank);
     xc_site(id, HY_SITE_SKELETON, HY_WORD_SKELETON, hayate_skeleton);
     xc_site(id, HY_SITE_DRAW, HY_WORD_DRAW, hayate_draw);
     xc_site(id, HY_SITE_OBJECT, HY_WORD_OBJECT, hayate_object);

@@ -13,7 +13,7 @@ import xc_probe as X  # noqa: E402
 
 class ParseSpecTest(unittest.TestCase):
     def test_variants_and_costume(self):
-        for key, cid in (("01H", 0x01), ("0CS", 0x0C), ("19E", 0x19)):
+        for key, cid in (("01H", 0x01), ("08B", 0x08), ("0CS", 0x0C), ("19E", 0x19)):
             spec = X.parse_spec(key)
             self.assertEqual((spec["id"], spec["variant"], spec["costume"]), (cid, X.VARIANTS[key], None))
         self.assertEqual(X.parse_spec("01h:2")["costume"], 2)

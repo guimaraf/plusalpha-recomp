@@ -552,6 +552,26 @@ static const uint16_t k_extra_hayate_hokuto[] = {
     0x338, 0x339, 0x33A, 0x33B, 0x33C, 0x33D, 0x33E, 0x33F, 0x340,
 };
 
+/* Blanka on C. Jack's cell (MAPPINGS and EXTRA_ALIASES in ex2_anims.py). */
+static const uint16_t k_map_blanka_cjack[][2] = {
+    {0x100, 0x301},                                             /* stance */
+    {0x104, 0x302}, {0x105, 0x303}, {0x106, 0x304}, {0x107, 0x305},
+    {0x200, 0x309}, {0x300, 0x30A}, {0x301, 0x30B},
+    {0x201, 0x30C}, {0x302, 0x30D}, {0x303, 0x30E},
+    {0x204, 0x30F}, {0x205, 0x310}, {0x207, 0x311},
+    {0x208, 0x312}, {0x209, 0x313}, {0x305, 0x314},
+    {0x20B, 0x315}, {0x306, 0x316}, {0x20D, 0x317}, {0x307, 0x318}, {0x20E, 0x319}, {0x308, 0x31A},
+    {0x33F, 0x35D}, {0x340, 0x35E}, {0x342, 0x360}, {0x343, 0x361},   /* throw */
+    {0x34E, 0x367}, {0x34F, 0x367}, {0x350, 0x368},             /* victory */
+    {0x351, 0x367}, {0x352, 0x367},
+    {0x346, 0x364},                                             /* end of the other throw */
+    {0x11F, 0x306}, {0x120, 0x307}, {0x121, 0x308},             /* pulled along when they are too far apart: on all fours */
+};
+static const uint16_t k_extra_blanka_cjack[] = {
+    0x31F, 0x320, 0x322, 0x323, 0x333, 0x334, 0x335, 0x336, 0x337, 0x338, 0x33C, 0x33D, 0x33E, 0x33F,
+    0x340, 0x341, 0x342, 0x343, 0x344, 0x349, 0x34B, 0x34C, 0x34F, 0x354, 0x358, 0x35B, 0x36B, 0x36C,
+};
+
 static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
@@ -582,6 +602,9 @@ static const struct {
     {0x1E, 0x01, k_map_hayate_hokuto, sizeof(k_map_hayate_hokuto) / sizeof(k_map_hayate_hokuto[0]), NULL, 0, NULL, NULL,
      k_extra_hayate_hokuto, sizeof(k_extra_hayate_hokuto) / sizeof(k_extra_hayate_hokuto[0]), 0, NULL, NULL, NULL, NULL,
      NULL, 0x30A, 0, 1, 0x2000, 1},
+    {0x10, 0x08, k_map_blanka_cjack, sizeof(k_map_blanka_cjack) / sizeof(k_map_blanka_cjack[0]), NULL, 0, NULL, NULL,
+     k_extra_blanka_cjack, sizeof(k_extra_blanka_cjack) / sizeof(k_extra_blanka_cjack[0]), 0, NULL, NULL, NULL, NULL,
+     NULL, 0x301, 0, 0, 0x400, 1},
 };
 
 typedef struct PoseSet {
@@ -944,9 +967,9 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         const int64_t r = (int64_t)ex2_bank + (int32_t)ex2_off[c];
         if (!n) { ok = 0; break; }
         if (end == 2) {
-            if ((target < 0x300 && !common) || (target >= 0x300 && target - 0x300 >= nex2)) { ok = 0; break; }
-            if (target < 0x300) {
-                target = copied_id(common, common_size, target, copy_src, copy_id, ncopy);
+            if (target >= 0x300 && target - 0x300 >= nex2) { ok = 0; break; }
+            if (target < 0x300) {         /* without the common bank, the same id (both games share the common banks) */
+                if (common) target = copied_id(common, common_size, target, copy_src, copy_id, ncopy);
             } else {
                 const uint32_t t = (uint32_t)ex2_canon[target - 0x300];
                 target = asked[t] ? asked[t] : served[t];

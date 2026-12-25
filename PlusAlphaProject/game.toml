@@ -35,9 +35,12 @@ discovery = "reachable"
 # Hokuto slot (extra_mods/extra_characters): the packet area constants of the fighter setup (0x801640AC, 0x801640B8,
 # 0x80164184) grow on his side, and the call that draws Hokuto's trousers (0x80165038) is skipped there;
 # the damage about to be taken (0x8015C5EC), where Hayate's Orochi-Fujin is held at 65% of a full life.
+# the throw attempt (0x8015DD28): Blanka throws with the strong punch only; the start of a hit reaction (0x8015F63C) and the
+# light colors of a body about to be drawn (0x8010C2A4): the victim of his electricity. The pause of who hits (0x80152180): his Ground
+# Shave Rolling, whose pause class is 5 frames in the EX2 and none here.
 # Fight HUD names (extra_mods/extra_characters/fighter_names/fighter_names_recipe.h): the four byte stores of the name sprite's u/v in the HUD init
 # (0x80112374, 0x80112398 side 1; 0x80112C44, 0x80112C68 side 2).
-mod_instruction_sites = ["0x80172F94", "0x80173354", "0x8010C1E0", "0x80163DDC", "0x80167E58", "0x8011562C", "0x80115870", "0x80115A5C", "0x80115BD8", "0x80116334", "0x801168F4", "0x80178E38", "0x80178EAC", "0x8017AC60", "0x8018E4F0", "0x8018E5D0", "0x8018ED60", "0x80122900", "0x80122908", "0x801683D8", "0x801687A8", "0x80168A4C", "0x80112374", "0x80112398", "0x80112C44", "0x80112C68", "0x801640AC", "0x801640B8", "0x80164184", "0x80165038", "0x8015C5EC"]
+mod_instruction_sites = ["0x80172F94", "0x80173354", "0x8010C1E0", "0x80163DDC", "0x80167E58", "0x8011562C", "0x80115870", "0x80115A5C", "0x80115BD8", "0x80116334", "0x801168F4", "0x80178E38", "0x80178EAC", "0x8017AC60", "0x8018E4F0", "0x8018E5D0", "0x8018ED60", "0x80122900", "0x80122908", "0x801683D8", "0x801687A8", "0x80168A4C", "0x80112374", "0x80112398", "0x80112C44", "0x80112C68", "0x801640AC", "0x801640B8", "0x80164184", "0x80165038", "0x8015C5EC", "0x8015DD28", "0x8015F63C", "0x8010C2A4", "0x80152180"]
 
 [prepare_disc]
 data_track_size = 528049872

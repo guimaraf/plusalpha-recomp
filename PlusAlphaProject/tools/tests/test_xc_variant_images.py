@@ -1,4 +1,4 @@
-"""Testes de tools/xc_variant_images.py: imagens de codigo das variantes Sagat e Evil Sakura para o AOT.
+"""Testes de tools/xc_variant_images.py: imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka para o AOT.
 
 Os testes de cabecalho nao precisam de disco. As conferencias das imagens precisam de disc-a (so le o disco;
 o disco do EX2 nao e usado) e sao puladas sem ele."""
@@ -54,10 +54,11 @@ class GeneratedImages(unittest.TestCase):
         cls.first = X.generate(cls.disc, cls.H)
         cls.second = X.generate(cls.disc, cls.H)
 
-    def test_six_images_with_the_expected_names_and_bases(self):
-        self.assertEqual(sorted(self.first), ["EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "HAYATE_1.bin", "HAYATE_2.bin",
+    def test_eight_images_with_the_expected_names_and_bases(self):
+        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin",
+                                             "HAYATE_1.bin", "HAYATE_2.bin",
                                              "SAGAT_1.bin", "SAGAT_2.bin"])
-        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 6)
+        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 8)
         for name, (body, manifest, win, _cls) in self.first.items():
             self.assertEqual(manifest["load_addr"], hex(X.OVL_BASE[int(name[-5]) - 1]))
             self.assertEqual(len(body), manifest["size"])
@@ -159,20 +160,30 @@ class GeneratedImages(unittest.TestCase):
                 self.assertEqual(body[addr - win.base:addr - win.base + 4], bytes(4))
 
     def test_hayate_words_match_the_header(self):
-        H = self.H["hayate"]
+        self.check_imported("HAYATE")
+
+    def test_blanka_words_match_the_header(self):
+        self.check_imported("BLANKA")
+
+    def check_imported(self, name):
+        key, p, up = X.IMPORTED[name]
+        H = self.H[key]
         for side in (0, 1):
             n, delta = side + 1, X.SIDE_DELTA * side
-            body, _manifest, win, _cls = self.first[f"HAYATE_{n}.bin"]
+            body, _manifest, win, _cls = self.first[f"{name}_{n}.bin"]
             ref = {}
-            for k, (base, _words, _name) in enumerate(H[f"hm_runs_side{n}"]):
-                ref.update({base + 4 * j: w for j, w in enumerate(H[f"hm_run{n}_{k}"])})
-            for addr, value, _old in H[f"hm_motion_side{n}"] + H[f"hm_patches_side{n}"]:
+            for k, (base, _words, _name) in enumerate(H[f"{p}_runs_side{n}"]):
+                ref.update({base + 4 * j: w for j, w in enumerate(H[f"{p}_run{n}_{k}"])})
+            for addr, value, _old in H[f"{p}_motion_side{n}"] + H[f"{p}_patches_side{n}"]:
                 ref[addr] = value
-            runtime = set(range(H["HM_VOICE_AREA"] + delta, X.PAC_BASE[side], 4))
-            runtime |= set(range(H["HM_WAVES_AREA"] + delta, H["HM_WAVES_AREA"] + delta + H["HM_WAVES_BYTES"], 4))
+            runtime = set(range(H[f"{up}_VOICE_AREA"] + delta, X.PAC_BASE[side], 4))
+            for area in ("WAVES", "SHOCK"):
+                if f"{up}_{area}_AREA" in H:
+                    start = H[f"{up}_{area}_AREA"] + delta
+                    runtime |= set(range(start, start + H[f"{up}_{area}_BYTES"], 4))
             self.assertFalse(runtime & set(ref))
             for addr, word in ref.items():
-                self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word, f"HAYATE_{n}: 0x{addr:08X}")
+                self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word, f"{name}_{n}: 0x{addr:08X}")
             self.assertEqual(set(win.written), set(ref) | runtime)
 
     def test_evil_sakura_words_match_the_header_ops(self):

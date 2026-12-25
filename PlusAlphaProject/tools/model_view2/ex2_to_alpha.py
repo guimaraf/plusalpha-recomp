@@ -59,11 +59,11 @@ CLUT_BASE = 0x7800
 RESIDENT = (0, 1, 2, 6, 7, 8)
 TRANSIENT = (3, 4, 5, 9, 10)
 STANCE = 0x300                                  # postura do lutador do EX2 (pose de referencia da pele)
-STANCES = {0x1E: 0x30A}                         # lutadores cuja postura nao e a 0x300
+STANCES = {0x1E: 0x30A, 0x10: 0x301}                         # lutadores cuja postura nao e a 0x300
 PART_COUNTS = 0x801B3510                        # alpha: quantidade de partes da malha principal, por lutador
 COMMON_PAIRS = {(0x1E, 0x01)}                   # pares que copiam animacoes comuns do EX2 para ids do slot
 # pacotes a mais para a malha principal (as constantes 0xF180 e 0xF1C0 de 0x80163CB0 crescem isso no lado do lutador)
-PACKET_EXTRA = {(0x1E, 0x01): 0x2000}
+PACKET_EXTRA = {(0x1E, 0x01): 0x2000, (0x10, 0x08): 0x400}
 COMMON_BANK = "PL2/BAS.PAC"
 BALL_PAIRS = {(0x16, 0x0C)}                     # pares cuja bola do EX2 troca os quadros da secao 4 (ball_sprite_section)
 

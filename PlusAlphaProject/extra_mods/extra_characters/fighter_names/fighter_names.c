@@ -1,8 +1,8 @@
 /* Fight HUD names (fighter_names_recipe.h, tools/fighter_names_recipe.py; counters names.sagat, names.esaku,
- * names.eryu, names.hayate, names.upload_failed): the HUD init (0x80111DBC) copies the name sprite's u/v from the table at
+ * names.eryu, names.hayate, names.blanka, names.upload_failed): the HUD init (0x80111DBC) copies the name sprite's u/v from the table at
  * 0x801AFAF8 with four byte stores (0x80112374/0x80112398 side 1, 0x80112C44/0x80112C68 side 2). For Sagat's side,
- * Evil Sakura's side, Hayate's side and Evil Ryu (id 0x12) the u store sends 48x8 art to a free cell of the atlas in VRAM
- * (cell (48,192) side 1, (144,200) side 2) and both stores point the sprite at it ("Sagat", "E.Saku", "E.Ryu", "Hayate").
+ * Evil Sakura's side, Hayate's side, Blanka's side and Evil Ryu (id 0x12) the u store sends 48x8 art to a free cell of the atlas in VRAM
+ * (cell (48,192) side 1, (144,200) side 2) and both stores point the sprite at it ("Sagat", "E.Saku", "E.Ryu", "Hayate", "Blanka").
  * Part of the Extra Characters plugin; registered and reset from extra_characters.c. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -22,8 +22,8 @@ static int8_t s_fn_image[2] = {-1, -1};   /* image the side's fight HUD name spr
  * its own cell: the art (fighter_names_recipe.h) is sent there at the u store and the u/v values swapped for the
  * cell's. The upload goes straight to the VRAM every time the HUD is set up, so it does not depend on whether the
  * atlas sections are sent again when a match is loaded (byte 0x801E9603). Evil Ryu (own fighter, id 0x12) always
- * gets "E.Ryu" while the plugin is on; Sagat, Evil Sakura and Hayate keep their cell's fighter id, so they follow the
- * side's variant (Hokuto and Bloody Hokuto keep their stock names). Select screen, VS and victory screens keep the stock names. */
+ * gets "E.Ryu" while the plugin is on; Sagat, Evil Sakura, Hayate and Blanka keep their cell's fighter id, so they
+ * follow the side's variant (Hokuto, Bloody Hokuto and C. Jack keep their stock names). Select screen, VS and victory screens keep the stock names. */
 #define FN_SITE_U1       0x80112374u /* sb v1,0x784(s5): name u, side 1 (v1 = value read from the table) */
 #define FN_SITE_V1       0x80112398u /* sb v1,0x785(s5): name v, side 1 */
 #define FN_SITE_U2       0x80112C44u /* sb v1,0x7AC(s5): name u, side 2 */
@@ -39,13 +39,15 @@ static int8_t s_fn_image[2] = {-1, -1};   /* image the side's fight HUD name spr
 
 static const uint8_t fn_cell_u[2] = {48u, 144u};
 static const uint8_t fn_cell_v[2] = {192u, 200u};
-static const char* const fn_counter[FN_COUNT] = {"names.sagat", "names.esaku", "names.eryu", "names.hayate"};
+static const char* const fn_counter[FN_COUNT] = {"names.sagat", "names.esaku", "names.eryu", "names.hayate",
+                                                 "names.blanka"};
 
 static int fn_image_for(uint32_t side) {
     if (psx_mod_read_byte(ES_PLAYER + side * ES_PLAYER_STEP + 2) == FN_ID_EVIL_RYU) return FN_ERYU;
     if (xc_loading(side, XC_SAGAT) && sagat_side_live[side]) return FN_SAGAT;
     if (xc_loading(side, XC_EVIL_SAKURA)) return FN_ESAKU;
     if (xc_loading(side, XC_HAYATE) && hayate_side_live[side]) return FN_HAYATE;
+    if (xc_loading(side, XC_BLANKA) && blanka_side_live[side]) return FN_BLANKA;
     return -1;
 }
 

@@ -64,7 +64,7 @@ def validate_interior(disc, p1, p2):
 
 
 def generated_images(disc):
-    """Uma spec `generated_image_files` por imagem gerada (SAGAT_1/2, EVIL_SAKURA_1/2, HAYATE_1/2)."""
+    """Uma spec `generated_image_files` por imagem gerada (SAGAT_1/2, EVIL_SAKURA_1/2, HAYATE_1/2, BLANKA_1/2)."""
     import xc_variant_images as xc
     specs = []
     for filename, (_body, manifest, _win, _cls) in sorted(xc.generate(disc).items()):
@@ -119,10 +119,10 @@ def build_profile(disc):
             'sha256': 'e1050b3b8a3d26e04d4bbe196a7ded17cd0ff1e7de944d0fd7e161c48d60f9ca',
             'sha1': '4a25dab2bdc11372ab8496c807c28d49a476137d',
             'md5': '2a57b43b0b2f3f094ce203d32e910e2a'},
-        # 59 imagens de estoque + 6 geradas (Sagat, Evil Sakura e Hayate, lados 1 e 2).
+        # 59 imagens de estoque + 8 geradas (Sagat, Evil Sakura, Hayate e Blanka, lados 1 e 2).
         # strict_bounds: obrigatorio para excluded_ranges das imagens geradas.
         'strict_bounds': True,
-        'expected_records': 65,
+        'expected_records': 67,
         'images': images,
     }
 

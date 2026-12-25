@@ -1,4 +1,4 @@
-# Variantes nativas dos lutadores modificados (Sagat, Evil Sakura e Hayate)
+# Variantes nativas dos lutadores modificados (Sagat, Evil Sakura, Hayate e Blanka)
 
 Em 2026-12-18, o código que o mod Extra Characters grava nos overlays de lutador passou a rodar compilado (AOT), e não mais no interpretador.
 
@@ -8,7 +8,8 @@ O plugin grava código nos overlays do lutador, na RAM, logo depois de o overlay
 
 - o Sagat, no overlay do Ryu (`PL0C`);
 - a Evil Sakura, no overlay da Sakura (`PL19`);
-- o Hayate, no overlay da Hokuto (`PL01`), desde 2026-12-25.
+- o Hayate, no overlay da Hokuto (`PL01`), desde 2026-12-25;
+- o Blanka, no overlay do C. Jack (`PL08`), desde 2026-12-25.
 
 Ele grava nos lados 1 (`0x80043000`) e 2 (`0x8008CA00`).
 
@@ -72,12 +73,20 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
   Orochi-Fujin completo.
 - Não medidos nesse roteiro: o lado 2 (a imagem é compilada do mesmo jeito) e o arremesso aéreo.
 
+## Blanka (2026-12-25, build `build-auto-blanka`)
+
+- O perfil passou de 65 para 67 registros, com `BLANKA_1.bin` e `BLANKA_2.bin` (115 entradas cada).
+- Primeira medida: 1 PC interpretado por lado (`0x8004A338` e `0x80093D38`), a cauda comum das rotinas que traduzem o id da
+  animação. Elas chegavam lá por `beq zero,zero`, que passa por cima de outras rotinas e não declara entrada. Com `j`, o
+  gerador declara a cauda e ela roda nativa.
+- **Regra para receitas novas:** desvio para uma cauda comum fora da própria rotina se faz com `j`, nunca com `beq`.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
 
 - o disco do Plus Alpha;
-- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat e o Hayate.
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat, o Hayate e o Blanka.
 
 Nenhum dado do EX2 é distribuído.
 

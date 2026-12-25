@@ -139,6 +139,7 @@ class Rules:
 
 
 HAYATE_RECORDS = (0, 1, 2, 3)                     # registros que o codigo dos arremessos do Hayate cita por indice
+BLANKA_RECORDS = tuple(range(0x14))              # idem, Blanka: os que a secao 7 dele nao cita
 
 
 def rules_for(ex2_id, slot_id):
@@ -146,6 +147,8 @@ def rules_for(ex2_id, slot_id):
         return Rules(THROW_RECORDS, THROW_REACTIONS, CANNON_RECORDS, HOLD_RECORDS, STORM_K2_RECORDS, STORM_K1_RECORDS)
     if (ex2_id, slot_id) == (0x1E, 0x01):
         return Rules(HAYATE_RECORDS, own=True)
+    if (ex2_id, slot_id) == (0x10, 0x08):
+        return Rules(BLANKA_RECORDS, own=True)
     raise HitError(f"sem regras de golpe para 0x{ex2_id:02X} no slot 0x{slot_id:02X}")
 
 

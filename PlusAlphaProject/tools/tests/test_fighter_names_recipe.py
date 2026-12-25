@@ -63,8 +63,12 @@ class Pure(unittest.TestCase):
         for key, _ in F.IMAGES:
             self.assertIn(f"return FN_{key.upper()};", src)
 
-    def test_hayate_uses_the_atlas_bar_and_ink(self):
-        px, _ = F.load_image("nome_hayate_48x8.png")
+    def test_hayate_and_blanka_use_the_atlas_bar_and_ink(self):
+        for name in ("nome_hayate_48x8.png", "nome_blanka_48x8.png"):
+            self.check_bar(name)
+
+    def check_bar(self, name):
+        px, _ = F.load_image(name)
         bg, ink = (13, 11, 10, 10, 11, 13), (7, 6, 0, 0, 6, 7)
         for y in range(8):
             row = px[y * F.W:(y + 1) * F.W]

@@ -4,6 +4,8 @@ O Sagat (primeiro lutador importado do EX2 Plus para o EX Plus Alpha) foi **conc
 
 O segundo foi o **Hayate**, no slot da Hokuto, concluído em 2026-12-25 ([HAYATE.md](HAYATE.md)). Ele trouxe ferramentas que o Sagat não tinha: tradução automática das rotinas do EX2 (`tools/ex2_translate.py`) e o robô de golpes (`tools/xc_probe.py`).
 
+O terceiro é o **Blanka**, no slot do C. Jack, desde 2026-12-25, ainda com pendências ([BLANKA.md](BLANKA.md)). Com ele a receita de golpes virou motor comum (`tools/ex2_moves_recipe.py`): a do lutador novo só declara rotinas, tabelas, comandos e exceções.
+
 Este roteiro serve para o próximo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
 
 Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_SAKURA.md](EVIL_SAKURA.md) (variante com Select), `extra_mods/README.md` (pastas e ligações de um personagem novo).
@@ -22,7 +24,7 @@ Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_S
 | Nome na luta (sprite 48x8 do atlas de efeitos) | `tools/fighter_names/`, `tools/fighter_names_recipe.py` |
 | Núcleo do mod, seleção por Select e despacho dos passos de carga | `extra_mods/extra_characters/extra_characters.c` / `.h` |
 | Teste de overlay por simulador MIPS | `tools/tests/mips_sim.py` |
-| Tradução das rotinas do overlay do EX2 (feita para o Hayate) | `tools/ex2_translate.py`; exemplo de uso em `tools/hayate_moves_recipe.py` |
+| Tradução das rotinas do overlay do EX2 (feita para o Hayate) | `tools/ex2_translate.py` e o motor comum `tools/ex2_moves_recipe.py`; exemplos de uso: `tools/hayate_moves_recipe.py` e `tools/blanka_moves_recipe.py` |
 | Robô de golpes: entra no Versus, executa um roteiro, mede dano, barra e estados | `tools/xc_probe.py` |
 
 | Próprio de cada lutador (decidir e escrever de novo) | Onde aparece |
@@ -74,6 +76,8 @@ Esta foi a ordem que deu certo no Sagat: **normais e colisores, tempos, especiai
 
 ### 5. Tempos
 
+**Meça o golpe no EX2 antes de comparar o dano:** quadro de cada acerto, dano de cada acerto e deslocamento. Quando o total ou o intervalo entre acertos não bate, compare as tabelas dos dois executáveis antes de mexer na rotina. Já conferidas (2026-12-25): a pausa do acerto (byte 8 do registro; α `0x801B2AF4` e `0x801B2B34`, EX2 `0x801D4EA4` e `0x801D4EE4`) é igual, menos a classe 9 do atacante: 5 quadros no EX2, 0 no α. Só o Blanka a usa, na Ground Shave (gancho `0x80152180`).
+
 Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "Lições aprendidas"). Medi-los antes de escrever a receita: guia, "Sequência (EX2 `0x800301C4`)" como exemplo de como ler os subestados.
 
 ### 6. Arremessos e especiais
@@ -83,7 +87,11 @@ Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "L
 - **Verificar:** `python tools/<lutador>_*_recipe.py check`; `python -m unittest` nos testes `tools/tests/test_<lutador>_*_recipe.py` (diferencial EX2 × tradução no `mips_sim.py`); `python tools/auto_session.py build --reuse-build` (build incremental) e rotas; teste manual.
 - **Armadilhas:** guardas por palavra (se qualquer palavra original não conferir, nada é gravado); o bloco novo tem de caber entre o fim do último setor lido do overlay e o PAC; a decisão de comando original do slot continua e os comandos novos entram depois; golpes do hospedeiro que o novo lutador não tem precisam ser neutralizados (ex.: Sempuu-Kyaku do Ryu).
 
+**Arremessos de chão (regra do usuário, 2026-12-25):** todo lutador arremessa com soco e com chute, mesmo que o jogo de origem não tenha os dois. Com soco, cada um fica no seu lado; com chute, trocam de lado. Confira também a queda do adversário até ele parar no chão.
+
 ### 7. Supers (e Guard Break)
+
+**Custo de barra (regra do usuário, 2026-12-25; vale para todo lutador, mesmo que o jogo de origem seja diferente):** todo super gasta 1 barra (50), o nível 3 gasta 3 (150) e o Guard Break gasta 1 (50). Confira no jogo a barra antes e depois de cada um. O robô acertar o comando não basta: no Blanka, os supers de uma barra saíram no robô e não na mão do usuário. Teste também com tempos folgados e direções imprecisas.
 
 - **Ferramenta:** molde de `sagat_super_recipe.py`; as áreas mortas do lutador hospedeiro (handlers de golpes inalcançáveis) viram espaço para os blocos, desde que o `check` prove que estão mortas nos dois lados e no executável.
 - **Verificar:** `check`; testes de receita; build incremental; rotas com barra cheia; teste manual (a barra, o flash e a voz).
@@ -170,8 +178,9 @@ Cada item: o que aconteceu, o que fazer no próximo lutador.
    - **Vídeo de referência do EX2**, gravado pelo usuário e analisado quadro a quadro (ffmpeg: recorte da janela do jogo e mosaico, 8 fps), dos dois lados da tela.
    - **Coleta ao vivo pela porta de depuração** (`--debug-port`; comandos `read_ram`, `frame`, `set_snapshot`, `read_frame_ram_range`) com o jogo visível enquanto o usuário joga. Foi o que mostrou a bola existindo, mas longe e invisível, quando a leitura estática não explicava. O script usado fica em `.tmp/claude/sagat/storm/hold/coleta.py` (fora do Git); **vale promovê-lo a ferramenta em `tools/` no próximo lutador** (parametrizar lutador, lado, endereços e janelas).
 6. **Versionar só depois do teste manual do usuário** e registrar cada etapa no guia, com data. Entregas que "passaram em tudo" estaticamente falharam na primeira partida mais de uma vez (poses de lixo, bola invisível, Cannon sem bola).
-7. **Cobertura estática não é execução.** Rotas e contadores (`mod_counters`) provam que um caminho rodou; a leitura do código só diz que ele deveria rodar. O guia marca o que foi só lido (estado 8 da vitória, estado 16 do modo `0x13`).
-8. **Sequências que dependem da distância: reposicionar o adversário enquanto ele está fora da tela** (ideia do usuário, Tiger Storm, 2026-12-18). Ajustar empurrões e raios não bastou: a bola na mão ainda falhava conforme a distância inicial e o tamanho do adversário. O que resolveu foi a rotina do golpe regravar o x do adversário (`fighter+0x68` → `+0x10`) a uma distância fixa do atacante enquanto ele está lançado para o alto (janela de quadros + limiar de y), somada a um raio um pouco maior (0x68). Aprovado com personagens pequenos e grandes. No próximo lutador, para golpes de várias etapas com acerto final por posição, use o mesmo recurso antes de mexer em forças de reação.
+7. **Gancho que não dispara não avisa** (Blanka, 2026-12-25). O endereço precisa estar em `mod_instruction_sites` (`game.toml`), e o runtime aceita um só retorno de vblank por plugin: use o contador do núcleo (`xc_vblanks`). Confira por contador (`mod_counters`) que cada gancho novo rodou.
+8. **Cobertura estática não é execução.** Rotas e contadores (`mod_counters`) provam que um caminho rodou; a leitura do código só diz que ele deveria rodar. O guia marca o que foi só lido (estado 8 da vitória, estado 16 do modo `0x13`).
+9. **Sequências que dependem da distância: reposicionar o adversário enquanto ele está fora da tela** (ideia do usuário, Tiger Storm, 2026-12-18). Ajustar empurrões e raios não bastou: a bola na mão ainda falhava conforme a distância inicial e o tamanho do adversário. O que resolveu foi a rotina do golpe regravar o x do adversário (`fighter+0x68` → `+0x10`) a uma distância fixa do atacante enquanto ele está lançado para o alto (janela de quadros + limiar de y), somada a um raio um pouco maior (0x68). Aprovado com personagens pequenos e grandes. No próximo lutador, para golpes de várias etapas com acerto final por posição, use o mesmo recurso antes de mexer em forças de reação.
 
 ## Ordem de dependências entre arquivos (resumo)
 

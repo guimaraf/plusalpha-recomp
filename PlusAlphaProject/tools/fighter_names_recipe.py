@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Receita dos nomes de lutador da HUD da luta (Sagat, E.Saku, E.Ryu, Hayate).
+"""Receita dos nomes de lutador da HUD da luta (Sagat, E.Saku, E.Ryu, Hayate, Blanka).
 
 Na HUD da luta o nome do lutador e um sprite de 48x8 pixels (4bpp) recortado de um atlas: secao 9 de
 TEX/EFFT.PAC, TIM 4bpp 256x72 em VRAM (832,392), CLUT (0,496); as coordenadas (u,v) de cada lutador saem da
@@ -29,9 +29,9 @@ W, H = 48, 8
 ROW_BYTES = W // 2
 IMG_BYTES = ROW_BYTES * H                 # 192
 TRANSPARENT = 15
-# Ordem do cabecalho: enum FN_SAGAT, FN_ESAKU, FN_ERYU, FN_HAYATE.
+# Ordem do cabecalho: enum FN_SAGAT, FN_ESAKU, FN_ERYU, FN_HAYATE, FN_BLANKA.
 IMAGES = (("sagat", "nome_sagat_48x8.png"), ("esaku", "nome_esaku_48x8.png"), ("eryu", "nome_eryu_48x8.png"),
-          ("hayate", "nome_hayate_48x8.png"))
+          ("hayate", "nome_hayate_48x8.png"), ("blanka", "nome_blanka_48x8.png"))
 
 # Atlas no disco (para a conferencia opcional).
 EFFT_FILE = "TEX/EFFT.PAC"

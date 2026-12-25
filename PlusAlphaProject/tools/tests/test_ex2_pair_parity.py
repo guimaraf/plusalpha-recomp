@@ -1,4 +1,5 @@
-"""Paridade C x Python do conversor nos pares sem harness proprio (hoje: Hayate, EX2 1E, no slot da Hokuto, alpha 01).
+"""Paridade C x Python do conversor nos pares sem harness proprio: Hayate (EX2 1E) no slot da Hokuto (alpha 01) e Blanka
+(EX2 10) no slot do C. Jack (alpha 08).
 
 Compila ex2_fighter.c com test_ex2_pair_parity.c e compara, nas tres roupas, o PAC, a tabela de poses e os desvios de
 animacao byte a byte com os do ex2_to_alpha.py. Pula sem gcc ou sem os discos."""
@@ -72,6 +73,21 @@ class PairParity(unittest.TestCase):
         self.assertEqual([(i, shown.get(i)) for _, i in cited], [(i, e) for e, i in cited])
         self.assertEqual(R.served_sources(R.load_files()), {i: e for i, e in shown.items() if i in
                                                             R.served_sources(R.load_files())})
+
+    def test_blanka_on_the_cjack_slot(self):
+        out, info = self.check(0x10, 0x08)
+        self.assertTrue(info["arvore_propria"])
+        self.assertIn("pacotes_extra 0x400", out)
+        self.assertEqual(sorted(info["golpes"]["registros_arremesso"]), list(range(0x14)))
+        shown = dict((int(a, 16), int(b, 16)) for a, b in re.findall(r"^id (\w+)=(\w+)$", out, re.M))
+        self.assertEqual(shown[0x33F], 0x35D)
+        # a guarda dos golpes compara estes numeros com os do PAC montado pelo C
+        header = EX2.parent / "blanka" / "blanka_moves_recipe.h"
+        if header.is_file():
+            table = header.read_text(encoding="utf-8").split("bm_anims[", 1)[1].split("};", 1)[0]
+            cited = [(int(e, 16), int(i, 16)) for e, i in re.findall(r"\{0x(\w+)u, 0x(\w+)u\}", table)]
+            self.assertTrue(cited)
+            self.assertEqual([(i, shown.get(i)) for _, i in cited], [(i, e) for e, i in cited])
 
 
 if __name__ == "__main__":
