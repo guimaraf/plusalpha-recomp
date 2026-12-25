@@ -1,0 +1,90 @@
+# Hayate no EX Plus Alpha
+
+Segundo lutador importado do Street Fighter EX2 Plus (id `0x1E`). Entra no slot da **Hokuto normal** (`0x01`), segurando
+Select, só no Versus offline e com o disco do EX2 do próprio jogador (mesmo recurso `ex2-disc` do Sagat). A Hokuto normal e
+a Bloody Hokuto (`0x13`) não mudam.
+
+O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e em
+[ROTEIRO_PROXIMO_LUTADOR_EX2.md](ROTEIRO_PROXIMO_LUTADOR_EX2.md). Aqui fica só o que é dele.
+
+## Golpes e comandos
+
+| Golpe | Comando | Barra |
+|---|---|---|
+| Guard Break | soco + chute | 50 |
+| Enrakushishou | frente + HP (fora do alcance do arremesso) | |
+| Kamaitachi | 236 + soco | |
+| Oborozuki (continua segurando frente e apertando chute) | 236 + chute | |
+| Hisen-Zan | 623 + soco | |
+| Shiraha-Tenjin (contra-ataque) | 421 + soco | |
+| Resshin-Kamaitachi | 236236 + soco | 50 |
+| Raizan-Sho (socar botões rearma o acerto) | 236236 + chute | 50 |
+| Tsumujikagero-Kyoku | 214214 + soco, no ar | 50 |
+| Orochi-Fujin | 214214 + os três socos | 150 |
+| Kagura-Houzan (arremesso aéreo) | MP ou HP no ar com direção, adversário no ar e perto | |
+
+O Shiraha-Tenjin e o Orochi-Fujin atacam sozinhos no fim da espera mesmo sem pegar nada, como no EX2. A sequência longa do
+Orochi-Fujin só sai quando ele pega um ataque.
+
+## Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `extra_mods/extra_characters/hayate/hayate_model.c` | esqueleto, espadas, rabo de cavalo, área de pacotes, calça e cabelo da Hokuto desligados |
+| `hayate_moves.c`, `hayate_moves_recipe.h` | golpes (cabeçalho gerado por `tools/hayate_moves_recipe.py`) |
+| `hayate_effects.c` | ondas do Kamaitachi e rastro das espadas |
+| `hayate_voice.c` | banco de voz e falas do EX2 |
+| `ex2/ex2_side.c` | o que o Sagat e o Hayate têm em comum em tempo de execução |
+| `tools/ex2_translate.py`, `tools/hayate_moves_recipe.py` | tradução das rotinas do overlay do EX2 para o alpha |
+| `tools/model_view2/ex2_extra_cloth.py` | saia e rabo de cavalo, que o EX2 desenha por código |
+| `tools/xc_probe.py` | robô que entra no Versus, executa golpes, mede dano e tira fotos |
+
+## O que ele tem de diferente do Sagat
+
+- **Esqueleto próprio:** 21 ossos. Os 19 primeiros são os de todo o elenco; os ossos 19 e 20 são as espadas, filhas das mãos
+  (7 e 11). O PAC leva a tabela de filhos, e o plugin a coloca na montagem do lutador (`0x80163DDC`).
+- **Área de pacotes maior:** as duas constantes `0xF180`/`0xF1C0` da montagem crescem `0x2000` no lado dele.
+- **Golpes traduzidos por ferramenta:** 17 rotinas saem do disco do EX2 por análise de tipos dos registradores, e um simulador
+  compara cada uma com a original (chamadas, campos e objetos).
+- **Escala de tempo:** o EX2 acelera e atrasa a animação por lutador (`+0x15C2`). O alpha não tem isso; as rotinas locais
+  `steps`/`adv`/`integ` refazem a conta em `+0x1474`, `+0x1476` e `+0x1477`.
+- **Efeitos desenhados pelo plugin:** ondas (efeito `0x1B` do EX2) e rastro (objeto `0x24`) usam a câmera do jogo
+  (`0x801D19B4`), o GTE numa cópia do estado da CPU e a tabela de ordenação (`0x801D78F8`). A textura da onda ocupa a primeira
+  célula da folha de projétil da Hokuto (seção 4 do PAC).
+- **Colisão:** as tabelas de golpe do EX2 entram inteiras (`build_own_hits`). Todo o dano vem das animações; os efeitos são só
+  imagem.
+
+## Memória (lado 1; o lado 2 soma `0x49A00`)
+
+| Faixa | Uso |
+|---|---|
+| `0x80045644..0x8004778C` | especiais da Hokuto, que ele não alcança: rotinas e tabelas dele |
+| `0x8004778C` | vitória da Hokuto, viva |
+| `0x8004AD00..0x8004BA00` | pacotes das ondas e do rastro (rotina do projétil dela) |
+| `0x8004C000..0x8004E700` | rotinas dele |
+| `0x8004E700..0x8004E800` | falas |
+
+## Defeitos encontrados no jogo e corrigidos
+
+1. **Corpo desmontado:** o runtime aceita um gancho por endereço para cada mod, e o Sagat já ocupava os mesmos endereços.
+   `xc_site` (`extra_characters.c`) registra uma vez e distribui para os lutadores.
+2. **Golpes recusados pela guarda:** duas animações do EX2 com o mesmo registro (`0x304` e `0x305`) dividem um id. A guarda
+   passou a comparar com o número que o conversor grava; o teste de paridade confere.
+3. **Arremesso sem fim e Orochi-Fujin caindo através do chão:** a escala de tempo era lida do adversário, que não tem o campo.
+   Quem está agarrado (modo `0x1D`) anda uma vez por quadro.
+
+## Diferenças em relação ao EX2
+
+- Sem os raios do Guard Break e sem o corte de tela do Orochi-Fujin.
+- O som `0x3B` do Kamaitachi não existe no alpha; toca o `0x0A`.
+- As câmeras de arremesso são as do alpha.
+
+## Verificação
+
+```
+python -m unittest tools.tests.test_hayate_moves_recipe tools.tests.test_ex2_pair_parity tools.tests.test_xc_variant_images
+python tools/xc_probe.py --build-dir <build> --p1 01H --p2 0C --out <pasta> --moves --mosaic
+```
+
+As fotos do robô às vezes mostram um lutador sem uma perna ou ausente: a captura pega o quadro no meio do desenho, e acontece
+também sem o mod. Olhe mais de uma foto antes de concluir.

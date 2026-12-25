@@ -172,7 +172,7 @@ static void sagat_pain_line(struct CPUState* cpu, uint32_t address) {
 }
 
 void sagat_voice_register(const char* id) {
-    (void)psx_mod_register_instruction_plugin(id, SV_SITE_BANK, SV_WORD_BANK, sagat_bank_hook);
-    (void)psx_mod_register_instruction_plugin(id, SV_SITE_VOICE, SV_WORD_VOICE, sagat_voice_line);
-    (void)psx_mod_register_instruction_plugin(id, SV_SITE_PAIN, SV_WORD_PAIN, sagat_pain_line);
+    xc_site(id, SV_SITE_BANK, SV_WORD_BANK, sagat_bank_hook);
+    xc_site(id, SV_SITE_VOICE, SV_WORD_VOICE, sagat_voice_line);
+    xc_site(id, SV_SITE_PAIN, SV_WORD_PAIN, sagat_pain_line);
 }

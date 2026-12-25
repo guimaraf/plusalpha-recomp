@@ -124,6 +124,31 @@ STORM_K2_REACTION, STORM_K2_HI, STORM_K2_B5 = 0x0E, 0x4, 0x08
 STORM_K1_RECORDS = (0x4B, 0x4E)
 STORM_K1_LO = 0x0
 
+
+
+class Rules:
+    """O que e proprio de um par (lutador do EX2, slot): os registros que o codigo dos golpes cita por indice e os ajustes.
+
+    throw: regra 7 (com `throw_reactions`); cannon: regra 9; hold: regra 13; k2 e k1: regras 12 e 14.
+    own: o lutador troca todos os golpes do slot; as secoes 6 e 7 sao as dele (build_own_hits), sem alocar vagas."""
+
+    def __init__(self, throw=(), throw_reactions=None, cannon=(), hold=(), k2=(), k1=(), own=False):
+        self.own = own
+        self.throw, self.throw_reactions, self.cannon = throw, throw_reactions or {}, cannon
+        self.hold, self.k2, self.k1 = hold, k2, k1
+
+
+HAYATE_RECORDS = (0, 1, 2, 3)                     # registros que o codigo dos arremessos do Hayate cita por indice
+
+
+def rules_for(ex2_id, slot_id):
+    if (ex2_id, slot_id) == (0x16, 0x0C):
+        return Rules(THROW_RECORDS, THROW_REACTIONS, CANNON_RECORDS, HOLD_RECORDS, STORM_K2_RECORDS, STORM_K1_RECORDS)
+    if (ex2_id, slot_id) == (0x1E, 0x01):
+        return Rules(HAYATE_RECORDS, own=True)
+    raise HitError(f"sem regras de golpe para 0x{ex2_id:02X} no slot 0x{slot_id:02X}")
+
+
 # EX2 b1 0x20..0x3F -> linha da tabela de dano do alpha (menor soma de |diferenca| nos 32 ranks)
 DMG_ROW = 34
 DMG_ALPHA = (0x801B53D0, 0x80101000, 0x18)        # endereco, carga do EXE, linhas
@@ -232,7 +257,7 @@ def rewrite_header(entry, rec_map, atk_map, body_map):
     return bytes(h) + entry[13:]
 
 
-def sagat_sources(ex2_pac, mapping, served, redirects, first_extra, extras=None):
+def sagat_sources(ex2_pac, mapping, served, redirects, first_extra, extras=None, copied=False):
     """{id do slot ou extra: id da animacao do EX2 cuja entrada ele recebe}, so onde a animacao exibida e do EX2.
     extras: {id extra novo: id do EX2} (ex2_anims.EXTRA_ALIASES; o registro de animacao e o do dono)."""
     ex2_anims = {a["id"]: a for a in X.decode_anims(ex2_pac)}
@@ -249,7 +274,8 @@ def sagat_sources(ex2_pac, mapping, served, redirects, first_extra, extras=None)
         if src < 0x300:
             # id do slot que mostra uma animacao comum (as do alpha e as do EX2 tem os mesmos registros de quadro):
             # entrada do EX2 dessa animacao, se ele a tem; senao fica a do slot
-            if want < 0x300 and src in common:
+            # (`copied`: o id do slot >= 0x300 leva uma copia do registro comum, e portanto a entrada do EX2 dela)
+            if (want < 0x300 or copied) and src in common:
                 out[want] = src
             continue
         if want >= 0x300:
@@ -263,9 +289,45 @@ def sagat_sources(ex2_pac, mapping, served, redirects, first_extra, extras=None)
     return out
 
 
-def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
+def build_own_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules):
+    """(secao 6, secao 7, info) de um lutador que nao usa nenhum golpe do slot: os 256 registros (traduzidos pela regra 4 e
+    11) e as esferas do EX2 nos mesmos indices. Secao 7: cada id do banco 3 leva a entrada da animacao do EX2 que mostra
+    (nenhuma, se a animacao ainda e a do slot); cada id comum, a entrada do EX2 do mesmo id, ou da animacao para onde o
+    desvio leva. Os indices citados por numero pelo codigo dele valem como estao."""
+    ex2 = X.split_sections(ex2_pac)
+    e6, e7 = ex2_pac[ex2[0][0]:ex2[0][1]], ex2_pac[ex2[1][0]:ex2[1][1]]
+    if len(e6) != SEC6_SIZE:
+        raise HitError(f"secao 0 do EX2 com 0x{len(e6):X} bytes")
+    entries = entry_table(e7)
+    served = {int(k, 16): int(v, 16) for k, v in anim_info["servido"].items()}
+    extras = {int(k, 16): int(v, 16) for k, v in anim_info.get("extras", {}).items()}
+    sources = {i: i for i in range(0x300)}
+    sources.update(sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"], extras, True))
+    sec6 = bytearray(e6)
+    for i in range(N_SLOTS):
+        o = REC_OFF + REC_SIZE * i
+        sec6[o:o + REC_SIZE] = translate_record(e6[o:o + REC_SIZE], rules.throw_reactions if i in rules.throw else None)
+    table, body, where = [0] * 0x400, bytearray(), {}
+    for i in sorted(sources):
+        entry = entries.get(sources[i])
+        if entry is None:
+            continue
+        off = where.get(entry)
+        if off is None:
+            off = where[entry] = TABLE_BYTES + len(body)
+            body += entry
+        table[i] = off
+    info = {"registros": N_SLOTS, "registros_arremesso": {r: r for r in rules.throw}, "secao7": TABLE_BYTES + len(body),
+            "ids_do_ex2": [i for i, o in enumerate(table) if o]}
+    return bytes(sec6), struct.pack("<1024I", *table) + bytes(body), info
+
+
+def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
     """(secao 6, secao 7, info): dados de golpe do EX2 sobre os do slot. `anim_info` e `redirects` vem de
     ex2_anims.build_bank."""
+    rules = rules or rules_for(0x16, 0x0C)
+    if rules.own:
+        return build_own_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules)
     so = F.sections(slot_pac)
     s6, s7 = slot_pac[so[6]:so[7]], slot_pac[so[7]:so[8]]
     ex2 = X.split_sections(ex2_pac)
@@ -278,7 +340,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     served = {int(k, 16): int(v, 16) for k, v in anim_info["servido"].items()}
     extras = {int(k, 16): int(v, 16) for k, v in anim_info.get("extras", {}).items()}
     last = {int(k, 16) for k in anim_info.get("extras_ultimos", {})}        # ids da regra 10
-    sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"], extras)
+    sources = sagat_sources(ex2_pac, mapping, served, redirects, anim_info["primeiro_extra"], extras, bool(anim_info.get("copiadas")))
     chosen = {i: ex2_entries[src] for i, src in sources.items() if src in ex2_entries}
     # entradas de animacoes comuns (id do slot < 0x300 -> animacao comum do EX2): seus registros e esferas novos
     # recebem indices livres DEPOIS de tudo o mais, para que nenhum indice ja distribuido (nem os registros de
@@ -321,9 +383,9 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     free_r = free_slots(rec_t, REC_SIZE, used_r, fill)
     rec_map = allocate(need_r, free_r, "registros de golpe")
     taken = set(rec_map.values())
-    throw_extra = allocate(set(THROW_RECORDS) - set(rec_map), [i for i in free_r if i not in taken],
+    throw_extra = allocate(set(rules.throw) - set(rec_map), [i for i in free_r if i not in taken],
                            "registros dos arremessos")
-    throw_map = {t: rec_map.get(t, throw_extra.get(t)) for t in THROW_RECORDS}
+    throw_map = {t: rec_map.get(t, throw_extra.get(t)) for t in rules.throw}
     free_a, free_b = free_slots(atk_t, SPHERE_SIZE, used_a, zero), free_slots(body_t, SPHERE_SIZE, used_b, zero)
     atk_map = allocate(need_a, free_a, "esferas de ataque")
     body_map = allocate(need_b, free_b, "esferas de corpo extras")
@@ -340,9 +402,9 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
 
     # registros do Cannon (regra 9): so se nenhuma entrada ou arremesso ja os recebeu; os proximos slots livres, depois de tudo
     busy = set(rec_map.values()) | set(throw_extra.values())
-    cannon_extra = allocate(set(CANNON_RECORDS) - set(rec_map) - set(throw_extra),
+    cannon_extra = allocate(set(rules.cannon) - set(rec_map) - set(throw_extra),
                             [i for i in free_r if i not in busy], "registros do Cannon")
-    cannon_map = {c: rec_map.get(c, throw_extra.get(c, cannon_extra.get(c))) for c in CANNON_RECORDS}
+    cannon_map = {c: rec_map.get(c, throw_extra.get(c, cannon_extra.get(c))) for c in rules.cannon}
 
     # regra 10: os ultimos de todos (depois do Cannon); o que ja tem slot (de outra entrada) o mantem
     clash = fin_r & (set(throw_extra) | set(cannon_extra)) - set(rec_map)
@@ -360,7 +422,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     busy = set(rec_map.values()) | set(throw_extra.values()) | set(cannon_extra.values())
     avail = [i for i in free_r if i not in busy]
     hold_map = {}
-    for h in HOLD_RECORDS:
+    for h in rules.hold:
         first = next((a for a, b in zip(avail, avail[1:]) if b == a + 1), None)
         if first is None:
             raise HitError("registros de segurar: sem dois slots livres consecutivos")
@@ -373,8 +435,8 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects):
     for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
-            translate_record(rec, THROW_REACTIONS if src in THROW_RECORDS else None, src in STORM_K2_RECORDS,
-                             src in STORM_K1_RECORDS)
+            translate_record(rec, rules.throw_reactions if src in rules.throw else None, src in rules.k2,
+                             src in rules.k1)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, first in sorted(hold_map.items()):                           # regra 13: o mesmo registro nos dois slots do par

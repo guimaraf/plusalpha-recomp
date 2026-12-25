@@ -54,8 +54,10 @@ class GeneratedImages(unittest.TestCase):
         cls.first = X.generate(cls.disc, cls.H)
         cls.second = X.generate(cls.disc, cls.H)
 
-    def test_four_images_with_the_expected_names_and_bases(self):
-        self.assertEqual(sorted(self.first), ["EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "SAGAT_1.bin", "SAGAT_2.bin"])
+    def test_six_images_with_the_expected_names_and_bases(self):
+        self.assertEqual(sorted(self.first), ["EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "HAYATE_1.bin", "HAYATE_2.bin",
+                                             "SAGAT_1.bin", "SAGAT_2.bin"])
+        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 6)
         for name, (body, manifest, win, _cls) in self.first.items():
             self.assertEqual(manifest["load_addr"], hex(X.OVL_BASE[int(name[-5]) - 1]))
             self.assertEqual(len(body), manifest["size"])
@@ -155,6 +157,23 @@ class GeneratedImages(unittest.TestCase):
                              [motion + 4 * k for k in (0, 1, 2, 5, 8)])
             for addr in runtime:
                 self.assertEqual(body[addr - win.base:addr - win.base + 4], bytes(4))
+
+    def test_hayate_words_match_the_header(self):
+        H = self.H["hayate"]
+        for side in (0, 1):
+            n, delta = side + 1, X.SIDE_DELTA * side
+            body, _manifest, win, _cls = self.first[f"HAYATE_{n}.bin"]
+            ref = {}
+            for k, (base, _words, _name) in enumerate(H[f"hm_runs_side{n}"]):
+                ref.update({base + 4 * j: w for j, w in enumerate(H[f"hm_run{n}_{k}"])})
+            for addr, value, _old in H[f"hm_motion_side{n}"] + H[f"hm_patches_side{n}"]:
+                ref[addr] = value
+            runtime = set(range(H["HM_VOICE_AREA"] + delta, X.PAC_BASE[side], 4))
+            runtime |= set(range(H["HM_WAVES_AREA"] + delta, H["HM_WAVES_AREA"] + delta + H["HM_WAVES_BYTES"], 4))
+            self.assertFalse(runtime & set(ref))
+            for addr, word in ref.items():
+                self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word, f"HAYATE_{n}: 0x{addr:08X}")
+            self.assertEqual(set(win.written), set(ref) | runtime)
 
     def test_evil_sakura_words_match_the_header_ops(self):
         H = self.H["es"]

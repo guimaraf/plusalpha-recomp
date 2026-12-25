@@ -44,6 +44,20 @@ MAPPINGS = {
         0x324: 0x306,                                           # vitoria
         0x327: 0x307, 0x328: 0x307,                             # vitoria: a do Sagat e laco; o 0x328 e apelido do 0x327
     },
+    # Hayate (EX2 1E) no slot da Hokuto (alpha 01). A Hokuto pede ids proprios (0x300..) onde o Hayate usa animacoes
+    # comuns: essas ganham um registro proprio, copiado do banco comum do EX2 (ver `common` em build_bank).
+    (0x1E, 0x01): {
+        0x335: 0x30A, 0x334: 0x309,                             # postura (laco) e volta a postura
+        0x332: 0x104, 0x333: 0x105,                             # andar para a frente (o para tras ja e o comum)
+        0x31B: 0x200, 0x31C: 0x300, 0x31D: 0x301,               # socos em pe
+        0x31F: 0x201, 0x320: 0x202, 0x321: 0x203,               # chutes em pe
+        0x323: 0x207, 0x324: 0x209, 0x325: 0x20A,               # soco forte, chutes medio e forte agachados
+        0x326: 0x303, 0x20E: 0x304, 0x327: 0x305,               # chutes no ar
+        0x32E: 0x322, 0x32F: 0x323,                             # arremesso: quem arremessa, quem cai
+        0x336: 0x32A, 0x337: 0x32B, 0x338: 0x328,               # vitoria: as duas poses
+        # normais comuns: a rotina dele pede os ids comuns, que passam a ter os colisores dele
+        **{i: i for i in (0x200, 0x201, 0x202, 0x203, 0x204, 0x205, 0x207, 0x208, 0x209, 0x20A, 0x20B, 0x20C, 0x20D)},
+    },
 }
 
 # Animacoes do EX2 que o jogo reinicia no meio: (EX2, slot) -> {animacao canonica do EX2: quadro do recomeco}.
@@ -71,6 +85,9 @@ EXTRA_ALIASES_LAST = {
 }
 EXTRA_ALIASES = {
     (0x16, 0x0C): (0x31E, 0x31F, 0x339) + EXTRA_ALIASES_LAST[(0x16, 0x0C)],
+    # Hayate: as forcas dos golpes repetem a animacao da fraca e so mudam a entrada de colisao.
+    (0x1E, 0x01): (0x305, 0x30C, 0x30D, 0x30F, 0x310, 0x313, 0x314, 0x31A, 0x31B, 0x31D, 0x31E, 0x331, 0x332, 0x334,
+                   0x338, 0x339, 0x33A, 0x33B, 0x33C, 0x33D, 0x33E, 0x33F, 0x340),
 }
 
 
@@ -150,11 +167,16 @@ def _ex2_frames(d, bank, off):
         p += 8
 
 
-def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
+def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None, common=None, last=None):
     """(secao 0, poses, redirects, info). redirects: {id pedido: id servido} para ids fora do banco 3.
     splits: {animacao canonica do EX2: quadro do recomeco} (ver SPLITS).
-    extras: ids do EX2 que ganham um id novo repetindo o registro de animacao do dono (ver EXTRA_ALIASES)."""
+    extras: ids do EX2 que ganham um id novo repetindo o registro de animacao do dono (ver EXTRA_ALIASES).
+    last: quais dos `extras` sao da regra 10 (padrao: os do Sagat, LAST_EX2_IDS).
+    common: PL2/BAS.PAC do EX2 (bancos 0 a 2). Com ele, um id do slot >= 0x300 mapeado para uma animacao comum ganha um
+    registro proprio com os quadros dela (saltos para o id que o slot pede), em vez de um desvio: a consulta do numero de
+    quadros, a entrada de colisao e os saltos ficam todos no id que o codigo do slot compara."""
     splits = splits or {}
+    last = LAST_EX2_IDS if last is None else last
     extras = tuple(extras or ())
     slot_bank = F.sections(slot_pac)[0]
     slot_anims = F.decode_anims(slot_pac)
@@ -164,9 +186,13 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
     ex2_bank = ex2_sec[0]
     ex2_anims = {a["id"]: a for a in X.decode_anims(ex2_pac)}
 
+    common_anims = {a["id"]: a for a in X.decode_common(common)} if common else {}
+    copied = {}                                    # animacao comum (canonica) do EX2 -> id do slot que leva o registro
+
     def canon(i):
-        while ex2_anims[i]["same"] is not None:
-            i = ex2_anims[i]["same"]
+        bank = common_anims if i < 0x300 else ex2_anims
+        while bank[i]["same"] is not None:
+            i = bank[i]["same"]
         return i
 
     slot_ids = [a["id"] for a in slot_anims]
@@ -174,13 +200,19 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
     # id do banco 3 servido para cada animacao do EX2 (canonica)
     served, alias_of = {}, {}                      # alias_of: id do slot que e apelido -> id servido (dono do registro)
     for want, src in mapping.items():
+        if common and src < 0x300 and want >= 0x300:
+            c = canon(src)
+            if c in copied:
+                alias_of[want] = copied[c]
+            else:
+                copied[c] = want
         if src >= 0x300 and want >= 0x300:
             c = canon(src)
             if c not in served:
                 served[c] = want
             else:
                 alias_of[want] = served[c]
-    aliased = {canon(mapping[w]) for w in alias_of}
+    aliased = {canon(mapping[w]) for w in alias_of if mapping[w] >= 0x300}
     extra = first_extra
     reserved = {}                                  # id extra mantido para uma animacao com apelido: so repete o registro dono
     for i in sorted(ex2_anims):
@@ -210,11 +242,17 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
     for want, src in mapping.items():
         if src >= 0x300:
             asked.setdefault(canon(src), want)
+
+    def jump_id(t):
+        if t < 0x300:                              # animacao comum: o mesmo id nos dois jogos, salvo se o slot tem a copia
+            return copied.get(canon(t), t) if common else t
+        return asked.get(canon(t), served[canon(t)])
+
     redirects = {}
     for want, src in mapping.items():
         if want < 0x300:
             redirects[want] = served[canon(src)] if src >= 0x300 else src
-        elif src < 0x300:
+        elif src < 0x300 and not common:
             redirects[want] = src
 
     bank = Bank()
@@ -231,8 +269,7 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
                   for k, ((dur, hands), f) in enumerate(zip(raw, a["frames"]))]
         target = 0
         if a["end"] == "jump":
-            t = canon(a["target"])
-            target = asked.get(t, served[t])
+            target = jump_id(a["target"])
         if c in splits:
             k = splits[c]
             if hdr != len(frames) - 1 or not 0 < k < len(frames):
@@ -245,6 +282,20 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
             records[split_id[c]] = bank.record(len(tail) - 1, word2, flags, tail, a["end"], target)
         else:
             records[served[c]] = bank.record(hdr, word2, flags, frames, a["end"], target)
+    for c, want in sorted(copied.items()):         # animacoes comuns com registro proprio
+        a = common_anims[c]
+        cbank = F.u32(common, 4 * (c >> 8))
+        off = F.u32(common, cbank + 4 * (c & 0xFF))
+        hdr, word2, flags = _raw_flags(common, cbank + off)
+        raw = _ex2_frames(common, cbank, off)
+        if len(raw) != len(a["frames"]):
+            raise AnimError(f"0x{c:X}: quadros diferentes do decodificador")
+        frames = [(dur, hands, encode_pose(f, k == 0, a["move"]))
+                  for k, ((dur, hands), f) in enumerate(zip(raw, a["frames"]))]
+        target = 0
+        if a["end"] == "jump":
+            target = jump_id(a["target"])
+        records[want] = bank.record(hdr, word2, flags, frames, a["end"], target)
     for a in slot_anims:
         i = a["id"]
         if i in records or i in alias_of or a["same"] is not None:
@@ -284,10 +335,11 @@ def build_bank(slot_pac, ex2_pac, mapping, splits=None, extras=None):
     info = {"ids": len(ids), "primeiro_extra": first_extra, "poses": len(bank.poses),
             "bytes_poses": sum(map(len, bank.poses)), "secao0": len(sec0), "stage": stage,
             "servido": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(served.items())},
+            "copiadas": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(copied.items())},
             "apelidos": {f"0x{w:X}": f"0x{s:X}" for w, s in sorted(alias_of.items())},
             "divididos": {f"0x{c:X}": f"0x{s:X}" for c, s in sorted(split_id.items())},
             "extras": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items())},
-            "extras_ultimos": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items()) if e in LAST_EX2_IDS}}
+            "extras_ultimos": {f"0x{i:X}": f"0x{e:X}" for i, e in sorted(extra_id.items()) if e in last}}
     return sec0, bank.poses, redirects, info
 
 

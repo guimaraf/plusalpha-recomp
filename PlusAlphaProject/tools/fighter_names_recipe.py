@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Receita dos nomes de lutador da HUD da luta (Sagat, E.Saku, E.Ryu).
+"""Receita dos nomes de lutador da HUD da luta (Sagat, E.Saku, E.Ryu, Hayate).
 
 Na HUD da luta o nome do lutador e um sprite de 48x8 pixels (4bpp) recortado de um atlas: secao 9 de
 TEX/EFFT.PAC, TIM 4bpp 256x72 em VRAM (832,392), CLUT (0,496); as coordenadas (u,v) de cada lutador saem da
@@ -7,7 +7,7 @@ tabela 0x801AFAF8 do executavel (4 bytes por id: {u,0,v,0}) e sao copiadas para 
 (0x80112374/0x80112398 no lado 1, 0x80112C44/0x80112C68 no lado 2).
 
 O plugin (`extra_mods/extra_characters/fighter_names/fighter_names.c`) troca esses u/v por uma celula sem uso e envia a arte nova a essa celula da VRAM.
-Esta ferramenta le as tres imagens feitas pelo jogador (tools/fighter_names/nome_*_48x8.png, PNG indexado 48x8, paleta
+Esta ferramenta le as imagens dos nomes novos (tools/fighter_names/nome_*_48x8.png, PNG indexado 48x8, paleta
 = paleta 1 do atlas, indice 15 transparente) e gera `fighter_names_recipe.h` com os pixels em 4bpp (24 bytes por linha
 x 8 linhas; pixel par no nibble baixo, como o atlas). O repositorio guarda so essa arte nova; nenhum byte do jogo.
 
@@ -29,8 +29,9 @@ W, H = 48, 8
 ROW_BYTES = W // 2
 IMG_BYTES = ROW_BYTES * H                 # 192
 TRANSPARENT = 15
-# Ordem do cabecalho: enum FN_SAGAT, FN_ESAKU, FN_ERYU.
-IMAGES = (("sagat", "nome_sagat_48x8.png"), ("esaku", "nome_esaku_48x8.png"), ("eryu", "nome_eryu_48x8.png"))
+# Ordem do cabecalho: enum FN_SAGAT, FN_ESAKU, FN_ERYU, FN_HAYATE.
+IMAGES = (("sagat", "nome_sagat_48x8.png"), ("esaku", "nome_esaku_48x8.png"), ("eryu", "nome_eryu_48x8.png"),
+          ("hayate", "nome_hayate_48x8.png"))
 
 # Atlas no disco (para a conferencia opcional).
 EFFT_FILE = "TEX/EFFT.PAC"

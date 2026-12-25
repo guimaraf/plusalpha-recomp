@@ -19,6 +19,7 @@ typedef struct Ex2Slot {
     uint8_t parent[32];     /* slot skeleton parents (alpha EXE), 0xFF = root */
     uint8_t bone_part[32];  /* alpha bone -> mesh part table, 0xFF = none */
     uint32_t bones;
+    uint32_t parts;         /* parts of the slot's main mesh (alpha EXE 0x801B3510); used when the bone tree differs */
     uint32_t id;            /* slot fighter id in the alpha (picks the animation mapping) */
 } Ex2Slot;
 
@@ -38,6 +39,8 @@ typedef struct Ex2Pac {
     uint32_t size;
     uint32_t resident;      /* bytes that must stay in RAM after the load */
     uint32_t skeleton;      /* offset of the raw bone offsets (6 bytes per bone) */
+    uint32_t tree;          /* offset of the fighter's own children table (8 bytes per bone), 0 = the slot's tree */
+    uint32_t packet_extra;  /* bytes the main mesh's packet area grows by (the 0xF180 and 0xF1C0 of 0x80163CB0) */
     uint32_t polygons;
     Ex2SkinVertex* skin;    /* malloc'ed */
     uint32_t nskin;
@@ -53,6 +56,7 @@ typedef struct Ex2Pac {
      * served instead, without changing the id the game stores */
     uint16_t redir_from[32], redir_to[32];
     uint32_t nredir;
+    uint16_t ex2_of[0x100];             /* EX2 id behind each id 0x300 + i of the bank, 0 = the slot's own animation */
     /* What the Sagat throw code (tools/sagat_throw_recipe.py) cites by number: the ids served for the EX2
      * animations 0x326, 0x327, 0x329 and 0x32A (knee loop and finish, thrower and opponent) and the slot indices
      * the EX2 hit records 0, 1, 2 and 0x11 were copied to. All zero when the pair has no throw data. */
@@ -78,9 +82,16 @@ typedef struct Ex2Pac {
     uint8_t hold_rec[1];
 } Ex2Pac;
 
+/* Frames of the pieces an EX2 overlay moves by itself (Hayate's ponytail): skin vertices may follow these "bones", which
+ * the alpha's skeleton does not have; the plugin gives them a matrix every frame. */
+#define EX2_LINK_FIRST   24u
+#define EX2_LINKS        2u
+typedef struct Ex2Link { uint8_t head; int16_t rest[6]; } Ex2Link;   /* real bone; angles x, y, z and position at rest */
+extern const Ex2Link ex2_links_hayate[EX2_LINKS];
+
 #define EX2_POSE_TOKEN   0x04000000u
 #define EX2_STAGE_BYTES  0x60u
-#define EX2_EXTRA_IDS    8u      /* most extra ids that repeat an owner's animation record (ex2_anims.EXTRA_ALIASES) */
+#define EX2_EXTRA_IDS    32u     /* most extra ids that repeat an owner's animation record (ex2_anims.EXTRA_ALIASES) */
 #define EX2_SPECIAL_RECS 9u
 #define EX2_SUPER_RECS   1u
 #define EX2_HOLD_RECS    1u

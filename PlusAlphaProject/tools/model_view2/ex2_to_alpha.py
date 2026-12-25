@@ -42,6 +42,7 @@ PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import ex2_anims as A  # noqa: E402
+import ex2_extra_cloth as EC  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import ex2_hits as H  # noqa: E402
 import ex2_texture as TX  # noqa: E402
@@ -58,6 +59,13 @@ CLUT_BASE = 0x7800
 RESIDENT = (0, 1, 2, 6, 7, 8)
 TRANSIENT = (3, 4, 5, 9, 10)
 STANCE = 0x300                                  # postura do lutador do EX2 (pose de referencia da pele)
+STANCES = {0x1E: 0x30A}                         # lutadores cuja postura nao e a 0x300
+PART_COUNTS = 0x801B3510                        # alpha: quantidade de partes da malha principal, por lutador
+COMMON_PAIRS = {(0x1E, 0x01)}                   # pares que copiam animacoes comuns do EX2 para ids do slot
+# pacotes a mais para a malha principal (as constantes 0xF180 e 0xF1C0 de 0x80163CB0 crescem isso no lado do lutador)
+PACKET_EXTRA = {(0x1E, 0x01): 0x2000}
+COMMON_BANK = "PL2/BAS.PAC"
+BALL_PAIRS = {(0x16, 0x0C)}                     # pares cuja bola do EX2 troca os quadros da secao 4 (ball_sprite_section)
 
 
 class ConvertError(ValueError):
@@ -152,18 +160,18 @@ def clamp16(v):
     return v
 
 
-def alpha_parts(ex2_pac, bones, stance, bone_parts):
-    """Lista de 20 partes do alpha: [(codigo, uvs, paleta, verts, normais)]; e estatisticas.
+def alpha_parts(ex2_pac, bones, stance, bone_parts, count=20, cloth=(), virtual=None):
+    """Lista de `count` partes do alpha (20, mais as dos ossos extras do slot): [(codigo, uvs, paleta, verts, normais)]; e estatisticas.
 
     A ordem dos vertices do EX2 ja segue a convencao do alpha (medido: cerca de 90% das faces apontam para fora pelo
     centro da parte, como no Ryu), mas as normais gravadas nao (metade aponta para dentro). Por isso a ordem e mantida
     e as normais sao recalculadas pela geometria."""
     parts, skin = X.decode_mesh(ex2_pac)
-    raw = [[] for _ in range(20)]
-    moving = [[] for _ in range(20)]               # poligono com vertice que segue outro osso (pele das juntas)
+    raw = [[] for _ in range(count)]
+    moving = [[] for _ in range(count)]               # poligono com vertice que segue outro osso (pele das juntas)
     stats = {"pele": 0, "pele_por_osso": {}}
-    for k in range(1, 20):
-        for code, uvs, pal, _cols, verts, _norms in parts[k + X.PART_SHIFT]:
+    for k in range(1, count):
+        for code, uvs, pal, _cols, verts, _norms in (parts[k + X.PART_SHIFT] if k + X.PART_SHIFT < len(parts) else []):
             raw[k].append((code, list(uvs), pal, [list(v) for v in verts]))
             moving[k].append(False)
     if bone_parts[1] != 0:
@@ -182,6 +190,16 @@ def alpha_parts(ex2_pac, bones, stance, bone_parts):
         moving[bone_parts[target]].append(any(v[0] != target for v in verts))
         stats["pele"] += 1
         stats["pele_por_osso"][target] = stats["pele_por_osso"].get(target, 0) + 1
+    links = dict(enumerate(mats))                  # ossos do lutador mais os elos proprios das pecas (ex2_extra_cloth)
+    for b, (head, (rx, ry, rz, *t)) in (virtual or {}).items():
+        links[b] = mul(mats[head], bone_matrix(rx, ry, rz, t))
+    for pal, uvs, target, verts in cloth:
+        to_t = inverse(links[target])
+        pv = [apply(mul(to_t, links[b]), p) for b, *p in verts]
+        raw[bone_parts[target]].append((0x3C, list(uvs), pal, pv))
+        moving[bone_parts[target]].append(True)
+    if cloth:
+        stats["pano"] = len(cloth)
     out = []
     for polys, mov in zip(raw, moving):
         rounded = [(code, uvs, pal, [[clamp16(c) for c in v] for v in verts], [[clamp16(c) for c in n] for n in norms])
@@ -328,40 +346,66 @@ def costume_tim(template_tim, kao, costume):
 
 # ------------------------------------------------------------------ PAC
 
-def skeleton_raw(exe, char_id, count):
-    offs, _kids, n = X.exe_at(exe, X.SKELETONS + 12 * char_id, "III")
-    if (n & 0xFF) != count:
-        raise ConvertError(f"esqueleto com {n & 0xFF} ossos (slot tem {count})")
+def skeleton_raw(exe, char_id, count, own_tree=False):
+    """Comprimentos dos ossos (6 bytes cada). `own_tree`: a hierarquia nao e a do slot; ate `count` ossos com zeros e,
+    alinhada em 4, a tabela de filhos do lutador (8 bytes por osso: quantidade e ate 7 indices). Um osso do slot que o
+    lutador nao tem fica sem pai: o jogo percorre a arvore pelos filhos (0x80164308) e nunca chega nele."""
+    offs, kids, n = X.exe_at(exe, X.SKELETONS + 12 * char_id, "III")
+    n &= 0xFF
+    if n != count and not (own_tree and n < count):
+        raise ConvertError(f"esqueleto com {n} ossos (slot tem {count})")
     o = offs - X.EXE_LOAD + X.EXE_HEADER
-    return exe[o:o + 6 * count]
+    out = exe[o:o + 6 * n]
+    if own_tree:
+        k = kids - X.EXE_LOAD + X.EXE_HEADER
+        out += bytes(6 * (count - n))
+        out += bytes(-len(out) % 4)
+        for b in range(count):
+            row = exe[k + 8 * b:k + 8 * b + 8] if b < n else bytes(8)
+            if row[0] > 7 or any(c >= n for c in row[1:1 + row[0]]):
+                raise ConvertError(f"tabela de filhos do osso {b} inesperada")
+            out += row[:1 + row[0]] + bytes(7 - row[0])       # o que passa da quantidade e lixo no EXE
+    return out
 
 
-def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0, texture="auto"):
+def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0, texture="auto", common=None, overlay=None):
     """(pac, info): PAC do slot com malha, textura da roupa `costume` (0, 1 ou 2) e esqueleto do lutador do EX2.
 
     O jogo so manda para a VRAM a TIM da roupa escolhida (secao 3, 9 ou 10), e a roupa ja esta definida quando o PAC
-    e lido; por isso as tres entradas apontam para a mesma TIM, e o arquivo fica menor que o maior PAC do alpha."""
+    e lido; por isso as tres entradas apontam para a mesma TIM, e o arquivo fica menor que o maior PAC do alpha.
+
+    common: PL2/BAS.PAC do EX2, so para pares que copiam animacoes comuns (COMMON_PAIRS).
+    overlay: OVL/PLxx_1.OVL do EX2, para os lutadores com pecas montadas por codigo (ex2_extra_cloth.CLOTH)."""
     offs = F.sections(slot_pac)
     sec = [slot_pac[offs[i]:offs[i + 1]] for i in range(F.SECTIONS)]
     bones_a = F.decode_skeleton(exe_a, slot_id)
     bones = X.decode_skeleton(exe_e, ex2_id)
-    if [b["parent"] for b in bones] != [b["parent"] for b in bones_a]:
+    tree, tree_a = [b["parent"] for b in bones], [b["parent"] for b in bones_a]
+    # os 19 ossos animados sao os mesmos em todo o elenco; so os extras (armas, cabelo) mudam de lutador para lutador
+    own_tree = tree != tree_a
+    if tree[:F.ANIM_BONES] != tree_a[:F.ANIM_BONES] or len(tree) > len(tree_a) or any(b["prop"] for b in bones):
         raise ConvertError("hierarquia de ossos diferente da do slot")
     bone_parts = list(F.exe_at(exe_a, F.BONE_PARTS, f"{len(bones)}B"))
-    stance = next(a for a in X.decode_anims(ex2_pac) if a["id"] == STANCE)["frames"][0]
-    parts, stats = alpha_parts(ex2_pac, bones, stance, bone_parts)
+    count = max(20, F.exe_at(exe_a, PART_COUNTS + slot_id, "B")[0]) if own_tree else 20
+    stance = next(a for a in X.decode_anims(ex2_pac) if a["id"] == STANCES.get(ex2_id, STANCE))["frames"][0]
+    cloth = EC.CLOTH[ex2_id](ex2_pac, overlay, bones) if ex2_id in EC.CLOTH else ()
+    parts, stats = alpha_parts(ex2_pac, bones, stance, bone_parts, count, cloth, EC.VIRTUAL.get(ex2_id))
     sec[1], packets = encode_parts(parts)
-    if packets > PACKET_ROOM:
-        raise ConvertError(f"pacotes da malha com {packets} bytes (limite {PACKET_ROOM})")
+    spare = PACKET_EXTRA.get((ex2_id, slot_id), 0)
+    if packets > PACKET_ROOM + spare:
+        raise ConvertError(f"pacotes da malha com {packets} bytes (limite {PACKET_ROOM + spare})")
     mapping = A.MAPPINGS.get((ex2_id, slot_id))
     poses, redirects, anim_info, hit_info = [], {}, None, None
     if mapping is not None:
         sec[0], poses, redirects, anim_info = A.build_bank(slot_pac, ex2_pac, mapping, A.SPLITS.get((ex2_id, slot_id)),
-                                                           A.EXTRA_ALIASES.get((ex2_id, slot_id)))
-        sec[6], sec[7], hit_info = H.build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects)
+                                                           A.EXTRA_ALIASES.get((ex2_id, slot_id)), common,
+                                                           A.EXTRA_ALIASES_LAST.get((ex2_id, slot_id), ()))
+        sec[6], sec[7], hit_info = H.build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects,
+                                                H.rules_for(ex2_id, slot_id))
     tim, texture_state = TX.apply_to_tim(costume_tim(sec[F.COSTUMES[0]], kao, costume), ex2_id, slot_id, costume, texture)
-    sec[4] = ball_sprite_section(sec[4], kao)
-    skel = skeleton_raw(exe_e, ex2_id, len(bones))
+    if (ex2_id, slot_id) in BALL_PAIRS:
+        sec[4] = ball_sprite_section(sec[4], kao)
+    skel = skeleton_raw(exe_e, ex2_id, len(bones_a), own_tree)
     table, body, pos = [0] * F.SECTIONS, bytearray(), 4 * F.SECTIONS
     for i in RESIDENT:
         table[i] = pos + len(body)
@@ -380,12 +424,12 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0, text
     pac = struct.pack(f"<{F.SECTIONS}I", *table) + bytes(body)
     if len(pac) > PAC_MAX:
         raise ConvertError(f"PAC com 0x{len(pac):X} bytes (maior PAC do alpha: 0x{PAC_MAX:X})")
-    work = offs[6] - offs[3]                  # o jogo usa a secao 3, ja enviada a VRAM, como area de desenho
+    work = offs[6] - offs[3] + spare          # o jogo usa a secao 3, ja enviada a VRAM, como area de desenho
     if table[3] + work > RESIDENT_MAX:
         raise ConvertError(f"area de desenho ate 0x{table[3] + work:X} (limite 0x{RESIDENT_MAX:X})")
     if anim_info is not None:
         anim_info["stage"] += table[0]           # area da pose, a partir do inicio do PAC
-    info = {"animacoes": anim_info, "golpes": hit_info, "poses": poses, "redirects": redirects, "tamanho": len(pac), "residente": resident, "pacotes": packets, "esqueleto": skel_off, "malha": len(sec[1]),
+    info = {"animacoes": anim_info, "golpes": hit_info, "poses": poses, "redirects": redirects, "tamanho": len(pac), "residente": resident, "pacotes": packets, "esqueleto": skel_off, "arvore_propria": own_tree, "malha": len(sec[1]),
             "poligonos": sum(len(p) for p in parts), "textura": texture_state, **stats}
     return pac, info
 
@@ -425,7 +469,9 @@ def main():
     slot_pac = read_disc(DISC_A, f"PL/P{slot:02X}.PAC")
     ex2_pac = read_disc(DISC_E, X.pac_path(ex2_id))
     kao = read_disc(DISC_E, X.kao_name(exe_e, ex2_id).replace("\\", "/").lstrip("/").split(";")[0])
-    pac, info = build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, args.costume)
+    common = read_disc(DISC_E, COMMON_BANK) if (ex2_id, slot) in COMMON_PAIRS else None
+    pac, info = build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, args.costume, common=common,
+                      overlay=read_disc(DISC_E, f"OVL/PL{ex2_id:02X}_1.OVL"))
     check_mesh(pac)
     for k, v in info.items():
         if k in ("poses", "redirects", "animacoes", "golpes"):

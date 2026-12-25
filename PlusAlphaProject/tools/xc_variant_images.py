@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imagens de codigo das variantes Sagat e Evil Sakura para o AOT (build estatico).
+"""Imagens de codigo das variantes Sagat, Evil Sakura e Hayate para o AOT (build estatico).
 
 O plugin `extra_mods/extra_characters` reescreve a janela de codigo do overlay do lutador
 (base .. base+0xB800) uma vez por carga, no gancho 0x8018ED60. Os bytes finais sao
@@ -9,8 +9,9 @@ ordem e com as mesmas palavras do C, o conteudo da janela e grava, por variante 
     <dir>/<NOME>.bin    corpo da imagem (base do overlay ate o ultimo byte escrito ou do arquivo)
     <dir>/<NOME>.json   manifesto: load_addr, sha256, entries e excluded_ranges (sha256, reason)
 
-Quatro imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
-EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL). O pipeline AOT
+Seis imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
+EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL), HAYATE_1 e HAYATE_2 (OVL/PL01_1.OVL e
+OVL2/PL01_2.OVL). O pipeline AOT
 (`aot_overlay_pipeline.py`, metodo `generated_image_files`) le esses arquivos por `--generated-dir`;
 `aot/gen_profile.py` usa o manifesto para declarar `entries`/`excluded_ranges` no perfil.
 
@@ -56,14 +57,16 @@ HEADERS = {
     "special": EXTRA / "sagat" / "sagat_special_recipe.h",
     "super": EXTRA / "sagat" / "sagat_super_recipe.h",
     "voice": EXTRA / "sagat" / "sagat_voice_recipe.h",
+    "hayate": EXTRA / "hayate" / "hayate_moves_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
 STOCK_FILE = {
     "SAGAT": ("OVL/PL0C_1.OVL", "OVL2/PL0C_2.OVL"),
     "EVIL_SAKURA": ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL"),
+    "HAYATE": ("OVL/PL01_1.OVL", "OVL2/PL01_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -527,11 +530,42 @@ def es_window(disc, side, H, rec):
 DATA_LABELS = ("air_proj", "a_vel", "air_tilt", "shk_proj", "shk_len", "shk_cmd")
 
 
+# --- Hayate ------------------------------------------------------------------------------------------------------
+def hayate_window(disc, side, H):
+    """Janela do overlay da Hokuto depois de hayate_apply_moves e hayate_apply_voice (C). As linhas de voz e a area dos
+    pacotes das ondas (hayate_effects.c) so existem em tempo de execucao."""
+    n, h = side + 1, H["hayate"]
+    stock = stock_window_bytes(disc, "HAYATE", side)
+    voice = h["HM_VOICE_AREA"] + SIDE_DELTA * side
+    waves = h["HM_WAVES_AREA"] + SIDE_DELTA * side
+    runtime = [(voice, PAC_BASE[side]), (waves, waves + h["HM_WAVES_BYTES"])]
+    segments = [(lo, hi, RUNTIME) for lo, hi in runtime]
+    segments += [(at, at + 4 * words, CODE if code else DATA) for at, words, code in h[f"hm_blocks_side{n}"]]
+    win = Window(side, stock, segments)
+    patches, motion, runs = h[f"hm_patches_side{n}"], h[f"hm_motion_side{n}"], h[f"hm_runs_side{n}"]
+    for addr, value, old in patches + motion:
+        need(win.r32(addr) in (old, value), f"guarda do Hayate falhou em 0x{addr:08X}")
+    for k, (base, words, _name) in enumerate(runs):
+        block = h[f"hm_run{n}_{k}"]
+        need(len(block) == words and win.base <= base and base + 4 * words <= PAC_BASE[side], "bloco do Hayate invalido")
+        for j, w in enumerate(block):
+            win.w32(base + 4 * j, w)
+    for addr, value, _old in motion + patches:
+        win.w32(addr, value)
+    for lo, hi in runtime:
+        win.mark_runtime(lo, hi)
+        win.written.update(range(lo, hi, 4))
+    win.starts = [at for at, _words, code in h[f"hm_blocks_side{n}"] if code == 1]
+    return win
+
+
 # --- Imagem final -------------------------------------------------------------------------------------------------
 def build_image(name, side, disc, headers, layouts):
     """(win, body, entries, excluded) de uma variante e lado."""
     if name == "SAGAT":
         win = sagat_window(disc, side, headers, layouts)
+    elif name == "HAYATE":
+        win = hayate_window(disc, side, headers)
     else:
         win = es_window(disc, side, headers, layouts[side])
     end = win.end()
@@ -606,7 +640,7 @@ def derive_excluded(win, body, cls):
 
 
 def generate(disc, headers=None, layouts=None):
-    """{nome do arquivo: (corpo, manifesto)} das quatro imagens."""
+    """{nome do arquivo: (corpo, manifesto)} das seis imagens."""
     headers = headers or load_headers()
     sagat_layouts = python_layouts(headers)
     verify_tools_match_headers(headers, sagat_layouts)
@@ -615,7 +649,7 @@ def generate(disc, headers=None, layouts=None):
     es_layouts = [ES.Recipe(side, files) for side in (0, 1)]
     results = {}
     for name, side in VARIANTS:
-        layout = sagat_layouts if name == "SAGAT" else es_layouts
+        layout = {"SAGAT": sagat_layouts, "EVIL_SAKURA": es_layouts}.get(name, (None, None))
         if name == "EVIL_SAKURA":
             need(es_tool_matches_header(headers, side, layout[side]),
                  f"Evil Sakura lado {side + 1}: o cabecalho nao e a saida da ferramenta Python")

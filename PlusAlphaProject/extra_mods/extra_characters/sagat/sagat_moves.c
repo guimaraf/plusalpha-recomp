@@ -311,6 +311,6 @@ static void sagat_shock_leave(struct CPUState* cpu, uint32_t address) {
 }
 
 void sagat_moves_register(const char* id) {
-    (void)psx_mod_register_instruction_plugin(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter);
-    (void)psx_mod_register_instruction_plugin(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave);
+    xc_site(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter);
+    xc_site(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave);
 }

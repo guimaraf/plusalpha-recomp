@@ -36,8 +36,8 @@ class BallShock(unittest.TestCase):
         for s in ("0x80122900", "0x80122908"):
             self.assertEqual(sites.count(f'"{s}"'), 1, s)
         c = (PROJECT / "extra_mods" / "extra_characters" / "sagat" / "sagat_moves.c").read_text(encoding="utf-8")
-        self.assertIn("psx_mod_register_instruction_plugin(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter)", c)
-        self.assertIn("psx_mod_register_instruction_plugin(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave)", c)
+        self.assertIn("xc_site(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter)", c)
+        self.assertIn("xc_site(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave)", c)
 
     def test_words_match_the_alpha_executable(self):
         try:

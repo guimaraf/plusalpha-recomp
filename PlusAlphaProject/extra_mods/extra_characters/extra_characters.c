@@ -12,8 +12,10 @@
  * PSX_MOD_CONSTRUCTOR of the plugin "explusalpha.extra-characters". Each
  * character lives in its own folder (shared interface: extra_characters.h):
  *
- *   - ex2/ex2_fighter.c/.h        converter of an EX2 fighter into an alpha PAC (used by Sagat);
- *   - sagat/sagat_model.c         Sagat's PAC, skeleton, skin, draw, animations and poses;
+ *   - ex2/ex2_fighter.c/.h        converter of an EX2 fighter into an alpha PAC;
+ *   - ex2/ex2_side.c/.h           what the imported fighters share in the game: PAC, skeleton, skin, animations, poses;
+ *   - hayate/hayate_model.c       Hayate's model on Hokuto's cell; hayate_moves.c, his moves; hayate_voice.c, his voices;
+ *   - sagat/sagat_model.c         Sagat's PAC, hooks and the removal of Ryu's cloth;
  *   - sagat/sagat_moves.c         Sagat's throws, specials, supers and ball shock sphere;
  *   - sagat/sagat_voice.c         Sagat's sound bank, voice and pain lines;
  *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport and air Hadouken;
@@ -75,15 +77,16 @@ int xc_ex2_disc(Ex2Disc* disc) {
     return 1;
 }
 
-/* The variant a cell's fighter id offers (Sagat only with the EX2 disc). */
+/* The variant a cell's fighter id offers (Sagat and Hayate only with the EX2 disc). */
 static uint8_t xc_variant_of(uint32_t id) {
     if (id == ES_SAKURA) return XC_EVIL_SAKURA;
     if (id == XC_RYU && !sagat_failed && xc_ex2_disc(NULL)) return XC_SAGAT;
+    if (id == XC_HOKUTO && !hayate_failed && xc_ex2_disc(NULL)) return XC_HAYATE;
     return XC_NONE;
 }
 
 static uint32_t xc_id_of(uint8_t variant) {
-    return variant == XC_EVIL_SAKURA ? ES_SAKURA : variant == XC_SAGAT ? XC_RYU : 0xFFu;
+    return variant == XC_EVIL_SAKURA ? ES_SAKURA : variant == XC_SAGAT ? XC_RYU : variant == XC_HAYATE ? XC_HOKUTO : 0xFFu;
 }
 
 /* Select held by `pad` with the cursor of `side` resting on a cell with a variant. */
@@ -104,10 +107,19 @@ static int es_variant_loading(uint32_t side) {
     return xc_loading(side, XC_EVIL_SAKURA);
 }
 
+/* A state may bring back a fight with somebody else on the side: the flags follow the RAM. */
+static void xc_state_loaded(void) {
+    for (uint32_t side = 0; side < 2; ++side) {
+        sagat_sync(side);
+        hayate_sync(side);
+    }
+}
+
 static void evil_sakura_activate(void) {
     memset(s_hover, 0, sizeof(s_hover));
     memset(s_final, 0, sizeof(s_final));
     sagat_reset();
+    hayate_reset();
     fighter_names_reset();
 }
 
@@ -127,6 +139,7 @@ static void evil_sakura_confirm(struct CPUState* cpu, uint32_t address) {
     s_hover[side] = s_final[side];
     if (s_final[side] == XC_EVIL_SAKURA) psx_mod_counter_add("evil_sakura.selected", 1);
     if (s_final[side] == XC_SAGAT) psx_mod_counter_add("sagat.selected", 1);
+    if (s_final[side] == XC_HAYATE) psx_mod_counter_add("hayate.selected", 1);
 }
 
 static void evil_sakura_cursor(struct CPUState* cpu, uint32_t address) {
@@ -148,12 +161,14 @@ void es_store(uint32_t side, uint32_t address, uint32_t value) {
     else psx_mod_write_word(address, value);
 }
 
-/* --- load steps: fighter PAC (colors / Sagat's PAC) ------------------------ */
+/* --- load steps: fighter PAC (colors / an imported fighter's PAC) ------------------------ */
 
 static void xc_pac(uint32_t side) {
     sagat_side_live[side] = 0;
+    hayate_side_live[side] = 0;
     if (es_variant_loading(side)) es_apply_colors(side);
     else if (xc_loading(side, XC_SAGAT)) sagat_apply_pac(side);
+    else if (xc_loading(side, XC_HAYATE)) hayate_apply_pac(side);
 }
 
 static void evil_sakura_pac1(struct CPUState* cpu, uint32_t address) {
@@ -180,20 +195,51 @@ static void evil_sakura_overlay(struct CPUState* cpu, uint32_t address) {
         sagat_apply_supers(side);
         sagat_apply_voice(side);
         sagat_apply_motion(side);
+    } else if (xc_loading(side, XC_HAYATE)) {
+        hayate_apply_moves(side);
+        hayate_apply_voice(side);
+    }
+}
+
+#define XC_SITES     48u
+#define XC_PER_SITE  3u
+typedef void (*XcHook)(struct CPUState*, uint32_t);
+static struct { uint32_t address; XcHook hook[XC_PER_SITE]; } s_sites[XC_SITES];
+
+static void xc_site_dispatch(struct CPUState* cpu, uint32_t address) {
+    for (uint32_t i = 0; i < XC_SITES && s_sites[i].address; ++i) {
+        if ((s_sites[i].address ^ address) & 0x1FFFFFFFu) continue;
+        for (uint32_t k = 0; k < XC_PER_SITE && s_sites[i].hook[k]; ++k) s_sites[i].hook[k](cpu, address);
+        return;
+    }
+}
+
+void xc_site(const char* id, uint32_t address, uint32_t word, void (*callback)(struct CPUState*, uint32_t)) {
+    for (uint32_t i = 0; i < XC_SITES; ++i) {
+        if (s_sites[i].address && s_sites[i].address != address) continue;
+        if (!s_sites[i].address) {
+            s_sites[i].address = address;
+            (void)psx_mod_register_instruction_plugin(id, address, word, xc_site_dispatch);
+        }
+        for (uint32_t k = 0; k < XC_PER_SITE; ++k)
+            if (!s_sites[i].hook[k]) { s_sites[i].hook[k] = callback; return; }
+        return;
     }
 }
 
 PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     static const char id[] = "explusalpha.extra-characters";
     (void)psx_mod_register_activation_plugin(id, evil_sakura_activate);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_HOVER, ES_WORD_HOVER, evil_sakura_hover);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CONFIRM, ES_WORD_CONFIRM,
+    (void)psx_mod_register_savestate_plugin(id, xc_state_loaded);
+    xc_site(id, ES_SITE_HOVER, ES_WORD_HOVER, evil_sakura_hover);
+    xc_site(id, ES_SITE_CONFIRM, ES_WORD_CONFIRM,
                                               evil_sakura_confirm);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_CURSOR, ES_WORD_CURSOR,
+    xc_site(id, ES_SITE_CURSOR, ES_WORD_CURSOR,
                                               evil_sakura_cursor);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC1, ES_WORD_PAC, evil_sakura_pac1);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_PAC2, ES_WORD_PAC, evil_sakura_pac2);
-    (void)psx_mod_register_instruction_plugin(id, ES_SITE_OVL, ES_WORD_OVL, evil_sakura_overlay);
+    xc_site(id, ES_SITE_PAC1, ES_WORD_PAC, evil_sakura_pac1);
+    xc_site(id, ES_SITE_PAC2, ES_WORD_PAC, evil_sakura_pac2);
+    xc_site(id, ES_SITE_OVL, ES_WORD_OVL, evil_sakura_overlay);
     sagat_register(id);                  /* skeleton, draw, object, anim A/B, pose 1..4, voice, pain, shock enter/leave */
+    hayate_register(id);                 /* the same sites on his side, plus packet room and Hokuto's trousers */
     fighter_names_register(id);          /* HUD name sprite u1, v1, u2, v2 */
 }

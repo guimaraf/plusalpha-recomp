@@ -19,10 +19,11 @@
 #define EX2_KAO_SET0     0xA000u
 #define EX2_PART_SHIFT   2u
 #define EX2_BONE_STRIDE  216u
-#define EX2_STANCE_INDEX 0u        /* id 0x300 */
+#define EX2_COMMON_BANK  "PL2/BAS.PAC"
 
 #define A_SECTIONS       11u
 #define A_PARTS          20u
+#define A_PARTS_MAX      24u
 #define A_ANIM_BONES     19u
 #define A_PAC_MAX        0x4D0A4u  /* largest stock fighter PAC */
 #define A_RESIDENT_MAX   0x3E200u  /* side 1 PAC base .. side 2 overlay */
@@ -357,12 +358,108 @@ static int decode_mesh(const uint8_t* pac, uint32_t pac_size, Mesh* m) {
     return 1;
 }
 
+/* ------------------------------------------------------------------ cloth built by the overlay (ex2_extra_cloth.py) */
+
+#define EX2_OVL_LOAD     0x8002C000u
+#define CLOTH_MAX_QUADS  32u
+#define CLOTH_MAX_POINTS 32u
+
+typedef struct ClothQuad {
+    uint8_t uv[4][2], pal, target, bone[4];
+    double v[4][3];
+} ClothQuad;
+
+/* Hayate's ponytail at rest (TAIL_REST in ex2_extra_cloth.py): angles x, y, z and position in the head bone. */
+const Ex2Link ex2_links_hayate[EX2_LINKS] = {
+    {3, {467, 4, -636, -47, -21, -7}}, {3, {166, 29, -562, -56, -32, 47}},
+};
+
+static const uint8_t* ovl_ptr(const uint8_t* ovl, uint32_t size, uint32_t addr, uint32_t n) {
+    const uint32_t o = addr - EX2_OVL_LOAD;
+    return o < size && n <= size - o ? ovl + o : NULL;
+}
+
+/* GPU packet molds of a 4-byte part: uv and palette of `count` textured quads. */
+static int cloth_mold(const uint8_t* pac, uint32_t pac_size, uint32_t part, ClothQuad* q, uint32_t count) {
+    uint32_t s0, s1;
+    if (!ex2_section(pac, pac_size, 4, &s0, &s1) || s1 - s0 < 12) return 0;
+    const uint8_t* sec = pac + s0;
+    const uint32_t len = s1 - s0, uv_base = rd32(sec), nparts = (rd32(sec + 8) - 8) / 4;
+    if (part >= nparts || nparts > 64 || 8 + 4 * nparts > len || uv_base > len) return 0;
+    const uint32_t at = rd32(sec + 8 + 4 * part);
+    if (at + 4 > len) return 0;
+    uint32_t o = uv_base + rd32(sec + at);
+    for (uint32_t i = 0; i < count; ++i) {
+        if (o + 4 > len) return 0;
+        const uint32_t nw = rd32(sec + o) >> 24;
+        if (nw != 9 || o + 40 > len || (sec[o + 7] & 0xFCu) != 0x2Cu) return 0;
+        for (int k = 0; k < 4; ++k) {
+            const uint8_t* w = sec + o + 4 + 4 * (2 + 2 * k);
+            q[i].uv[k][0] = w[0];
+            q[i].uv[k][1] = w[1];
+            if (!k) q[i].pal = (uint8_t)(rd16(w + 2) & 0x3Fu);
+        }
+        o += 40;
+    }
+    return 1;
+}
+
+static int cloth_quads(const uint8_t* ovl, uint32_t size, uint32_t addr, uint32_t count, uint8_t target,
+                       const uint8_t bone[], double pts[][3], uint32_t npts, ClothQuad* q) {
+    const uint8_t* t = ovl_ptr(ovl, size, addr, 4 + 8 * count);
+    if (!t || rd16(t) != count || rd16(t + 2) != 0x2C) return 0;
+    for (uint32_t i = 0; i < count; ++i)
+        for (int k = 0; k < 4; ++k) {
+            const uint32_t p = rd16(t + 4 + 8 * i + 2 * k) / 8u;
+            if (p >= npts) return 0;
+            q[i].target = target;
+            q[i].bone[k] = bone[p];
+            memcpy(q[i].v[k], pts[p], sizeof(q[i].v[k]));
+        }
+    return 1;
+}
+
+/* Hayate: skirt (8 quads: upper edge on the pelvis, hem on the thigh of its side) and ponytail (12). 0 on failure. */
+static uint32_t hayate_cloth(const uint8_t* pac, uint32_t pac_size, const uint8_t* ovl, uint32_t size,
+                             const uint8_t* offs, ClothQuad* q) {
+    static const uint32_t flap[4][2] = {{0x8002D894u, 4}, {0x8002D8B4u, 8}, {0x8002D8F4u, 4}, {0x8002D914u, 8}};
+    static const uint32_t ring[3] = {0x8002D65Cu, 0x8002D954u, 0x8002D984u};
+    double pts[CLOTH_MAX_POINTS][3];
+    uint8_t bone[CLOTH_MAX_POINTS];
+    uint32_t n = 0;
+    for (uint32_t f = 0; f < 4; ++f) {
+        const uint8_t* h = ovl_ptr(ovl, size, 0x8002D874u + 8 * f, 6);
+        const uint8_t* p = ovl_ptr(ovl, size, flap[f][0], 8 * flap[f][1]);
+        if (!h || !p) return 0;
+        for (uint32_t i = 0; i < flap[f][1]; ++i, ++n) {
+            for (int c = 0; c < 3; ++c) pts[n][c] = rds16(h + 2 * c) + rds16(p + 8 * i + 2 * c);
+            bone[n] = 12;
+            if (pts[n][0] > 60.0) {
+                bone[n] = pts[n][2] > 0.0 ? 13 : 16;
+                for (int c = 0; c < 3; ++c) pts[n][c] -= (double)((rds16(offs + 6 * bone[n] + 2 * c) * 15) >> 7);
+            }
+        }
+    }
+    if (!cloth_quads(ovl, size, 0x8002D618u, 8, 12, bone, pts, n, q)) return 0;
+    n = 0;
+    for (uint32_t r = 0; r < 3; ++r) {
+        const uint8_t* p = ovl_ptr(ovl, size, ring[r], 48);
+        if (!p) return 0;
+        for (uint32_t i = 0; i < 6; ++i, ++n) {
+            for (int c = 0; c < 3; ++c) pts[n][c] = rds16(p + 8 * i + 2 * c);
+            bone[n] = r ? (uint8_t)(EX2_LINK_FIRST + r - 1) : 3;
+        }
+    }
+    if (!cloth_quads(ovl, size, 0x8002D810u, 12, 3, bone, pts, n, q + 8)) return 0;
+    return cloth_mold(pac, pac_size, 24, q, 20) ? 20 : 0;
+}
+
 /* ------------------------------------------------------------------ animation (stance pose) */
 
-static int stance_pose(const uint8_t* pac, uint32_t size, int rot[A_ANIM_BONES][3]) {
+static int stance_pose(const uint8_t* pac, uint32_t size, uint32_t id, int rot[][3]) {
     uint32_t s0, s1;
     if (!ex2_section(pac, size, 3, &s0, &s1)) return 0;
-    const uint32_t bank = s0, off = rd32(pac + bank + 4 * EX2_STANCE_INDEX);
+    const uint32_t bank = s0, off = rd32(pac + bank + 4 * (id - 0x300u));
     if (off & 0x08000000u || bank + off + 16 > size) return 0;
     const uint8_t* rec = pac + bank + off;
     const int move = (int)(rd32(rec + 4) & 1u);
@@ -436,6 +533,25 @@ static const uint8_t k_super_recs_sagat[EX2_SUPER_RECS] = {9};
  * the EX2 uses it while it holds the opponent. Two consecutive free slots after everything else, the same record in both. */
 static const uint8_t k_hold_recs_sagat[EX2_HOLD_RECS] = {0x0B};
 
+/* Hayate on Hokuto's cell: she asks for ids of her own where he uses common animations (a copy each, see `common`). */
+static const uint16_t k_map_hayate_hokuto[][2] = {
+    {0x335, 0x30A}, {0x334, 0x309},
+    {0x332, 0x104}, {0x333, 0x105},
+    {0x31B, 0x200}, {0x31C, 0x300}, {0x31D, 0x301},
+    {0x31F, 0x201}, {0x320, 0x202}, {0x321, 0x203},
+    {0x323, 0x207}, {0x324, 0x209}, {0x325, 0x20A},
+    {0x326, 0x303}, {0x20E, 0x304}, {0x327, 0x305},
+    {0x32E, 0x322}, {0x32F, 0x323},
+    {0x336, 0x32A}, {0x337, 0x32B}, {0x338, 0x328},
+    /* common normals: his routine asks for the common ids, which get his hit entries */
+    {0x200, 0x200}, {0x201, 0x201}, {0x202, 0x202}, {0x203, 0x203}, {0x204, 0x204}, {0x205, 0x205}, {0x207, 0x207},
+    {0x208, 0x208}, {0x209, 0x209}, {0x20A, 0x20A}, {0x20B, 0x20B}, {0x20C, 0x20C}, {0x20D, 0x20D},
+};
+static const uint16_t k_extra_hayate_hokuto[] = {
+    0x305, 0x30C, 0x30D, 0x30F, 0x310, 0x313, 0x314, 0x31A, 0x31B, 0x31D, 0x31E, 0x331, 0x332, 0x334,
+    0x338, 0x339, 0x33A, 0x33B, 0x33C, 0x33D, 0x33E, 0x33F, 0x340,
+};
+
 static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
@@ -452,11 +568,20 @@ static const struct {
     const uint16_t* super_anims;        /* EX2_SUPER_ANIMS EX2 ids (Guard Break, Raid, Cyclone) */
     const uint8_t* super_recs;          /* EX2_SUPER_RECS EX2 record indices (Cannon balls), allocated last */
     const uint8_t* hold_recs;           /* EX2_HOLD_RECS EX2 record indices (Tiger Storm hold), a free pair each, after everything */
+    /* The pointers above are NULL for a pair whose moves cite nothing that way. Per pair (ex2_to_alpha.py): */
+    uint32_t stance;                    /* EX2 id of the fighter's stance (STANCES) */
+    int ball;                           /* the EX2 ball replaces the slot's fireball frames (BALL_PAIRS) */
+    int common;                         /* slot ids >= 0x300 mapped to common animations get a copy (COMMON_PAIRS) */
+    uint32_t packet_extra;              /* PACKET_EXTRA */
+    int own_hits;                       /* no move of the slot is used: build_own_hits */
 } k_mappings[] = {
     {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_split_sagat_ryu,
      sizeof(k_split_sagat_ryu) / sizeof(k_split_sagat_ryu[0]), k_throw_anims_sagat, k_throw_recs_sagat,
      k_extra_sagat_ryu, sizeof(k_extra_sagat_ryu) / sizeof(k_extra_sagat_ryu[0]), 4, k_special_anims_sagat,
-     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat, k_hold_recs_sagat},
+     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat, k_hold_recs_sagat, 0x300, 1, 0, 0, 0},
+    {0x1E, 0x01, k_map_hayate_hokuto, sizeof(k_map_hayate_hokuto) / sizeof(k_map_hayate_hokuto[0]), NULL, 0, NULL, NULL,
+     k_extra_hayate_hokuto, sizeof(k_extra_hayate_hokuto) / sizeof(k_extra_hayate_hokuto[0]), 0, NULL, NULL, NULL, NULL,
+     NULL, 0x30A, 0, 1, 0x2000, 1},
 };
 
 typedef struct PoseSet {
@@ -637,13 +762,37 @@ static uint32_t slot_anim_frames(const uint8_t* d, uint32_t size, uint32_t bank,
     }
 }
 
+/* First id of the common banks (0x000..0x2FF, EX2 PL2/BAS.PAC) with the same record as `id`; 0 when out of range (the
+ * mapped ids are never 0). */
+static uint32_t common_canon(const uint8_t* d, uint32_t size, uint32_t id) {
+    if (id >= 0x300 || size < 12) return 0;
+    const uint32_t bank = rd32(d + 4 * (id >> 8)), n = id & 0xFFu;
+    if (bank + 4 * n + 4 > size) return 0;
+    const uint32_t off = rd32(d + bank + 4 * n);
+    for (uint32_t i = 0; i <= n; ++i) {
+        const uint32_t o = rd32(d + bank + 4 * i);
+        if ((o & 0x08000000u) && o < 0x10000000u) return 0;       /* past the end of the index */
+        if (o == off) return (id & 0x300u) | i;
+    }
+    return 0;
+}
+
+/* A jump to a common animation: the slot id that holds its copy, or the same id (both games share the common banks). */
+static uint32_t copied_id(const uint8_t* d, uint32_t size, uint32_t id, const uint16_t* src, const uint16_t* to, uint32_t n) {
+    const uint32_t c = common_canon(d, size, id);
+    for (uint32_t k = 0; k < n; ++k)
+        if (src[k] == c) return to[k];
+    return id;
+}
+
 /* Section 0 of the new PAC (index, records, frames, pose stage) plus the
  * pose set and the redirects. See ex2_anims.build_bank. */
 static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot_bank,
                       const uint8_t* ex2, uint32_t ex2_size, uint32_t ex2_bank,
                       const uint16_t (*map)[2], uint32_t nmap, const uint16_t (*splits)[2], uint32_t nsplits,
                       const uint16_t* throw_anims, const uint16_t* extras, uint32_t nextras,
-                      const uint16_t* special_anims, const uint16_t* super_anims, Buf* sec0,
+                      const uint16_t* special_anims, const uint16_t* super_anims,
+                      const uint8_t* common, uint32_t common_size, Buf* sec0,
                       PoseSet* poses, Ex2Pac* out, uint16_t src_of[0x400], uint16_t late_id[EX2_EXTRA_IDS],
                       uint32_t* nlate) {
     uint32_t slot_off[A_MAX_ANIMS], ex2_off[A_MAX_ANIMS], nslot = 0, nex2 = 0;
@@ -681,8 +830,20 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     memset(forward, 0, sizeof(forward));
     memset(aliased, 0, sizeof(aliased));
     memset(reserved, 0, sizeof(reserved));
+    uint16_t copy_src[32], copy_id[32];          /* common animations with a record of their own: canonical id, slot id */
+    uint32_t ncopy = 0;
     for (uint32_t k = 0; k < nmap; ++k) {
-        if (map[k][1] < 0x300) continue;
+        if (map[k][1] < 0x300) {
+            if (!common || map[k][0] < 0x300) continue;
+            const uint32_t c = common_canon(common, common_size, map[k][1]);
+            uint32_t j = 0;
+            while (j < ncopy && copy_src[j] != c) ++j;
+            if (!c || map[k][0] - 0x300u >= nslot || ncopy >= 32) return 0;
+            if (j < ncopy) { forward[map[k][0] - 0x300u] = copy_id[j]; continue; }
+            copy_src[ncopy] = (uint16_t)c;
+            copy_id[ncopy++] = map[k][0];
+            continue;
+        }
         const uint32_t c = (uint32_t)ex2_canon[map[k][1] - 0x300];
         if (map[k][0] >= 0x300) {
             if (!served[c]) served[c] = map[k][0];
@@ -724,7 +885,7 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     }
     if (extra > 0x3FF || extra - 0x300 > A_MAX_ANIMS) return 0;
     for (uint32_t k = 0; k < *nlate; ++k) forward[late_id[k] - 0x300u] = served[ex2_canon[extra_src[k] - 0x300u]];
-    for (uint32_t k = 0; k < 4; ++k) {           /* animations the throw code cites (ex2_anims.served) */
+    for (uint32_t k = 0; throw_anims && k < 4; ++k) {   /* animations the throw code cites (ex2_anims.served) */
         if (throw_anims[k] - 0x300u >= nex2) return 0;
         out->throw_anim[k] = served[ex2_canon[throw_anims[k] - 0x300u]];
     }
@@ -732,7 +893,7 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     for (uint32_t k = 0; k < nmap; ++k) {
         uint32_t to;
         if (map[k][0] < 0x300) to = map[k][1] >= 0x300 ? served[ex2_canon[map[k][1] - 0x300]] : map[k][1];
-        else if (map[k][1] < 0x300) to = map[k][1];
+        else if (map[k][1] < 0x300 && !common) to = map[k][1];
         else continue;
         if (out->nredir >= 32) return 0;
         out->redir_from[out->nredir] = map[k][0];
@@ -745,7 +906,7 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     for (uint32_t k = 0; k < nmap; ++k) {
         if (map[k][1] < 0x300) {             /* slot id showing a common animation: the EX2 entry of that animation,
                                               * when it has one (build_hits falls back to the slot's otherwise) */
-            if (map[k][0] < 0x300) src_of[map[k][0]] = map[k][1];
+            if (map[k][0] < 0x300 || common) src_of[map[k][0]] = map[k][1];
             continue;
         }
         src_of[map[k][0]] = map[k][1];       /* owner or alias: the entry of the EX2 animation */
@@ -753,12 +914,13 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
     for (uint32_t i = 0; i < nex2; ++i)
         if (ex2_canon[i] == (int16_t)i && served[i] >= first_extra) src_of[served[i]] = (uint16_t)(0x300 + i);
     for (uint32_t k = 0; k < *nlate; ++k) src_of[late_id[k]] = extra_src[k];       /* their own EX2 entries */
-    for (uint32_t k = 0; k < 5; ++k) {           /* animations the special moves cite (ex2_anims.served) */
+    for (uint32_t i = 0; i < 0x100; ++i) out->ex2_of[i] = src_of[0x300 + i];
+    for (uint32_t k = 0; special_anims && k < 5; ++k) {   /* animations the special moves cite (ex2_anims.served) */
         if (special_anims[k] - 0x300u >= nex2) return 0;
         out->special_anim[k] = served[ex2_canon[special_anims[k] - 0x300u]];
     }
-    for (uint32_t k = 0; k < *nlate && k < 3; ++k) out->special_anim[5 + k] = late_id[k];
-    for (uint32_t k = 0; k < EX2_SUPER_ANIMS; ++k) {     /* animations the supers cite (ex2_anims.served or the extra id) */
+    for (uint32_t k = 0; special_anims && k < *nlate && k < 3; ++k) out->special_anim[5 + k] = late_id[k];
+    for (uint32_t k = 0; super_anims && k < EX2_SUPER_ANIMS; ++k) {   /* animations the supers cite (ex2_anims.served or the extra id) */
         const uint32_t e = super_anims[k];
         if (e - 0x300u >= nex2) return 0;
         uint16_t id = served[ex2_canon[e - 0x300u]];
@@ -782,9 +944,13 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
         const int64_t r = (int64_t)ex2_bank + (int32_t)ex2_off[c];
         if (!n) { ok = 0; break; }
         if (end == 2) {
-            if (target < 0x300 || target - 0x300 >= nex2) { ok = 0; break; }
-            const uint32_t t = (uint32_t)ex2_canon[target - 0x300];
-            target = asked[t] ? asked[t] : served[t];
+            if ((target < 0x300 && !common) || (target >= 0x300 && target - 0x300 >= nex2)) { ok = 0; break; }
+            if (target < 0x300) {
+                target = copied_id(common, common_size, target, copy_src, copy_id, ncopy);
+            } else {
+                const uint32_t t = (uint32_t)ex2_canon[target - 0x300];
+                target = asked[t] ? asked[t] : served[t];
+            }
         }
         const uint32_t s = served[c] - 0x300;
         if (s >= nids) { ok = 0; break; }
@@ -822,6 +988,19 @@ static int build_bank(const uint8_t* slot_pac, uint32_t slot_size, uint32_t slot
             ok = put_record(&rec[s], poses, ex2 + r, fr, n, end, target);
             have[s] = 1;
         }
+    }
+    for (uint32_t k = 0; ok && k < ncopy; ++k) {      /* common animations, copied to the slot id that asks for them */
+        const uint32_t cb = rd32(common + 4 * (copy_src[k] >> 8));
+        const int32_t off = (int32_t)rd32(common + cb + 4 * (copy_src[k] & 0xFFu));
+        uint32_t end = 0, target = 0;
+        const uint32_t n = ex2_anim_frames(common, common_size, cb, off, fr, &end, &target);
+        if (!n) { ok = 0; break; }
+        if (end == 2) {
+            if (target >= 0x300) { ok = 0; break; }
+            target = copied_id(common, common_size, target, copy_src, copy_id, ncopy);
+        }
+        ok = put_record(&rec[copy_id[k] - 0x300u], poses, common + (int64_t)cb + off, fr, n, end, target);
+        have[copy_id[k] - 0x300u] = 1;
     }
     for (uint32_t i = 0; ok && i < nslot; ++i) {
         if (have[i] || forward[i] || slot_same[i] >= 0) continue;
@@ -1067,7 +1246,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     memset(is_throw, 0, sizeof(is_throw));
     memset(extra, 0, sizeof(extra));
     memset(taken, 0, sizeof(taken));
-    for (uint32_t k = 0; k < 4; ++k) is_throw[throw_recs[k]] = 1;
+    for (uint32_t k = 0; throw_recs && k < 4; ++k) is_throw[throw_recs[k]] = 1;
     for (uint32_t i = 0; i < H_SLOTS; ++i)
         if (need[0][i]) taken[rec_map[i]] = 1;
     uint32_t nextf = 0;
@@ -1081,7 +1260,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         extra[i] = 1;
         taken[nextf++] = 1;
     }
-    for (uint32_t k = 0; k < 4; ++k) out->throw_rec[k] = (uint8_t)rec_map[throw_recs[k]];
+    for (uint32_t k = 0; throw_recs && k < 4; ++k) out->throw_rec[k] = (uint8_t)rec_map[throw_recs[k]];
     /* entries of common animations (0x207 -> 0x206): what only they need goes after everything else */
     uint8_t have_r[H_SLOTS], taken_a[H_SLOTS], taken_b[H_SLOTS];
     memset(taken_a, 0, sizeof(taken_a));
@@ -1115,7 +1294,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
      * after everything above */
     uint8_t cannon[H_SLOTS], have_cannon[H_SLOTS];
     memset(cannon, 0, sizeof(cannon));
-    for (uint32_t k = 0; k < EX2_SUPER_RECS; ++k) cannon[super_recs[k]] = 1;
+    for (uint32_t k = 0; super_recs && k < EX2_SUPER_RECS; ++k) cannon[super_recs[k]] = 1;
     for (uint32_t i = 0; i < H_SLOTS; ++i) have_cannon[i] = (uint8_t)(need[0][i] || extra[i] || more[0][i] || late[0][i]);
     if (!hit_allocate_more(cannon, have_cannon, s6 + H_REC_OFF, H_REC_SIZE, used[0], fill, taken, rec_map)) {
         free(te);
@@ -1139,8 +1318,8 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         return 0;
     }
     /* rule 13: the Tiger Storm hold records, each in the first pair of consecutive free slots after everything above */
-    uint8_t hold_slot[EX2_HOLD_RECS];
-    for (uint32_t k = 0; k < EX2_HOLD_RECS; ++k) {
+    uint8_t hold_slot[EX2_HOLD_RECS] = {0};
+    for (uint32_t k = 0; hold_recs && k < EX2_HOLD_RECS; ++k) {
         uint32_t a = 0;
         for (; a + 1 < H_SLOTS; ++a) {
             if (used[0][a] || taken[a] || memcmp(s6 + H_REC_OFF + a * H_REC_SIZE, fill, H_REC_SIZE) != 0) continue;
@@ -1155,9 +1334,9 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     for (uint32_t i = 0; i < H_SLOTS; ++i)
         for (int k = 0; k < 3; ++k)
             if (more[k][i] || late[k][i] || fin[k][i]) need[k][i] = 1;
-    for (uint32_t k = 0; k < EX2_SPECIAL_RECS; ++k)      /* slots of the EX2 records the special moves cite */
+    for (uint32_t k = 0; special_recs && k < EX2_SPECIAL_RECS; ++k)      /* slots of the EX2 records the special moves cite */
         out->special_rec[k] = need[0][special_recs[k]] ? (uint8_t)rec_map[special_recs[k]] : 0;
-    for (uint32_t k = 0; k < EX2_SUPER_RECS; ++k)        /* slots of the Cannon ball records */
+    for (uint32_t k = 0; super_recs && k < EX2_SUPER_RECS; ++k)        /* slots of the Cannon ball records */
         out->super_rec[k] = (need[0][super_recs[k]] || extra[super_recs[k]]) ? (uint8_t)rec_map[super_recs[k]] : 0;
 
     /* section 6: the slot's, with the EX2 body spheres and the copied records and spheres */
@@ -1169,14 +1348,15 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         if (need[0][i] || extra[i]) {
             uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
-            if (!hit_translate(d, is_throw[i], i == H_STORM_K2_A || i == H_STORM_K2_B,
-                               i == H_STORM_K1_A || i == H_STORM_K1_B)) bad = 1;
+            const int storm = hold_recs != NULL;                      /* rules 12 and 14: only the pair with the Storm */
+            if (!hit_translate(d, is_throw[i], storm && (i == H_STORM_K2_A || i == H_STORM_K2_B),
+                               storm && (i == H_STORM_K1_A || i == H_STORM_K1_B))) bad = 1;
         }
         if (need[1][i]) memcpy(sec6->p + H_ATK_OFF + atk_map[i] * H_SPHERE_SIZE, e6 + H_ATK_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
         if (need[2][i]) memcpy(sec6->p + H_XBODY_OFF + body_map[i] * H_SPHERE_SIZE, e6 + H_XBODY_OFF + i * H_SPHERE_SIZE, H_SPHERE_SIZE);
     }
 
-    for (uint32_t k = 0; k < EX2_HOLD_RECS; ++k) {                      /* rule 13: the same record in both slots of the pair */
+    for (uint32_t k = 0; hold_recs && k < EX2_HOLD_RECS; ++k) {                      /* rule 13: the same record in both slots of the pair */
         for (uint32_t t = 0; t < 2; ++t) {
             uint8_t* d = sec6->p + H_REC_OFF + (hold_slot[k] + t) * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + hold_recs[k] * H_REC_SIZE, H_REC_SIZE);
@@ -1231,6 +1411,47 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     ok = ok && !sec7->fail;
     free(body.p);
     free(tmp.p);
+    free(te);
+    return ok;
+}
+
+/* Hit data of a fighter who uses none of the slot's moves (ex2_hits.build_own_hits): the EX2 records (translated) and
+ * spheres at their own indices, and the EX2 entry of what each id shows. */
+static int build_own_hits(const uint8_t* ex2, uint32_t ex2_size, const uint16_t src_of[H_IDS], Buf* sec6, Buf* sec7) {
+    uint32_t a0, a1, b0, b1;
+    if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
+    if (a1 - a0 != H_SEC6_SIZE) return 0;
+    const uint8_t* e7 = ex2 + b0;
+    EntryTable* te = (EntryTable*)malloc(sizeof(EntryTable));
+    if (!te) return 0;
+    if (!entry_table(e7, b1 - b0, te)) { free(te); return 0; }
+    buf_put(sec6, ex2 + a0, H_SEC6_SIZE);
+    int ok = !sec6->fail;
+    for (uint32_t i = 0; ok && i < H_SLOTS; ++i)
+        ok = hit_translate(sec6->p + H_REC_OFF + i * H_REC_SIZE, 0, 0, 0);
+    Buf body = {0};
+    uint32_t table[H_IDS], first[H_IDS], nfirst = 0;
+    for (uint32_t i = 0; ok && i < H_IDS; ++i) {
+        const uint32_t s = src_of[i] ? src_of[i] : i < 0x300 ? i : 0;
+        table[i] = 0;
+        if ((!src_of[i] && i >= 0x300) || !te->len[s]) continue;
+        const uint8_t* e = e7 + te->off[s];
+        uint32_t at = body.n, found = 0;
+        for (uint32_t k = 0; k < nfirst && !found; ++k) {
+            const uint32_t o = first[k] & 0xFFFFFu, l = first[k] >> 20;
+            if (l == te->len[s] && !memcmp(body.p + o, e, l)) { at = o; found = 1; }
+        }
+        if (!found) {
+            if (body.n >= 0xFFFFFu || te->len[s] >= 0x1000u) { ok = 0; break; }
+            first[nfirst++] = at | te->len[s] << 20;
+            buf_put(&body, e, te->len[s]);
+        }
+        table[i] = H_TABLE_BYTES + at;
+    }
+    for (uint32_t i = 0; ok && i < H_IDS; ++i) buf_u32(sec7, table[i]);
+    if (ok) buf_put(sec7, body.p, body.n);
+    ok = ok && !body.fail && !sec7->fail;
+    free(body.p);
     free(te);
     return ok;
 }
@@ -1443,11 +1664,11 @@ static int skin_add(SkinList* l, uint32_t part, uint32_t pos, uint32_t norm, con
     return 1;
 }
 
-static int encode_parts(Part* parts, Buf* out, uint32_t* packets, SkinList* skin, int* ok) {
-    Buf blobs[A_PARTS];
+static int encode_parts(Part* parts, uint32_t nparts, Buf* out, uint32_t* packets, SkinList* skin, int* ok) {
+    Buf blobs[A_PARTS_MAX];
     memset(blobs, 0, sizeof(blobs));
-    *packets = 4 * A_PARTS;
-    for (uint32_t pi = 0; pi < A_PARTS; ++pi) {
+    *packets = 4 * nparts;
+    for (uint32_t pi = 0; pi < nparts; ++pi) {
         Buf* b = &blobs[pi];
         for (uint32_t g = 0; g < 8; ++g) {
             uint32_t n = 0, at = b->n;
@@ -1476,8 +1697,8 @@ static int encode_parts(Part* parts, Buf* out, uint32_t* packets, SkinList* skin
         }
         buf_u32(b, 0xFFFFFFFFu);
     }
-    uint32_t pos = 4 * A_PARTS, start[A_PARTS];
-    for (uint32_t pi = 0; pi < A_PARTS; ++pi) {
+    uint32_t pos = 4 * nparts, start[A_PARTS_MAX];
+    for (uint32_t pi = 0; pi < nparts; ++pi) {
         buf_u32(out, pos / 4);
         start[pi] = pos;
         pos += blobs[pi].n;
@@ -1487,7 +1708,7 @@ static int encode_parts(Part* parts, Buf* out, uint32_t* packets, SkinList* skin
         skin->v[i].norm += start[skin->part[i]];
     }
     int good = !out->fail;
-    for (uint32_t pi = 0; pi < A_PARTS; ++pi) {
+    for (uint32_t pi = 0; pi < nparts; ++pi) {
         good = good && !blobs[pi].fail;
         buf_put(out, blobs[pi].p, blobs[pi].n);
         free(blobs[pi].p);
@@ -1578,7 +1799,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     const uint8_t *exe, *pac, *kao;
     uint32_t exe_size, pac_size, kao_size;
     Mesh mesh;
-    Part parts[A_PARTS];
+    Part parts[A_PARTS_MAX];
     Buf body = {0}, mesh_bytes = {0}, final = {0}, bank0 = {0}, hit6 = {0}, hit7 = {0};
     SkinList skin = {0};
     PoseSet poses;
@@ -1589,21 +1810,33 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     memset(parts, 0, sizeof(parts));
     memset(out, 0, sizeof(*out));
     *reason = "";
-    if (costume > 2 || slot->bones != A_ANIM_BONES) FAIL("slot");
+    if (costume > 2 || slot->bones < A_ANIM_BONES || slot->bones > 23) FAIL("slot");
     if (!ex2_find_file(disc, EX2_EXE, &exe, &exe_size)) FAIL("exe");
 
-    /* skeleton: same hierarchy as the slot */
+    uint32_t pair = 0;                           /* index into k_mappings + 1, 0 = pair without moves */
+    for (uint32_t m = 0; m < sizeof(k_mappings) / sizeof(k_mappings[0]); ++m)
+        if (k_mappings[m].ex2 == ex2_id && k_mappings[m].slot == slot->id) pair = m + 1;
+
+    /* skeleton: the 19 animated bones are the same in every fighter; the extra ones (weapons, hair) may differ, and
+     * then the PAC carries the fighter's own children table (own_tree) */
     const uint8_t* sk = exe_ptr(exe, exe_size, EX2_SKELETONS + 12 * ex2_id, 12);
-    if (!sk || (rd32(sk + 8) & 0xFFu) != slot->bones) FAIL("skeleton");
-    const uint8_t* offs = exe_ptr(exe, exe_size, rd32(sk), 6 * slot->bones);
-    const uint8_t* kids = exe_ptr(exe, exe_size, rd32(sk + 4), 8 * slot->bones);
+    if (!sk) FAIL("skeleton");
+    const uint32_t bones = rd32(sk + 8) & 0xFFu;
+    if (bones < A_ANIM_BONES || bones > slot->bones) FAIL("skeleton");
+    const uint8_t* offs = exe_ptr(exe, exe_size, rd32(sk), 6 * bones);
+    const uint8_t* kids = exe_ptr(exe, exe_size, rd32(sk + 4), 8 * bones);
     if (!offs || !kids) FAIL("skeleton");
     uint8_t parent[32];
     memset(parent, 0xFF, sizeof(parent));
-    for (uint32_t b = 0; b < slot->bones; ++b)
+    for (uint32_t b = 0; b < bones; ++b)
         for (uint32_t k = 0; k < kids[8 * b] && k < 7; ++k)
-            if (kids[8 * b + 1 + k] < slot->bones) parent[kids[8 * b + 1 + k]] = (uint8_t)b;
-    if (memcmp(parent, slot->parent, slot->bones) != 0) FAIL("hierarchy");
+            if (kids[8 * b + 1 + k] < bones) parent[kids[8 * b + 1 + k]] = (uint8_t)b;
+    const int own_tree = bones != slot->bones || memcmp(parent, slot->parent, bones) != 0;
+    if (memcmp(parent, slot->parent, A_ANIM_BONES) != 0) FAIL("hierarchy");
+    for (uint32_t b = 1; b < bones; ++b)
+        if (parent[b] == 0xFF || parent[b] >= b) FAIL("hierarchy");
+    const uint32_t nparts = own_tree && slot->parts > A_PARTS ? slot->parts : A_PARTS;
+    if (nparts > A_PARTS_MAX) FAIL("part count");
 
     /* files */
     char path[40];
@@ -1618,10 +1851,11 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     if (!ex2_find_file(disc, (const char*)kao_name, &kao, &kao_size) || kao_size != EX2_KAO_SIZE) FAIL("kao");
 
     /* pose of the joint skin: the fighter's own stance */
-    int rot[A_ANIM_BONES][3];
-    Mat mats[A_ANIM_BONES];
-    if (!stance_pose(pac, pac_size, rot)) FAIL("stance");
-    for (uint32_t b = 0; b < slot->bones; ++b) {
+    int rot[32][3];
+    Mat mats[32];
+    memset(rot, 0, sizeof(rot));                 /* the extra bones have no angles in the poses */
+    if (!stance_pose(pac, pac_size, pair ? k_mappings[pair - 1].stance : 0x300, rot)) FAIL("stance");
+    for (uint32_t b = 0; b < bones; ++b) {
         double t[3] = {0, 0, 0};
         if (b) for (int c = 0; c < 3; ++c) t[c] = (double)((rds16(offs + 6 * b + 2 * c) * 15) >> 7);
         Mat m;
@@ -1633,7 +1867,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     /* mesh: parts 1..19 from the EX2 parts 3..21, then the joint skin */
     if (!decode_mesh(pac, pac_size, &mesh) || mesh.nparts < A_PARTS + EX2_PART_SHIFT) FAIL("mesh");
     if (slot->bone_part[1] != 0) FAIL("part table");
-    for (uint32_t k = 1; k < A_PARTS; ++k) {
+    for (uint32_t k = 1; k < nparts && k + EX2_PART_SHIFT < mesh.nparts; ++k) {
         Part* src = &mesh.parts[k + EX2_PART_SHIFT];
         for (uint32_t i = 0; i < src->n; ++i) {
             Poly* p = part_add(&parts[k]);
@@ -1647,7 +1881,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         int best_none = 2, best_depth = 99;
         for (int k = 0; k < 3; ++k) {            /* parent first; a bone without part yields */
             const uint32_t b = s->bone[k];
-            if (b >= slot->bones) FAIL("skin bone");
+            if (b >= bones) FAIL("skin bone");
             const int none = slot->bone_part[b] == 0xFF, d = depth_of(parent, b);
             if (none < best_none || (none == best_none && (d < best_depth || (d == best_depth && b < target)))) {
                 target = b; best_none = none; best_depth = d;
@@ -1673,7 +1907,43 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
             p->uv[k][1] = s->uv[k][1];
         }
     }
-    for (uint32_t k = 0; k < A_PARTS; ++k) {
+    if (ex2_id == 0x1E) {                        /* pieces the EX2 overlay builds, as skin (ex2_extra_cloth.py) */
+        ClothQuad quads[CLOTH_MAX_QUADS];
+        const uint8_t* ovl;
+        uint32_t ovl_size;
+        memset(quads, 0, sizeof(quads));
+        if (!ex2_find_file(disc, "OVL/PL1E_1.OVL", &ovl, &ovl_size)) FAIL("overlay");
+        const uint32_t nq = hayate_cloth(pac, pac_size, ovl, ovl_size, offs, quads);
+        if (!nq) FAIL("cloth");
+        for (uint32_t l = 0; l < EX2_LINKS; ++l) {
+            const int16_t* r = ex2_links_hayate[l].rest;
+            const double t[3] = {r[3], r[4], r[5]};
+            Mat m;
+            bone_matrix(r[0], r[1], r[2], t, m);
+            mat_mul(mats[ex2_links_hayate[l].head], m, mats[EX2_LINK_FIRST + l]);
+        }
+        for (uint32_t i = 0; i < nq; ++i) {
+            const ClothQuad* c = &quads[i];
+            Poly* p = part_add(&parts[slot->bone_part[c->target]]);
+            if (!p) FAIL("memory");
+            Mat to_t;
+            mat_inverse(mats[c->target], to_t);
+            p->code = 0x3C;
+            p->n = 4;
+            p->pal = c->pal;
+            p->target = c->target;
+            memcpy(p->uv, c->uv, sizeof(p->uv));
+            for (int k = 0; k < 4; ++k) {
+                Mat m;
+                mat_mul(to_t, mats[c->bone[k]], m);
+                mat_apply(m, c->v[k], p->v[k]);
+                p->dyn[k] = c->bone[k] != c->target;
+                p->src[k] = c->bone[k];
+                memcpy(p->sp[k], c->v[k], sizeof(p->sp[k]));
+            }
+        }
+    }
+    for (uint32_t k = 0; k < nparts; ++k) {
         if (!finish_part(&parts[k], &ok)) FAIL("memory");
         for (uint32_t i = 0; i < parts[k].n; ++i) {        /* bind normal of moving vertices, in their bone */
             Poly* p = &parts[k].p[i];
@@ -1691,8 +1961,9 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     }
     if (!ok) FAIL("coordinate range");
     uint32_t packets = 0;
-    if (!encode_parts(parts, &mesh_bytes, &packets, &skin, &ok) || !ok) FAIL("encode");
-    if (packets > A_PACKET_ROOM) FAIL("packet room");
+    if (!encode_parts(parts, nparts, &mesh_bytes, &packets, &skin, &ok) || !ok) FAIL("encode");
+    out->packet_extra = pair ? k_mappings[pair - 1].packet_extra : 0;
+    if (packets > A_PACKET_ROOM + out->packet_extra) FAIL("packet room");
 
     /* slot PAC sections */
     if (slot->pac_size < 4 * A_SECTIONS || rd32(slot->pac) != 4 * A_SECTIONS) FAIL("slot pac");
@@ -1703,8 +1974,11 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (so[i] >= so[i + 1]) FAIL("slot pac");
 
     /* animation bank: only for a known (EX2 fighter, slot) pair */
-    for (uint32_t m = 0; m < sizeof(k_mappings) / sizeof(k_mappings[0]); ++m) {
-        if (k_mappings[m].ex2 != ex2_id || k_mappings[m].slot != slot->id) continue;
+    if (pair) {
+        const uint32_t m = pair - 1;
+        const uint8_t* common = NULL;
+        uint32_t common_size = 0;
+        if (k_mappings[m].common && !ex2_find_file(disc, EX2_COMMON_BANK, &common, &common_size)) FAIL("common bank");
         uint32_t b0, b1;
         if (!ex2_section(pac, pac_size, 3, &b0, &b1)) FAIL("anim bank");
         uint16_t src_of[0x400];
@@ -1713,10 +1987,12 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (!build_bank(slot->pac, slot->pac_size, so[0], pac, pac_size, b0, k_mappings[m].pairs,
                         k_mappings[m].n, k_mappings[m].splits, k_mappings[m].nsplits, k_mappings[m].throw_anims,
                         k_mappings[m].extras, k_mappings[m].nextras, k_mappings[m].special_anims,
-                        k_mappings[m].super_anims, &bank0, &poses,
+                        k_mappings[m].super_anims, common, common_size, &bank0, &poses,
                         out, src_of, late_id, &nlate))
             FAIL("anim bank");
-        if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, late_id, nlate,
+        if (k_mappings[m].own_hits) {
+            if (!build_own_hits(pac, pac_size, src_of, &hit6, &hit7)) FAIL("hit data");
+        } else if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, late_id, nlate,
                         k_mappings[m].nextras_last, k_mappings[m].special_recs, k_mappings[m].super_recs, k_mappings[m].hold_recs, out, &hit6, &hit7))
             FAIL("hit data");
         with_bank = 1;
@@ -1748,7 +2024,21 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         buf_pad4(&body);
     }
     out->skeleton = head + body.n;
-    buf_put(&body, offs, 6 * slot->bones);
+    buf_put(&body, offs, 6 * bones);
+    if (own_tree) {                              /* the slot's spare bones: no length, no parent (never reached) */
+        static const uint8_t none[8];
+        for (uint32_t b = bones; b < slot->bones; ++b) buf_put(&body, none, 6);
+        buf_pad4(&body);
+        out->tree = head + body.n;
+        for (uint32_t b = 0; b < slot->bones; ++b) {
+            const uint8_t* row = b < bones ? kids + 8 * b : none;
+            if (row[0] > 7) FAIL("children");
+            for (uint32_t k = 0; k < row[0]; ++k)
+                if (row[1 + k] >= bones) FAIL("children");
+            buf_put(&body, row, 1u + row[0]);
+            buf_put(&body, none, 7u - row[0]);
+        }
+    }
     buf_pad4(&body);
     out->resident = head + body.n;
     for (uint32_t i = 0; i < sizeof(k_transient); ++i) {
@@ -1756,7 +2046,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
         if (s == 9 || s == 10) { table[s] = table[3]; continue; }
         table[s] = head + body.n;
         if (s == 3) buf_put(&body, tim, img + 12 + 0x8000);
-        else if (s == 4) {
+        else if (s == 4 && pair && k_mappings[pair - 1].ball) {
             uint8_t* ball = ball_sprite_section(slot->pac + so[4], so[5] - so[4], kao);
             if (!ball) { free(tim); FAIL("ball sprite"); }
             buf_put(&body, ball, so[5] - so[4]);
@@ -1773,7 +2063,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     if (out->resident > A_RESIDENT_MAX) FAIL("resident size");
     /* fighter setup (0x80163CB0) draws in section 3 once it is in VRAM: as
      * much room as the slot leaves between its sections 3 and 6 */
-    if (table[3] + (so[6] - so[3]) > A_RESIDENT_MAX) FAIL("work area");
+    if (table[3] + (so[6] - so[3]) + out->packet_extra > A_RESIDENT_MAX) FAIL("work area");
     for (uint32_t i = 0; i < skin.n; ++i) {
         skin.v[i].pos += table[1];
         skin.v[i].norm += table[1];
@@ -1794,7 +2084,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     final.p = NULL;
     result = 1;
 done:
-    for (uint32_t k = 0; k < A_PARTS; ++k) free(parts[k].p);
+    for (uint32_t k = 0; k < A_PARTS_MAX; ++k) free(parts[k].p);
     mesh_free(&mesh);
     free(body.p);
     free(mesh_bytes.p);
