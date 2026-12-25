@@ -4,7 +4,7 @@ O Sagat (primeiro lutador importado do EX2 Plus para o EX Plus Alpha) foi **conc
 
 O segundo foi o **Hayate**, no slot da Hokuto, concluído em 2026-12-25 ([HAYATE.md](HAYATE.md)). Ele trouxe ferramentas que o Sagat não tinha: tradução automática das rotinas do EX2 (`tools/ex2_translate.py`) e o robô de golpes (`tools/xc_probe.py`).
 
-O terceiro é o **Blanka**, no slot do C. Jack, desde 2026-12-25, ainda com pendências ([BLANKA.md](BLANKA.md)). Com ele a receita de golpes virou motor comum (`tools/ex2_moves_recipe.py`): a do lutador novo só declara rotinas, tabelas, comandos e exceções.
+O terceiro é o **Blanka**, no slot do C. Jack, desde 2026-12-25, refinado no mesmo dia ([BLANKA.md](BLANKA.md)). Com ele a receita de golpes virou motor comum (`tools/ex2_moves_recipe.py`): a do lutador novo só declara rotinas, tabelas, comandos e exceções.
 
 Este roteiro serve para o próximo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
 
@@ -89,9 +89,14 @@ Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "L
 
 **Arremessos de chão (regra do usuário, 2026-12-25):** todo lutador arremessa com soco e com chute, mesmo que o jogo de origem não tenha os dois. Com soco, cada um fica no seu lado; com chute, trocam de lado. Confira também a queda do adversário até ele parar no chão.
 
+- **Queda pelo chão:** veja o byte 0 (reação) dos registros que os arremessos usam. O conversor troca por `0x08` toda reação que só o EX2 tem (`0x1C`, `0x1D` e acima de `0x52`), e a `0x08` é um golpe de chão, que nunca procura o piso. Para quem é solto no ar, use a `0x45` do α (arremesso do Ryu), como em `blanka_throw_release` (`blanka_model.c`). Ela também dá dano na queda: compare com a rotina do EX2 e zere se lá não houver.
+- **Arremesso de chute que o EX2 não tem:** o mesmo do soco, com a dupla girando meia volta em torno do meio antes do primeiro acerto (`kick_bite`, em `blanka_moves_recipe.py`). Só o chute forte sozinho; dois chutes juntos são de outro golpe.
+
 ### 7. Supers (e Guard Break)
 
 **Custo de barra (regra do usuário, 2026-12-25; vale para todo lutador, mesmo que o jogo de origem seja diferente):** todo super gasta 1 barra (50), o nível 3 gasta 3 (150) e o Guard Break gasta 1 (50). Confira no jogo a barra antes e depois de cada um. O robô acertar o comando não basta: no Blanka, os supers de uma barra saíram no robô e não na mão do usuário. Teste também com tempos folgados e direções imprecisas.
+
+**Ritmo de gente (Blanka, 2026-12-25):** o combinador do α dá 10 quadros por direção. Teste cada super com: 9 e 14 quadros por direção; mão parada 4 quadros entre as direções; botão 2 e 5 quadros **antes** da última direção; botão 12 depois; carga justa. Veja o que sai no lugar: no Blanka era o Rolling. A folga pronta para copiar é o bit `B_EASY` de `blanka_moves_recipe.py` (tabela em [BLANKA.md](BLANKA.md), "Folga").
 
 - **Ferramenta:** molde de `sagat_super_recipe.py`; as áreas mortas do lutador hospedeiro (handlers de golpes inalcançáveis) viram espaço para os blocos, desde que o `check` prove que estão mortas nos dois lados e no executável.
 - **Verificar:** `check`; testes de receita; build incremental; rotas com barra cheia; teste manual (a barra, o flash e a voz).
@@ -142,6 +147,7 @@ Faça também a emenda curta (236 + soco, 236 + chute vira super), as três for�
            [2,[],2],[1,[],2],[4,[],2],[2,[],2],[1,[],2],[4,[],1],[4,["HP"],4]]}]
   ```
 
+- **Faça os links com tempo de reação:** golpe, 3 quadros parado, comando com 4 quadros por direção. Nos especiais de carga, varie a espera (12, 24, 36 e 48 quadros). A marca `0x4000` de `+0x70` nunca acende em golpe normal; para saber se um normal acertou, olhe o modo do adversário (`+0x1512 == 0x1C`).
 - **Se um link não sair no robô, descarte o robô antes de culpar o jogo.** O botão pode ter caído antes do acerto ou durante a parada do super; uma direção de 2 quadros pode se perder (use 4); entre uma direção e outra há no máximo 10 quadros. Compare com o mesmo comando feito parado: foi assim que o erro 2 apareceu.
 - **Registre** no documento do lutador uma tabela "de, para, quando", como em [HAYATE.md](HAYATE.md), "Cancelamentos".
 - **Teste manual:** o usuário fecha esta etapa, como as outras.

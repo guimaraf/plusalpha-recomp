@@ -21,14 +21,6 @@ Plano, novidades, decisões e conferências em [`docs/PROXIMA_RELEASE.md`](docs/
 - [ ] Random Stages no Survival: hoje o código só sorteia no Versus. Estender ou anunciar só "Versus".
 - [ ] Conferir no ZIP da release os pacotes Extra Skins, Extra Characters e Random Stages.
 
-## Blanka (teste manual de 2026-12-25; corrigir em outro momento)
-
-Detalhes em [`PlusAlphaProject/docs/BLANKA.md`](PlusAlphaProject/docs/BLANKA.md), "Pendências".
-
-- [ ] Arremesso com chute no chão, que troca os lados; hoje só há o de soco.
-- [ ] O adversário atravessa o chão e volta depois que o Blanka o solta do arremesso.
-- [ ] Supers de uma barra não saem na mão do usuário; só o nível 3 sai.
-
 ## 1. Testes manuais (usuário joga, agente analisa)
 
 O agente abre o jogo já com o coletor ligado e acompanha a sessão. Uso do coletor em `docs/PLANO_100.md`, Bloco B.

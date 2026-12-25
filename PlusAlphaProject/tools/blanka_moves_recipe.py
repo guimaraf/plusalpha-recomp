@@ -31,7 +31,8 @@ VOICE_AREA = 0x8004E700                    # ate o PAC (0x8004E800): as linhas d
 WAVES_AREA, WAVES_BYTES = 0x80044A00, 0x2E00   # pacotes dos efeitos (blanka_effects.c), nos especiais do C. Jack
 SHOCK_AREA, SHOCK_BYTES = 0x80047A80, 0x900    # paletas da vitima do choque (idem), nos objetos do C. Jack, desligados abaixo
 # a segunda faixa sao as tabelas de golpes do C. Jack, lidas so pelas rotinas que a terceira e os pacotes cobrem
-REGIONS = ((0x8004A000, VOICE_AREA), (0x80043060, 0x80043428), (0x800444C0, WAVES_AREA))
+# a quarta e codigo dos objetos do C. Jack, desligados (OBJECTS) e que mais ninguem chama
+REGIONS = ((0x8004A000, VOICE_AREA), (0x80043060, 0x80043428), (0x800444C0, WAVES_AREA), (0x80048380, 0x80048B80))
 
 # --- Overlay do C. Jack: o que a receita troca -------------------------------------------------------------------------
 ENTRIES = 0x80043000                       # normais, decisao, especiais, arremessos
@@ -40,7 +41,8 @@ OBJECTS, OBJECTS_OLD = 0x80043028, (0x80047A80, 0x80049550)  # corrente do C. Ja
 MOTION, MOTION_EX2 = 0x80044474, 0x8002D958
 
 ANIM_MAP = True
-TABLE_LOCALS = {0x8002C510: {14: "super_tick"}}             # Super Electricity: rearma o acerto (ver o ASM)
+# Super Electricity: rearma o acerto; arremesso 1 (chute, que o EX2 nega a ele): a mordida, com a troca de lados (ver o ASM)
+TABLE_LOCALS = {0x8002C510: {14: "super_tick"}, 0x8002C54C: {1: "kick_bite"}}
 EXTRA_FIELDS = {**M.EXTRA_FIELDS, 0x76: 0x74, 0x77: 0x75}     # +0x76/+0x77: o acerto em curso (indice e tabela)
 GLOBALS = {**M.GLOBALS, 0x801D4EA4: 0x801B2AF4}              # tabelas de reacao, [+0x77] -> {.., +1 = golpe que empurra}
 CALLS = {
@@ -86,7 +88,14 @@ HIT_RECORDS = (0, 1, 2)                                     # +0x74 do EX2 nos a
 # estado, contador, tabela, limite da permissao, barra exigida, ganho de barra, bits, estado que a permissao recusa: um golpe
 # nao sai dele mesmo, menos os dois supers em que o EX2 pergunta por outro (o Jungle Beat, pela saida dele, o estado 12)
 SUPER_LIMIT, SUPER_FROM_SPECIAL = 0x11, 0xF                 # ver hayate_moves_recipe.py: o alpha recusa 0x11 a partir do modo 0x13
-B_AIR, B_3K, B_MIRROR, B_BACK, B_REBOUND, B_ELEC, B_PRESS = 1, 2, 4, 8, 0x10, 0x20, 0x40
+SUPER_LIMIT_HIT = 0x1C                                      # normal que ja acertou: o super ainda cancela a recuperacao
+B_AIR, B_3K, B_MIRROR, B_BACK, B_REBOUND, B_ELEC, B_PRESS, B_EASY = 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80
+# Folga dos supers (B_EASY), que o EX2 nao tem: na mao do usuario os de uma barra nao saiam (2026-12-25). Quadros para a
+# proxima direcao e para o botao (o motor da 10), para o botao do golpe aereo (da para comecar o comando no chao e pular),
+# quanto tempo vale um botao apertado antes da ultima direcao, e um super de chao pedido no ar, na volta de um especial que
+# acertou (sai ao pousar); carga de 30, a do super do Guile, no lugar de 49.
+SUPER_STEP, SUPER_JUMP, SUPER_EARLY, SUPER_LAND, SUPER_CHARGE = 16, 26, 8, 48, 0x1E
+SHAVE_CTR, JUNGLE_CTR = 0x1354, 0x134C
 S_ELEC, S_REBOUND = 2, 13
 REBOUND_FROM = T.field(0x163C)                              # golpe que bateu e voltou
 ELEC_NEXT = T.field(0x16F4)                                 # forca pedida durante a Electricity (-1 = nenhuma)
@@ -94,12 +103,12 @@ BACK_PUNCH = T.field(0x16FC)                                # soco durante o Bac
 ELEC_HELD = T.field(0x16F8)                                 # quem foi acertado por ultimo
 SUPER_HITS = 0x1478                                         # u16 livre no lutador: acertos da Super Electricity em curso
 COMMANDS = (
-    (14, 0x1340, "TAB_236236K", SUPER_LIMIT, 150, 0, B_3K, 6),
+    (14, 0x1340, "TAB_236236K", SUPER_LIMIT, 150, 0, B_3K | B_EASY, 6),
     (10, 0x1344, "TAB_KKK", 6, 0, 0, B_BACK, 10),
     (9, 0x1348, "TAB_KKK", 6, 0, 0, 0, 9),
-    (8, 0x134C, "TAB_BFBFK", SUPER_LIMIT, 50, 0, 0, 12),
-    (7, 0x1350, "TAB_236236P", SUPER_LIMIT, 50, 0, B_MIRROR | B_AIR, 7),
-    (5, 0x1354, "TAB_BFBFP", SUPER_LIMIT, 50, 0, B_REBOUND, 5),
+    (8, JUNGLE_CTR, "TAB_BFBFK", SUPER_LIMIT, 50, 0, B_EASY, 12),
+    (7, 0x1350, "TAB_236236P", SUPER_LIMIT, 50, 0, B_MIRROR | B_AIR | B_EASY, 7),
+    (5, SHAVE_CTR, "TAB_BFBFP", SUPER_LIMIT, 50, 0, B_REBOUND | B_EASY, 5),
     (1, 0x1358, "TAB_BFP", 6, 0, 3, 0, 1),
     (4, 0x135C, "TAB_DUK", 6, 0, 4, 0, 4),
     (3, 0x1360, "TAB_BFK", 6, 0, 0, B_PRESS, 3),
@@ -112,7 +121,8 @@ TABS = {
     # o EX2 (tipo 13) ja aceita o botao antes da ultima direcao: o tipo 0 sem ela faz o mesmo
     "TAB_236236K": (0, 5, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, K), "TAB_236236P": (0, 5, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, P),
     "TAB_KKK": (1, 0, K, 0),
-    "TAB_BFBFK": (3, 4, 0x8000, 0x2000, 0x8000, 0x2000, K, 0x31), "TAB_BFBFP": (3, 4, 0x8000, 0x2000, 0x8000, 0x2000, P, 0x31),
+    "TAB_BFBFK": (3, 4, 0x8000, 0x2000, 0x8000, 0x2000, K, SUPER_CHARGE),
+    "TAB_BFBFP": (3, 4, 0x8000, 0x2000, 0x8000, 0x2000, P, SUPER_CHARGE),
     "TAB_BFP": (10, 2, 0x8000, 0x2000, P, 0x28), "TAB_BFK": (10, 2, 0x8000, 0x2000, K, 0x31),
     "TAB_DUK": (3, 2, 0x4000, 0x1000, K, 0x31),
     "TAB_MASH": (5, 0, P, 0),
@@ -142,7 +152,9 @@ OVERRIDES = {
 }
 
 ASM_CONSTS = {"SUPER_LIMIT": SUPER_LIMIT, "SUPER_FROM_SPECIAL": SUPER_FROM_SPECIAL, "REBOUND_FROM": REBOUND_FROM,
-              "ELEC_NEXT": ELEC_NEXT, "ELEC_HELD": ELEC_HELD, "BACK_PUNCH": BACK_PUNCH, "S_ELEC": S_ELEC, "SUPER_HITS": SUPER_HITS, "S_REBOUND": S_REBOUND}
+              "ELEC_NEXT": ELEC_NEXT, "ELEC_HELD": ELEC_HELD, "BACK_PUNCH": BACK_PUNCH, "S_ELEC": S_ELEC, "SUPER_HITS": SUPER_HITS, "S_REBOUND": S_REBOUND,
+              "SUPER_LIMIT_HIT": SUPER_LIMIT_HIT, "SUPER_STEP": SUPER_STEP, "SUPER_JUMP": SUPER_JUMP, "SUPER_EARLY": SUPER_EARLY, "SUPER_LAND": SUPER_LAND,
+              "SHAVE_CTR": SHAVE_CTR, "JUNGLE_CTR": JUNGLE_CTR}
 ASM = ASM_COMMON + """
 setanim:                            # pedem a animacao pelo id do EX2 (a1); a tabela da o id servido no PAC (j, e nao beq: a cauda vira entrada nativa)
     lui   t0, %hi(F_SETANIM)
@@ -214,6 +226,77 @@ su_hold:                            # quem ja levou o choque fica preso no ar, a
 su_go:
     j     super_elec
     nop
+kick_bite:                          # arremesso de chute: a dupla da meia volta (16 quadros de 0x80) antes da primeira mordida
+    lbu   v0, 5(a0)
+    addiu v1, zero, 1
+    bne   v0, v1, kb_go
+    lhu   v0, 0x1da(a0)
+    nop
+    addiu v0, v0, -2
+    sltiu v0, v0, 16
+    beqz  v0, kb_go
+    lw    t0, 0x68(a0)
+    lw    t1, 0x10(a0)
+    lw    t2, 0x10(t0)
+    lw    t3, 0x18(a0)
+    lw    t4, 0x18(t0)
+    sra   t1, t1, 1
+    sra   t2, t2, 1
+    sra   t3, t3, 1
+    sra   t4, t4, 1
+    addu  t5, t1, t2                # meio da dupla
+    addu  t6, t3, t4
+    subu  t1, t1, t2                # dele ate o meio
+    subu  t3, t3, t4
+    sra   v0, t1, 6                 # x * cos(0x80): 4017/4096 = 1 - 1/64 - 1/256 + 1/4096
+    subu  t2, t1, v0
+    sra   v0, t1, 8
+    subu  t2, t2, v0
+    sra   v0, t1, 12
+    addu  t2, t2, v0
+    sra   v0, t3, 3                 # + z * sen(0x80): 799/4096 = 1/8 + 1/16 + 1/128 - 1/4096
+    addu  t2, t2, v0
+    sra   v0, t3, 4
+    addu  t2, t2, v0
+    sra   v0, t3, 7
+    addu  t2, t2, v0
+    sra   v0, t3, 12
+    subu  t2, t2, v0
+    sra   v0, t3, 6                 # z * cos - x * sen
+    subu  t4, t3, v0
+    sra   v0, t3, 8
+    subu  t4, t4, v0
+    sra   v0, t3, 12
+    addu  t4, t4, v0
+    sra   v0, t1, 3
+    subu  t4, t4, v0
+    sra   v0, t1, 4
+    subu  t4, t4, v0
+    sra   v0, t1, 7
+    subu  t4, t4, v0
+    sra   v0, t1, 12
+    addu  t4, t4, v0
+    addu  v0, t5, t2
+    sw    v0, 0x10(a0)
+    subu  v0, t5, t2
+    sw    v0, 0x10(t0)
+    addu  v0, t6, t4
+    sw    v0, 0x18(a0)
+    subu  v0, t6, t4
+    sw    v0, 0x18(t0)
+    lhu   v0, 0x4a(a0)
+    lhu   v1, 0x4a(t0)
+    addiu v0, v0, 0x80
+    andi  v0, v0, 0xfff
+    sh    v0, 0x4a(a0)
+    sh    v0, 0x52(a0)
+    addiu v1, v1, 0x80
+    andi  v1, v1, 0xfff
+    sh    v1, 0x4a(t0)
+    sh    v1, 0x52(t0)
+kb_go:
+    j     throw_bite
+    nop
 decide:                             # entrada 1: comandos (EX2 0x8002E1A8)
     addiu sp, sp, -0x38
     sw    ra, 0x34(sp)
@@ -280,20 +363,149 @@ de_match:
     lhu   a1, 6(s1)                 # contador
     move  a0, s0
     addu  a1, s0, a1
+    lbu   v1, 0(a1)                 # passo em que o comando estava
     move  a2, s3
     sw    v0, 0x10(sp)
+    sw    v1, 0x1c(sp)
     jal   F_MATCH
     addiu a3, sp, 0x18
     sh    s2, 0x1500(s0)
-    andi  v0, v0, 0xffff
-    beqz  v0, de_next
     lbu   t0, 0xa(s1)
+    andi  v0, v0, 0xffff
+    andi  v1, t0, 0x80              # supers: folga (SUPER_STEP e as outras)
+    beqz  v1, de_matched
+    lhu   t1, 6(s1)
+    nop
+    addu  t1, s0, t1                # contador: +0 passo, +1 quadros que faltam, +2 botao adiantado | quadros (6 bits)
+    lhu   t4, 2(t1)
+    bnez  v0, de_matched
+    sh    zero, 2(t1)               # saiu: esquece o botao guardado (se nao, de_wait o regrava)
+    lbu   t2, 0(t1)
+    addiu v1, zero, 0xff
+    beq   t2, v1, de_paused         # pronto, a espera do fim da pausa do acerto
+    lw    t3, 0x1c(sp)
+    lhu   v0, 0(s3)                 # 236236: segurar o primeiro "baixo" nao gasta o tempo (no motor o contador recomeca a
+    lhu   v1, 2(s3)                 # cada 10 quadros, e o comando se perdia quando a diagonal vinha bem nesse quadro)
+    bnez  v0, de_moved
+    addiu v1, v1, -1
+    bne   t2, v1, de_moved
+    lhu   v1, 4(s3)
+    andi  v0, s2, 0xf000
+    beq   v0, v1, de_step
+    addiu v1, zero, SUPER_STEP
+de_moved:
+    lhu   v1, 2(s3)                 # "tras" segurado depois de um especial de carga conta como passo do super; vencido o tempo,
+    andi  v0, s2, 0x8000            # passa a valer como carga, e nao do zero
+    beq   t3, v1, de_stepped
+    nop
+    beqz  t3, de_stepped
+    nop
+    bne   t2, v1, de_stepped
+    addiu v1, zero, SUPER_STEP
+    beqz  v0, de_stepped
+    nop
+    sb    v1, 1(t1)
+de_stepped:
+    sltu  v0, t2, t3
+    beqz  v0, de_early              # nao andou neste quadro
+    addiu v1, zero, SUPER_STEP
+    bnez  t2, de_step
+    andi  v0, t0, 1
+    beqz  v0, de_step
+    nop
+    addiu v1, zero, SUPER_JUMP
+de_step:
+    sb    v1, 1(t1)
+de_early:
+    andi  v0, t4, 0x3f
+    beqz  v0, de_press
+    lhu   v1, 2(s3)                 # mascara de botoes da tabela
+    addiu t4, t4, -1
+de_press:
+    nop
+    sll   v1, v1, 1
+    addu  v1, v1, s3
+    lhu   v1, 4(v1)
+    lhu   v0, 0x1506(s0)
+    nop
+    and   v0, v0, v1
+    beqz  v0, de_ready
+    addiu v1, zero, 1
+    bne   t2, v1, de_ready          # apertou quando so faltava a ultima direcao: guarda
+    andi  v1, t0, 2
+    beqz  v1, de_guard
+    andi  v1, s2, 0x640             # o nivel 3, so com os tres chutes
+    xori  v1, v1, 0x640
+    bnez  v1, de_ready
+    nop
+de_guard:
+    ori   t4, v0, SUPER_EARLY
+de_ready:
+    bnez  t2, de_wait
+    andi  v0, t4, 0x3f
+    beqz  v0, de_wait               # a ultima direcao chegou com o botao ja apertado
+    lbu   v1, 0x73(s0)
+    lui   v0, 0x801d
+    bnez  v1, de_pause
+    lbu   v0, 0x39b9(v0)            # so com a luta valendo (4..6), como no combinador
+    nop
+    addiu v0, v0, -4
+    sltiu v0, v0, 3
+    beqz  v0, de_wait
+    andi  v0, t4, 0xc00             # forca do botao (0x801582E4)
+    bnez  v0, de_power
+    move  v1, zero
+    andi  v0, t4, 0x300
+    bnez  v0, de_power
+    addiu v1, zero, 1
+    addiu v1, zero, 2
+de_power:
+    sb    v1, 0x18(sp)
+    beq   zero, zero, de_matched
+    addiu v0, zero, 1
+de_paused:                          # os tres chutes do nivel 3 sao conferidos aqui: no fim da pausa ja nao sao novos
+    nop
+    beq   t3, v1, de_three
+    andi  v0, s2, 0x640
+    andi  t4, t4, 0xffc0
+de_three:
+    addiu v1, zero, 0x640
+    bne   v0, v1, de_wait
+    nop
+    beq   zero, zero, de_wait
+    ori   t4, t4, 1
+de_pause:                           # na pausa do acerto: o combinador solta no fim dela
+    addiu v1, zero, 0xff
+    sb    v1, 0(t1)
+de_wait:
+    beq   zero, zero, de_next
+    sh    t4, 2(t1)
+de_matched:
+    beqz  v0, de_next
+    nop
     lbu   v0, 0x1513(s0)            # chao ou ar: depois do combinador, que tem de ver todos os quadros
     addiu v1, zero, 3
     xor   v0, v0, v1
     sltiu v0, v0, 1
     andi  v1, t0, 1
-    bne   v0, v1, de_next
+    bne   v0, v1, de_land
+    lbu   v1, 4(s1)                 # Rolling e Back Step esperam enquanto ao super so falta o ultimo "frente"
+    addiu v0, zero, 1
+    beq   v1, v0, de_roll
+    addiu t1, s0, SHAVE_CTR
+    addiu v0, zero, 3
+    bne   v1, v0, de_rolled
+    addiu t1, s0, JUNGLE_CTR
+de_roll:
+    lbu   v0, 0(t1)
+    addiu v1, zero, 1
+    bne   v0, v1, de_rolled
+    lbu   v0, 0x1515(s0)
+    nop
+    sltiu v0, v0, 50
+    beqz  v0, de_next
+    nop
+de_rolled:
     andi  v0, t0, 8                 # Surprise Back: com tras apertado
     beqz  v0, de_elec
     andi  v0, s2, 0x8000
@@ -334,6 +546,8 @@ de_cost:
 de_bar:
     andi  v0, t0, 2
     beqz  v0, de_perm
+    andi  v0, t4, 0x3f              # guardado: os tres chutes ja foram conferidos
+    bnez  v0, de_perm
     nop
     lhu   v0, 0x1504(s0)            # tres chutes juntos (EX2 0x801A4E88)
     lhu   v1, 0x1502(s0)
@@ -347,13 +561,19 @@ de_bar:
     nop
 de_perm:
     lbu   a1, 5(s1)                 # limite do cancelamento
+    addiu v1, zero, SUPER_LIMIT
+    bne   a1, v1, de_ask
     lbu   v0, 0x1512(s0)
     addiu v1, zero, 0x13
-    bne   v0, v1, de_ask
-    addiu v1, zero, SUPER_LIMIT
-    bne   a1, v1, de_ask            # especial ou super em super: o limite que o alpha aceita
-    nop
+    beq   v0, v1, de_ask            # especial ou super em super: o limite que o alpha aceita
     addiu a1, zero, SUPER_FROM_SPECIAL
+    lw    v0, 0x68(s0)              # normal que ja acertou (o adversario ainda sente o golpe): janela maior
+    addiu a1, zero, SUPER_LIMIT
+    lbu   v0, 0x1512(v0)
+    addiu v1, zero, 0x1c
+    bne   v0, v1, de_ask
+    nop
+    addiu a1, zero, SUPER_LIMIT_HIT
 de_ask:
     lbu   a2, 0xb(s1)
     jal   F_PERM
@@ -385,6 +605,34 @@ de_mode:
     addiu a1, zero, 0x13
     beq   zero, zero, de_end
     nop
+de_land:                            # super de chao pedido na volta de um especial: guardado ate pousar
+    andi  v0, t0, 0x81
+    addiu v1, zero, 0x80
+    bne   v0, v1, de_next
+    lbu   v0, 0x1512(s0)
+    addiu v1, zero, 0x13
+    bne   v0, v1, de_next
+    lhu   v0, 0x70(s0)
+    nop
+    andi  v0, v0, 0x4000            # ainda nao acertou: nao guarda
+    beqz  v0, de_next
+    lhu   v0, 0x1506(s0)
+    andi  v1, t4, 0x3f
+    bnez  v1, de_keep
+    andi  v0, v0, 0xfc0
+    beqz  v0, de_next
+    andi  v1, t0, 2
+    beqz  v1, de_later
+    andi  v1, s2, 0x640
+    xori  v1, v1, 0x640
+    bnez  v1, de_next
+    nop
+de_later:
+    ori   t4, v0, SUPER_LAND
+de_keep:
+    addiu v1, zero, 2
+    sb    v1, 1(t1)
+    sh    t4, 2(t1)
 de_next:
     beq   zero, zero, de_loop
     addiu s1, s1, 12
@@ -399,6 +647,8 @@ de_end:
     addiu sp, sp, 0x38
 """
 DEFINES = [f"#define BM_SUPER_HITS 0x{SUPER_HITS:X}u   /* u16 no lutador: acertos da Super Electricity em curso */",
+           f"#define BM_SHAVE_CTR 0x{SHAVE_CTR:X}u   /* contadores dos comandos (u8 passo) */",
+           f"#define BM_JUNGLE_CTR 0x{JUNGLE_CTR:X}u", f"#define BM_SUPER_CTR 0x{COMMANDS[0][1]:X}u",
            f"#define BM_VOICE_AREA 0x{VOICE_AREA:08X}u",
            f"#define BM_WAVES_AREA 0x{WAVES_AREA:08X}u   /* pacotes dos efeitos (blanka_effects.c) */",
            f"#define BM_WAVES_BYTES 0x{WAVES_BYTES:X}u",

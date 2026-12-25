@@ -300,6 +300,151 @@ class Moves(unittest.TestCase):
         for air in (0, 3):
             self.assertEqual(self.decide("TAB_BFP", x1513=air, so=99)["ordem"], want)
 
+    # --- comandos na mao de uma pessoa: o combinador e a permissao sao os do executavel do alpha ---------------------------
+    DIRS = {5: 0, 6: 0x2000, 4: 0x8000, 2: 0x4000, 8: 0x1000, 3: 0x6000, 1: 0xC000, 9: 0x3000, 7: 0x9000}
+    BUTTONS = {"LP": 0x800, "MP": 0x100, "HP": 0x80, "LK": 0x400, "MK": 0x200, "HK": 0x40}
+
+    def play(self, steps, bar=150, air_from=None, normal=None, land=None, pause=(), hit=True):
+        """[(quadro, golpe)] que a decisao soltou; steps = [(direcao, botoes, quadros)]. Um botao que nao vira golpe comeca um
+        normal (modo 0x12, contador de +0x1521), como no jogo. `normal` = (contador, acertou) de um normal em curso quando o primeiro botao desce;
+        `land` = quadro em que ele pousa, na volta de um Rolling que acertou (modo 0x13, golpe 13);
+        `pause` = quadros de pausa do acerto; `hit` = False: o especial ainda nao acertou."""
+        exe = self.files["exe_a"]
+        base = R.u32(exe, 0x18)
+        sim, f = HT.Sim(), ALPHA_F
+        for lo, hi in ((0x80158194, 0x80159330), (0x8015D718, 0x8015D8E4), (0x801B2AF4, 0x801B3140), (0x801B2000, 0x801B2AF4)):
+            sim.load(lo, exe[0x800 + lo - base:0x800 + hi - base])
+        sim.mem.update(self.image(self.r1))
+        sim.poke(f + 0x68, 4, f + ALPHA_STEP)
+        sim.poke(f + 0x1515, 1, bar)
+        sim.poke(0x801D39B9, 1, 4)
+        got, frame, before = [], 0, [0, 0]
+        sim.stubs[R.EXE["F_SETMODE"]] = lambda s: (got.append((frame, s.rb(f + 0x1517))), s.poke(f + 0x1512, 1, s.r[5]))[0] or 0
+        sim.poke(f + 0x1517, 1, 99)
+        if land is not None:
+            for off, size, v in ((0x1512, 1, 0x13), (0x1517, 1, 13), (R.REBOUND_FROM, 1, 1), (0x1521, 1, 20), (0x70, 2, 0x4000 * hit)):
+                sim.poke(f + off, size, v)
+        for d, buttons, n in [*steps, (5, (), 12)]:
+            for _ in range(n):
+                now = self.DIRS[d] | sum(self.BUTTONS[b] for b in buttons)
+                for off, v in ((0x1500, now), (0x1502, before[0]), (0x1504, before[1]), (0x1506, now & ~before[0])):
+                    sim.poke(f + off, 2, v)
+                if normal and buttons:
+                    sim.poke(f + 0x1512, 1, 0x12)
+                    sim.poke(f + 0x1521, 1, normal[0])
+                    sim.poke(f + ALPHA_STEP + 0x1512, 1, 0x1C if normal[1] else 0)
+                    normal = None
+                air = frame < land if land is not None else air_from is not None and frame >= air_from
+                sim.poke(f + 0x1513, 1, 3 if air else 0)
+                sim.poke(f + 0x73, 1, max(0, pause[-1] + 1 - frame) if frame in pause else 0)
+                sim.poke(f + 0x74, 1, 2)                              # fim da lista da classe 0 de pausas
+                sim.call(self.r1.labels["decide"], (f,))
+                if got:
+                    return got[0]
+                mode, count = sim.rb(f + 0x1512), sim.rb(f + 0x1521)
+                if mode == 0x12:
+                    sim.poke(f + 0x1521, 1, count + 1)
+                    if count > 32:
+                        sim.poke(f + 0x1512, 1, 0)
+                elif not mode and now & ~before[0] & 0xFC0:
+                    sim.poke(f + 0x1512, 1, 0x12)
+                    sim.poke(f + 0x1521, 1, 0)
+                before, frame = [now, before[0]], frame + 1
+        return None
+
+    @staticmethod
+    def bfbf(button, charge=58, step=4, early=0, late=0, gap=0, back=4):
+        out = [(back, (), charge), (5, (), gap), (6, (), step), (5, (), gap), (4, (), step - early), (4, (button,), early), (5, (), gap)]
+        return [*out, (6, (), late), (6, (button,) if early <= 3 else (), 5)]
+
+    def test_the_charge_supers_come_out_by_hand(self):
+        for button, state, cases in (("HP", 5, ({"back": 1}, {"step": 9}, {"step": 14}, {"late": 13}, {"early": 2}, {"early": 5, "step": 8})),
+                                     ("LK", 8, ({"charge": 33}, {"gap": 4, "step": 6}, {"late": 5}, {"early": 1, "step": 6}))):
+            for kw in cases:
+                got = self.play(self.bfbf(button, **kw))
+                self.assertIsNotNone(got, (button, kw))
+                self.assertEqual(got[1], state, (button, kw))
+
+    def test_the_charge_specials_stay_as_they_were(self):
+        for button, state in (("HP", 1), ("HK", 3)):
+            self.assertEqual(self.play([(4, (), 60), (6, (), 2), (6, (button,), 4)])[1], state)
+            self.assertIsNone(self.play([(4, (), 35), (6, (), 2), (6, (button,), 4)]), "carga curta")
+            self.assertEqual(self.play(self.bfbf(button), bar=49)[1], state, "sem barra")
+        self.assertIsNone(self.play(self.bfbf("HP", charge=20)))
+        self.assertIsNone(self.play([(4, (), 60), (6, (), 4), (4, (), 6), (4, ("HP",), 4), (5, (), 30), (6, (), 4)]), "frente tarde demais")
+
+    def test_the_hurricane_may_start_on_the_ground(self):
+        q = [(2, (), 4), (3, (), 4), (6, (), 4), (2, (), 4), (3, (), 4)]
+        self.assertEqual(self.play([(9, (), 6), *q, (6, ("HP",), 4)], air_from=4)[1], 7)
+        self.assertEqual(self.play([*q, (6, (), 3), (9, (), 8), (9, ("HP",), 4)], air_from=27)[1], 7)
+        self.assertEqual(self.play([*q, (9, (), 12), (9, ("LP",), 4)], air_from=24)[1], 7)
+        self.assertIsNone(self.play([*q, (6, ("HP",), 4)]), "no chao nao sai")
+        self.assertIsNone(self.play([(2, (), 4), (3, (), 4), (6, (), 4), (9, (), 8), (9, ("HP",), 4)], air_from=16), "um giro so")
+
+    def test_holding_down_does_not_spend_the_level_three(self):
+        """No motor o contador recomeca a cada 10 quadros de "baixo", e a diagonal que vinha nesse quadro se perdia."""
+        kicks = ("LK", "MK", "HK")
+        for hold in range(9, 21):
+            got = self.play([(2, (), hold), (3, (), 3), (6, (), 3), (2, (), 3), (3, (), 3), (6, kicks, 5)])
+            self.assertEqual(got and got[1], 14, hold)
+
+    def test_a_ground_super_waits_for_the_landing(self):
+        """Pedido na volta de um especial que acertou, sai no quadro em que ele pousa; tarde demais, nao."""
+        steps = self.bfbf("HP", charge=34)
+        for land, out in ((53, (53, 5)), (90, (90, 5)), (100, None)):
+            self.assertEqual(self.play([*steps, (5, (), 40)], land=land), out)
+        self.assertIsNone(self.play([*steps, (5, (), 20)], land=62, hit=False), "o especial nao acertou")
+        q = [(2, (), 3), (3, (), 3), (6, (), 3), (2, (), 3), (3, (), 3)]
+        self.assertEqual(self.play([*q, (6, ("HP",), 4)], land=40)[1], 7)
+        self.assertEqual(self.play([*q, (6, ("LK",), 1), (6, ("LK", "MK", "HK"), 4), (5, (), 30)], land=30), (30, 14))
+        self.assertIsNone(self.play([*q, (6, ("LK", "HK"), 4), (5, (), 30)], land=30), "faltou um chute")
+
+    def test_the_level_three_survives_the_pause_of_a_hit(self):
+        q = [(2, (), 3), (3, (), 3), (6, (), 3), (2, (), 3), (3, (), 3)]
+        for kicks in ([(6, ("LK", "MK", "HK"), 5)], [(6, ("MK",), 1), (6, ("MK", "HK"), 1), (6, ("LK", "MK", "HK"), 4)]):
+            self.assertEqual(self.play([*q, *kicks, (5, (), 10)], pause=range(12, 26)), (25, 14))
+        self.assertIsNone(self.play([*q, (6, ("LK", "HK"), 5), (5, (), 10)], pause=range(12, 26)))
+
+    def test_back_held_after_a_rolling_is_a_charge(self):
+        """Depois do Rolling o "tras" conta como terceiro passo do super; se o quarto nao vem, os quadros valem como carga."""
+        self.assertEqual(self.play([(4, (), 58), (6, (), 4), (4, (), 33), *self.bfbf("HP", charge=0)[1:]])[1], 5)
+        self.assertEqual(self.play([(1, (), 58), (8, (), 4), (1, (), 33), *self.bfbf("HK", charge=0)[1:]])[1], 8)
+
+    def test_a_normal_that_hit_gives_more_time_to_the_super(self):
+        for count, hit, out in ((17, 0, 5), (18, 0, None), (R.SUPER_LIMIT_HIT, 1, 5), (R.SUPER_LIMIT_HIT + 1, 1, None)):
+            got = self.play(self.bfbf("HP")[:-1] + [(6, ("HP",), 1)], normal=(count, hit))
+            self.assertEqual(got and got[1], out, (count, hit))
+
+    def test_the_kick_throw_turns_the_two_around(self):
+        """O chute e a mesma mordida, precedida de meia volta em torno do meio da dupla."""
+        self.assertEqual([R.u32(struct.pack("<3I", *self.r1.blocks["tab_8002C54C"][1]), 4 * k) for k in range(3)],
+                         [self.r1.where["throw_bite"], self.r1.labels["kick_bite"], self.r1.where["throw_jungle"]])
+        sim, f, o = HT.Sim(), ALPHA_F, ALPHA_F + ALPHA_STEP
+        sim.mem.update(self.image(self.r1))
+        sim.poke(f + 0x68, 4, o)
+        pos = {f: (-114 << 16, 30 << 16), o: (126 << 16, -20 << 16)}
+        for who, (x, z) in pos.items():
+            sim.poke(who + 0x10, 4, x)
+            sim.poke(who + 0x18, 4, z)
+        sim.poke(f + 0x4A, 2, 0xC00)
+        sim.poke(o + 0x4A, 2, 0x400)
+        sim.poke(f + 5, 1, 1)
+        bites = []
+        sim.stubs[self.r1.where["throw_bite"]] = lambda s: bites.append(s.r[4]) or 0
+        entry = self.r1.labels["kick_bite"]
+        jump = 0x08000000 | (self.r1.where["throw_bite"] & 0x0FFFFFFF) >> 2
+        self.assertIn(jump, [sim.rd(entry + 4 * k, 4) for k in range(120)])
+        sim.poke(self.r1.where["throw_bite"], 4, 0x03E00008)                     # jr ra; nop
+        sim.poke(self.r1.where["throw_bite"] + 4, 4, 0)
+        for q in range(30):
+            sim.poke(f + 0x1DA, 2, q)
+            sim.call(entry, (f,))
+        for who, other in ((f, o), (o, f)):
+            for off, want in zip((0x10, 0x18), pos[other]):
+                got = sim.rd(who + off, 4)
+                self.assertLess(abs((got - (got >> 31 << 32)) - want) >> 16, 2)
+        self.assertEqual((sim.rd(f + 0x4A, 2), sim.rd(f + 0x52, 2), sim.rd(o + 0x4A, 2)), (0x400, 0x400, 0xC00))
+
     def test_the_header_is_up_to_date(self):
         self.assertEqual(R.check(self.files), [])
         self.assertEqual(R.HEADER_PATH.read_text(encoding="utf-8"), R.emit_header(self.files))

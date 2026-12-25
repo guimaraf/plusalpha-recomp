@@ -5,8 +5,8 @@
  * replaced word is checked first: when one is not C. Jack's stock word, or the PAC in RAM does not serve the animations
  * the code asks for, nothing is written and he keeps C. Jack's moves. Same guard as hayate/hayate_moves.c.
  *
- * He throws with the strong punch only, as in the EX2 (0x801AC894 has the rule for his id: the medium one is Rock Rush);
- * C. Jack also throws with the medium punch and with the kicks.
+ * He throws with the strong punch, as in the EX2 (0x801AC894 has the rule for his id: the medium one is Rock Rush), and with
+ * the strong kick, which the EX2 does not give him: the same bite, but the two change sides (kick_bite in the recipe).
  *
  * The pause of who hits comes from the high half of byte 8 of the hit record, an index in a table (0x801B2AF4) that is the
  * EX2's (0x801D4EA4) but for the class 9: 5 frames there, none here. Of the imported fighters only his Ground Shave has it,
@@ -22,13 +22,22 @@
 #define BM_WORD_THROW    0x30420001u /* andi v0,v0,1 */
 #define BM_STATE         0x1517u     /* 0 = punches, 1 = kicks */
 #define BM_PRESSED       0x14FEu
+#define BM_INPUT         0x1500u     /* this frame's input */
 #define BM_STRONG_PUNCH  0x0080u
+#define BM_STRONG_KICK   0x0040u
+#define BM_KICKS         0x0640u
+#define BM_BAR           0x1515u
+#define BM_LAST_STEP     1u          /* a command counter: only the last direction is missing; 0 = only the button */
 
 #define BM_SITE_DAMAGE   0x8015C5ECu /* damage function (0x8015C054), final value: s1 = damage, s2 = who takes it */
 #define BM_WORD_DAMAGE   0x964214F2u
 #define BM_OPPONENT      0x68u
 #define BM_MODE          0x1512u
 #define BM_SUPER         14u
+#define BM_THROWN        0x1Cu       /* mode of who was hit or thrown */
+#define BM_RELEASE       0x45u       /* reaction of who leaves his throws (blanka_throw_release) */
+#define BM_RECORD        0x72u       /* of who hits: hit record */
+#define BM_BITE_RECORD   1u
 #define BM_FLAGS         0x70u       /* of who hits: 0x10 = the last hit was guarded */
 #define BM_GUARDED       0x10u
 
@@ -101,21 +110,39 @@ void blanka_moves_sync(uint32_t side) {
         if (psx_mod_read_word(p[k].addr) != p[k].value) s_moves[side] = 0;
 }
 
+/* A command that is all there but for its end: the button that arrives early belongs to the super, not to a throw. */
+static int blanka_super_waits(uint32_t fighter, uint32_t counter, uint32_t bar) {
+    return psx_mod_read_byte(fighter + counter) <= BM_LAST_STEP && psx_mod_read_byte(fighter + BM_BAR) >= bar;
+}
+
 static void blanka_throw(struct CPUState* cpu, uint32_t address) {
     const uint32_t fighter = cpu->gpr[16], offset = fighter - ES_PLAYER, side = offset / ES_PLAYER_STEP;
     (void)address;
     if (side >= 2 || offset % ES_PLAYER_STEP || !blanka_side_live[side] || !s_moves[side]) return;
-    if (psx_mod_read_byte(fighter + BM_STATE) || !(psx_mod_read_half(fighter + BM_PRESSED) & BM_STRONG_PUNCH)) cpu->gpr[2] = 0;
+    const uint32_t pressed = psx_mod_read_half(fighter + BM_PRESSED), kicks = psx_mod_read_half(fighter + BM_INPUT) & BM_KICKS;
+    int ok;
+    if (psx_mod_read_byte(fighter + BM_STATE))                                  /* two kicks at once: Surprise or the level 3 */
+        ok = (pressed & BM_STRONG_KICK) && kicks == BM_STRONG_KICK && !blanka_super_waits(fighter, BM_JUNGLE_CTR, 50) &&
+             !blanka_super_waits(fighter, BM_SUPER_CTR, 150);
+    else
+        ok = (pressed & BM_STRONG_PUNCH) && !blanka_super_waits(fighter, BM_SHAVE_CTR, 50);
+    if (!ok) cpu->gpr[2] = 0;
 }
 
-/* Super Electricity: in the EX2 its 25 hits fade with the combo, from 11 points of 200 down to 3, and the last one does 8
- * (measured there on Ryu, 120 in all). The alpha's combo rule is another, so the hits take their EX2 value here. */
-static void blanka_super_damage(struct CPUState* cpu, uint32_t address) {
+/* The landing of who he threw (blanka_throw_release in blanka_model.c), and the Super Electricity: in the EX2 its 25 hits
+ * fade with the combo, from 11 points of 200 down to 3, and the last one does 8 (measured there on Ryu, 120 in all). The
+ * alpha's combo rule is another, so the hits take their EX2 value here. */
+static void blanka_damage(struct CPUState* cpu, uint32_t address) {
     static const uint8_t hit[25] = {11, 10, 9, 8, 7, 6, 6, 5, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 8};
     const uint32_t fighter = psx_mod_read_word(cpu->gpr[18] + BM_OPPONENT), offset = fighter - ES_PLAYER;
     const uint32_t side = offset / ES_PLAYER_STEP;
     (void)address;
     if (side >= 2 || offset % ES_PLAYER_STEP || !blanka_side_live[side] || !s_moves[side]) return;
+    if (psx_mod_read_byte(cpu->gpr[18] + BM_MODE) == BM_THROWN && psx_mod_read_byte(cpu->gpr[18] + BM_STATE) == BM_RELEASE &&
+        psx_mod_read_byte(fighter + BM_RECORD) == BM_BITE_RECORD) {
+        cpu->gpr[17] = 0;                                                       /* the landing after the bites does not hurt */
+        return;
+    }
     if (psx_mod_read_byte(fighter + BM_MODE) != 0x13u || psx_mod_read_byte(fighter + BM_STATE) != BM_SUPER) return;
     if (psx_mod_read_half(fighter + BM_FLAGS) & BM_GUARDED) return;             /* the alpha's chip damage */
     const uint32_t n = psx_mod_read_half(fighter + BM_SUPER_HITS);
@@ -132,7 +159,7 @@ static void blanka_hit_pause(struct CPUState* cpu, uint32_t address) {
 
 void blanka_moves_register(const char* id) {
     xc_site(id, BM_SITE_THROW, BM_WORD_THROW, blanka_throw);
-    xc_site(id, BM_SITE_DAMAGE, BM_WORD_DAMAGE, blanka_super_damage);
+    xc_site(id, BM_SITE_DAMAGE, BM_WORD_DAMAGE, blanka_damage);
     xc_site(id, BM_SITE_PAUSE, BM_WORD_PAUSE, blanka_hit_pause);
 }
 

@@ -130,11 +130,28 @@ static void blanka_shave_damage(Ex2Pac* pac) {
     pac->data[sec6 + BK_RECORDS + 32 * BK_SHAVE_RECORD + 1] = BK_SHAVE_DAMAGE;
 }
 
+/* The victims of his throws leave with the reactions 0x55 (bite, record 1) and 0x54 (Jungle Beat, record 2), which the alpha
+ * does not have. The general rule made them 8, a blow on the ground: nobody looked for the floor, and the opponent fell
+ * through it until Blanka's animation was over. The alpha's 0x45 (Ryu's throw) is the same as they are: it keeps the speed the
+ * throw gave, lands, bounces and gets up. It also hurts at the landing, as 0x54 does and 0x55 does not (blanka_damage in blanka_moves.c). */
+#define BK_THROW_RELEASE  0x45u
+#define BK_NO_REACTION    0x08u      /* what the converter puts for a reaction the alpha does not have */
+
+static void blanka_throw_release(Ex2Pac* pac) {
+    uint32_t sec6;
+    memcpy(&sec6, pac->data + 4 * 6, 4);
+    for (uint32_t k = 1; k <= 2; ++k) {
+        uint8_t* reaction = pac->data + sec6 + BK_RECORDS + 32 * k;
+        if (*reaction == BK_NO_REACTION) *reaction = BK_THROW_RELEASE;
+    }
+}
+
 static void blanka_finish(Ex2Pac* pac, uint32_t costume) {
     (void)costume;
     blanka_effects_texture(pac);
     blanka_super_hits(pac);
     blanka_shave_damage(pac);
+    blanka_throw_release(pac);
 }
 
 static Ex2Side s_blanka = {
