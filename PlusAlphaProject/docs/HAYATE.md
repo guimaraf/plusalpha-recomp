@@ -11,6 +11,8 @@ O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e e
 
 ## Golpes e comandos
 
+A folha da pausa (Command List) mostra estes golpes; ao mudar um comando, atualize-a ([FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md)).
+
 | Golpe | Comando | Barra |
 |---|---|---|
 | Guard Break | soco + chute | 50 |

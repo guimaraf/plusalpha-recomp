@@ -23,6 +23,7 @@ extra_mods/
                                        pausa de acerto), blanka_effects.c (raios e vítima do choque), blanka_voice.c (voz), blanka.h; docs/BLANKA.md
     evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
+    command_list/                      command_list.c e command_list_recipe.h (folha de golpes da pausa); docs/FOLHA_DE_GOLPES.md
   costume_textures/                    plugin explusalpha.costumes (pacote Extra Skins): troca a textura de uma roupa por um PNG pintado (hoje: C. Jack, roupa 3)
     costume_texture.c / .h             aplicação sobre a TIM (guarda de CRC, restauração, idempotente), C puro
     costume_textures.c                 plugin: ganchos de PAC dos dois lados; costume_textures_recipe.h é gerado (docs/COSTUME_TEXTURES.md)

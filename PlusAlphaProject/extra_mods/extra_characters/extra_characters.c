@@ -20,7 +20,8 @@
  *   - sagat/sagat_moves.c         Sagat's throws, specials, supers and ball shock sphere;
  *   - sagat/sagat_voice.c         Sagat's sound bank, voice and pain lines;
  *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport and air Hadouken;
- *   - fighter_names/fighter_names.c  fight HUD name sprites.
+ *   - fighter_names/fighter_names.c  fight HUD name sprites;
+ *   - command_list/command_list.c    move lists of the pause menu.
  *
  * Everything the plugin writes is listed in the *_recipe.h headers of those
  * folders, generated and checked by tools/evil_sakura_recipe.py,
@@ -262,4 +263,5 @@ PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     hayate_register(id);                 /* the same sites on his side, plus packet room and Hokuto's trousers */
     blanka_register(id);                 /* Hayate's sites on C. Jack's side, without the trousers */
     fighter_names_register(id);          /* HUD name sprite u1, v1, u2, v2 */
+    command_list_register(id);           /* Command List: list pointer, title pointer (twice) */
 }

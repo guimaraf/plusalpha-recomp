@@ -14,7 +14,7 @@ A Evil Sakura tem:
 - **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
 - **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela, com a voz `0x18`. Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
 - **normais trocados**: chute fraco em pé com a `0x201` do banco comum (2026-12-18), chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
-- o **fim do especial secreto** (nível 3, `LP LP 6 LK HP`) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
+- o **fim do especial secreto** (Shungoku-Satsu, `LP LP 6 LK HP`; gasta uma barra) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
 
@@ -211,6 +211,10 @@ Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos
 
 - Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `extra_mods/extra_characters/fighter_names/fighter_names_recipe.h` (usado por `fighter_names.c`) e `check` confere formato e paleta.
 - Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
+
+### Folha de golpes (2026-12-25)
+
+A Command List da pausa mostra o título e os golpes dela, com teleporte, Hadouken no ar e Shakunetsu. Ver [FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md).
 
 ## Trabalho futuro
 

@@ -575,6 +575,10 @@ python tools/sagat_texture_recipe.py preview <pasta>    # PNGs da textura final 
 - **Dependentes:** o cabeçalho de textura não entra nas imagens de variantes nativas (`xc_variant_images.py` só lê as receitas de overlay), então `aot/gen_profile.py` não precisa ser refeito. A build precisa recompilar `sagat_model.c` e `sagat_texture.c` (código C do plugin).
 - **Pendente:** build e teste no jogo (rostos, torso e as três roupas, contador `sagat.texture_applied`).
 
+### Folha de golpes (2026-12-25)
+
+A Command List da pausa mostra o título e os golpes do Sagat, com os comandos do port. Ver [FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md).
+
 ## Fatos úteis sobre o EX2
 
 - **Código do EX2 recompilado:** o código C gerado do port do EX2 cobre só o executável (a partir de `0x80130000`), e o arquivo de símbolos tem um único nome. Os golpes ficam nos overlays `OVL/PLxx_1.OVL`, carregados em `0x8002C000`, fora desse código.

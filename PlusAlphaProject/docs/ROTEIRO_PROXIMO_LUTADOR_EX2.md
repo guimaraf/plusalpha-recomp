@@ -22,6 +22,7 @@ Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_S
 | Mecanismo de receitas e blocos de overlay (tradução MIPS do EX2 para o α, guardas, `check`, cabeçalho gerado só com palavras) | `tools/sagat_{throw,special,super,voice}_recipe.py` (cada uma gera um `*_recipe.h`) |
 | Vozes (banco `PLSND/PxxS.PAC` e linhas de voz e de dor) | `ex2_voice` em `ex2_fighter.c`, `sagat_voice.c`, `tools/sagat_voice_recipe.py` |
 | Nome na luta (sprite 48x8 do atlas de efeitos) | `tools/fighter_names/`, `tools/fighter_names_recipe.py` |
+| Folha de golpes da pausa (texto e ícones do próprio jogo) | `tools/command_list_recipe.py`, `command_list/command_list.c`; receita em [FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md) |
 | Núcleo do mod, seleção por Select e despacho dos passos de carga | `extra_mods/extra_characters/extra_characters.c` / `.h` |
 | Teste de overlay por simulador MIPS | `tools/tests/mips_sim.py` |
 | Tradução das rotinas do overlay do EX2 (feita para o Hayate) | `tools/ex2_translate.py` e o motor comum `tools/ex2_moves_recipe.py`; exemplos de uso: `tools/hayate_moves_recipe.py` e `tools/blanka_moves_recipe.py` |
@@ -162,7 +163,14 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 - **Verificar:** `check`; testes; `mod_instruction_sites` em `game.toml` atualizado (o código gerado precisa ser regenerado); contadores de voz (`voice_unmapped` deve ficar em 0); teste manual de vozes de cada golpe, vitória, provocação e dor.
 - **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; vitória e provocação do hospedeiro ficam mudas se o EX2 não as tem; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
 
-### 12. Textura própria (opcional)
+### 12. Folha de golpes (obrigatório)
+
+- **O que é:** a Command List da pausa com o título, os nomes e os comandos do lutador novo. Sem ela, aparece a folha do dono da casa.
+- **Ferramenta:** `tools/command_list_recipe.py`; passo a passo em [FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md). São um bloco de texto em `FIGHTERS` e duas linhas em `command_list.c`.
+- **Quando:** depois dos links aprovados, com os comandos que ficaram no port (não os da folha do jogo de origem).
+- **Verificar:** `check`; `test_command_list_recipe`; no jogo, todas as páginas nos dois lados e o dono da casa normal com a folha dele.
+
+### 13. Textura própria (opcional)
 
 - **Ferramenta:** `tools/sagat_texture_recipe.py` (`import`/`check`/`header`/`preview`) é o molde: PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `<lutador>_texture.c` aplica no jogo com a mesma guarda, e a paridade entra em `test_ex2_fighter_parity`. Guia: "Textura própria do Sagat" em `IMPORTAR_LUTADOR_EX2.md`.
 
