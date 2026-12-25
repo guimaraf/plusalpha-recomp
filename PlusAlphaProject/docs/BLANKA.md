@@ -176,7 +176,7 @@ O Plus Alpha dá em geral 2 a 4 pontos a mais por acerto, com qualquer lutador: 
 - Blanka no lado 2 e Blanka contra Blanka: mesmos golpes, arremesso com 50 dos dois lados.
 - C. Jack normal (roupa 3) contra o Blanka: golpes, supers e a skin dele continuam certos.
 - Nocaute dado e sofrido, pose de vitória e round seguinte.
-- Nenhum trecho do overlay interpretado, no lado 1.
+- Nenhum trecho do overlay interpretado, nos dois lados ([NATIVO_VARIANTES.md](NATIVO_VARIANTES.md)).
 - Depois do refinamento: arremessos com soco e com chute, a queda, nocaute pelos arremessos e pelo Jungle Beat, e os links da
   tabela.
 

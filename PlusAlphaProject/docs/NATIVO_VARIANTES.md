@@ -71,7 +71,9 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 - Versus no monitor 1, Hayate no lado 1 contra o Ryu: **0 PCs interpretados** nas janelas dos overlays de lutador. O roteiro teve
   Hisen-Zan → Tsumujikagero, Kamaitachi → Resshin, Raizan-Sho → Resshin, Oborozuki, Shiraha-Tenjin, Guard Break, arremesso e
   Orochi-Fujin completo.
-- Não medidos nesse roteiro: o lado 2 (a imagem é compilada do mesmo jeito) e o arremesso aéreo.
+- **Lado 2 (medido em 2026-12-25, `build-auto-blanka`):** Hayate no lado 2 contra o Ryu, 74 passos, **0 PCs interpretados** na janela
+  do overlay. Entraram os normais, os especiais nas três forças, os quatro supers, o Orochi-Fujin completo, o Guard Break, os arremessos
+  e o Kagura-Houzan (arremesso aéreo).
 
 ## Blanka (2026-12-25, build `build-auto-blanka`)
 
@@ -79,6 +81,8 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 - Primeira medida: 1 PC interpretado por lado (`0x8004A338` e `0x80093D38`), a cauda comum das rotinas que traduzem o id da
   animação. Elas chegavam lá por `beq zero,zero`, que passa por cima de outras rotinas e não declara entrada. Com `j`, o
   gerador declara a cauda e ela roda nativa.
+- **Lado 2 (medido em 2026-12-25, depois da correção):** Blanka no lado 2 contra o Ryu, 70 passos, **0 PCs interpretados** na janela do
+  overlay. Entraram os normais, os especiais nas três forças, os quatro supers, os dois arremessos, o Guard Break e os links.
 - **Regra para receitas novas:** desvio para uma cauda comum fora da própria rotina se faz com `j`, nunca com `beq`.
 
 ## Distribuição
