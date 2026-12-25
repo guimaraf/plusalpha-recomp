@@ -2,7 +2,9 @@
 
 O Sagat (primeiro lutador importado do EX2 Plus para o EX Plus Alpha) foi **concluído em 2026-12-17**: modelo, correção do modelo, animações, normais, colisores, combos, arremessos, especiais, supers, Tiger Storm (nível 3), movimentação, vozes e nome na luta. O mini-jogo de timing do Tiger Storm foi descartado.
 
-Este roteiro serve para um segundo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
+O segundo foi o **Hayate**, no slot da Hokuto, concluído em 2026-12-25 ([HAYATE.md](HAYATE.md)). Ele trouxe ferramentas que o Sagat não tinha: tradução automática das rotinas do EX2 (`tools/ex2_translate.py`) e o robô de golpes (`tools/xc_probe.py`).
+
+Este roteiro serve para o próximo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
 
 Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_SAKURA.md](EVIL_SAKURA.md) (variante com Select), `extra_mods/README.md` (pastas e ligações de um personagem novo).
 
@@ -20,6 +22,8 @@ Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_S
 | Nome na luta (sprite 48x8 do atlas de efeitos) | `tools/fighter_names/`, `tools/fighter_names_recipe.py` |
 | Núcleo do mod, seleção por Select e despacho dos passos de carga | `extra_mods/extra_characters/extra_characters.c` / `.h` |
 | Teste de overlay por simulador MIPS | `tools/tests/mips_sim.py` |
+| Tradução das rotinas do overlay do EX2 (feita para o Hayate) | `tools/ex2_translate.py`; exemplo de uso em `tools/hayate_moves_recipe.py` |
+| Robô de golpes: entra no Versus, executa um roteiro, mede dano, barra e estados | `tools/xc_probe.py` |
 
 | Próprio de cada lutador (decidir e escrever de novo) | Onde aparece |
 |---|---|
@@ -33,7 +37,7 @@ Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_S
 
 ## Ordem do trabalho
 
-Esta foi a ordem que deu certo no Sagat: **normais e colisores, tempos, especiais, supers, nível 3, movimentação, vozes** (o nome na luta entrou junto das vozes). Nos itens abaixo, a coluna "verificar" soma o que existe de cada etapa; o teste manual do usuário fecha cada uma.
+Esta foi a ordem que deu certo no Sagat: **normais e colisores, tempos, especiais, supers, nível 3, links, movimentação, vozes** (o nome na luta entrou junto das vozes). Nos itens abaixo, a coluna "verificar" soma o que existe de cada etapa; o teste manual do usuário fecha cada uma.
 
 ### 0. Decidir (antes de qualquer arquivo)
 
@@ -89,17 +93,62 @@ Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "L
 
 Fazer só depois de supers aprovados. Se o golpe pede um objeto do hospedeiro (o Tiger Storm usou o projétil tipo 6 do Shinku-Hado do Ryu), **ler o handler antes** (ver "Lições aprendidas"). Sem mini-jogo: o do Tiger Storm foi descartado.
 
-### 9. Movimentação
+### 9. Links e cancelamentos (obrigatório)
+
+**Regra do usuário (2026-12-25): todo lutador adaptado tem os links conferidos na própria adaptação.** Não espere o teste manual para descobrir. Aconteceu nos dois: no Sagat, a janela de um golpe; no Hayate, nenhum super cancelava nada, embora cada golpe sozinho estivesse certo.
+
+"Links" aqui é toda passagem de um golpe para outro. Confira cada linha no EX2 (código da decisão) e no jogo (robô):
+
+| De | Para | O que conferir |
+|---|---|---|
+| normal | outro normal | cadeias da tabela de continuação (`0x8015D584`) |
+| normal | especial | limite 6 da permissão |
+| normal | super | limite do EX2 (`0x11` no Hayate) |
+| especial | super | cada especial com cada super; no chão, na subida, no ar e ao pousar |
+| super | outro super | nos dois sentidos, e o nível 3 a partir de especial |
+| golpe defendido | super | tem de cancelar |
+| golpe no vazio | super | não pode cancelar |
+
+Faça também a emenda curta (236 + soco, 236 + chute vira super), as três forças e os dois lados da tela.
+
+**Como o motor do α decide** (`0x8015D718`, a permissão; `a1` = limite, `a2` = estado pedido):
+
+- A partir de um normal (modo `0x12`): aceita se `+0x1521 & 0x7F` ≤ limite. O contador começa em 0 com o golpe e para durante a pausa do acerto.
+- A partir de especial ou super (modo `0x13`): só com o limite `0xF` ou `0x63`; o contador tem de ser pelo menos `0xB`, o estado tem de ser outro e o golpe tem de ter acertado (`+0x70 & 0x4000`).
+- A marca `0x4000` vem do registro do golpe (`+0xC`, com o bit `0x20` desligado). Se o golpe do EX2 tem a marca, o convertido também precisa ter; se não tem (Orochi-Fujin), o golpe não cancela mesmo.
+
+**Os três erros já cometidos, para procurar primeiro:**
+
+1. Copiar o limite do EX2 para os supers. O EX2 usa `0x11` e o α recusa esse valor no modo `0x13`: peça `0xF`.
+2. Pular o combinador (`0x8015830C`) quando o lutador está no ar ou no chão. Ele anda uma direção por quadro e tem de rodar em todos os quadros; o teste de chão ou ar vem depois dele. Senão, o comando começado no chão se perde ao subir.
+3. Zerar os contadores dos supers em qualquer comando. Zere só o que o EX2 zera.
+
+**Verificar:**
+
+- **Teste de receita:** use como molde `test_a_super_cancels_specials_and_other_supers` (roda a permissão real do executável), `test_every_command_is_read_on_the_ground_and_in_the_air` e `test_only_a_super_clears_a_half_done_super`, em `tools/tests/test_hayate_moves_recipe.py`.
+- **Robô:** `python tools/xc_probe.py --build-dir <build> --p1 <lutador> --p2 0C --out <pasta> --script <roteiro.json>`, com passos no estado `"barra"`. O link saiu se, em `passos/*.json`, o `modo` 19 (`0x13`) troca de `estado` sem passar pela postura e a barra desce.
+
+  ```json
+  [{"nome": "hisen_tsumuji", "estado": "barra", "dist": 170, "quadros": 230,
+    "p1": [[6,[],2],[2,[],2],[3,[],1],[3,["HP"],4], [5,[],12],
+           [2,[],2],[1,[],2],[4,[],2],[2,[],2],[1,[],2],[4,[],1],[4,["HP"],4]]}]
+  ```
+
+- **Se um link não sair no robô, descarte o robô antes de culpar o jogo.** O botão pode ter caído antes do acerto ou durante a parada do super; uma direção de 2 quadros pode se perder (use 4); entre uma direção e outra há no máximo 10 quadros. Compare com o mesmo comando feito parado: foi assim que o erro 2 apareceu.
+- **Registre** no documento do lutador uma tabela "de, para, quando", como em [HAYATE.md](HAYATE.md), "Cancelamentos".
+- **Teste manual:** o usuário fecha esta etapa, como as outras.
+
+### 10. Movimentação
 
 Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as que diferem. Guarda por idempotência. Guia, "Movimentação". Teste: `tools/tests/test_sagat_motion.py` como molde.
 
-### 10. Vozes e nome na luta
+### 11. Vozes e nome na luta
 
 - **Ferramenta:** `ex2_voice` (`ex2_fighter.c`), `<lutador>_voice.c`, `tools/<lutador>_voice_recipe.py` (a auditoria do `check` exige que cada `jal 0x80168788` do disco esteja numa tabela); `fighter_names_recipe.py` e o PNG em `tools/fighter_names/`.
 - **Verificar:** `check`; testes; `mod_instruction_sites` em `game.toml` atualizado (o código gerado precisa ser regenerado); contadores de voz (`voice_unmapped` deve ficar em 0); teste manual de vozes de cada golpe, vitória, provocação e dor.
 - **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; vitória e provocação do hospedeiro ficam mudas se o EX2 não as tem; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
 
-### 11. Textura própria (opcional)
+### 12. Textura própria (opcional)
 
 - **Ferramenta:** `tools/sagat_texture_recipe.py` (`import`/`check`/`header`/`preview`) é o molde: PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `<lutador>_texture.c` aplica no jogo com a mesma guarda, e a paridade entra em `test_ex2_fighter_parity`. Guia: "Textura própria do Sagat" em `IMPORTAR_LUTADOR_EX2.md`.
 

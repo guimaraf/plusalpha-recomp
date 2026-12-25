@@ -7,10 +7,10 @@ round e da luta (vitória e nocaute). A cada quadro le, do historico da porta de
 rotacao dos dois lutadores. Usa so entrada de controle e savestates da propria sessao; o memory card e
 uma copia, como em overlay_sweep.py.
 
-  python record_moves.py --build-dir build-auto-20261215-152207 --chars 0C
-  python record_moves.py --build-dir build-auto-20261215-152207 --chars all      (os 26, a Evil Sakura e, com o
+  python record_moves.py --build-dir <build> --chars 0C
+  python record_moves.py --build-dir <build> --chars all      (os 26, a Evil Sakura e, com o
                                                                                   disco do EX2, o Sagat)
-  python record_moves.py --build-dir build-auto-20261215-152207 --chars "19E,0CS"
+  python record_moves.py --build-dir <build> --chars "19E,0CS"
                                                       (19E = Evil Sakura, 0CS = Sagat no slot do Ryu; as duas
                                                        variantes entram pelo Select e o mod precisa estar ligado)
 

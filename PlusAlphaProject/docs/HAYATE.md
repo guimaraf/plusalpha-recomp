@@ -1,5 +1,7 @@
 # Hayate no EX Plus Alpha
 
+> **Concluído em 2026-12-25.** Golpes, links, supers, nível 3, dano e arremessos (chão e ar) aprovados no teste manual do usuário.
+
 Segundo lutador importado do Street Fighter EX2 Plus (id `0x1E`). Entra no slot da **Hokuto normal** (`0x01`), segurando
 Select, só no Versus offline e com o disco do EX2 do próprio jogador (mesmo recurso `ex2-disc` do Sagat). A Hokuto normal e
 a Bloody Hokuto (`0x13`) não mudam.
@@ -25,6 +27,17 @@ O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e e
 
 O Shiraha-Tenjin e o Orochi-Fujin atacam sozinhos no fim da espera mesmo sem pegar nada, como no EX2. A sequência longa do
 Orochi-Fujin só sai quando ele pega um ataque.
+
+## Kagura-Houzan (arremesso aéreo)
+
+As condições são as do EX2 (`0x8002DAB4..0x8002DB44`): MP ou HP no ar com frente, trás, baixo ou diagonal; adversário no ar;
+Hayate a mais de 256 unidades do chão; e o adversário à frente dele, a até cerca de 128 unidades do ponto de agarre
+(`0x8015DE60`, alcance `0x120, 0x80, 0x80`).
+
+Medido no jogo (2026-12-25, 22 acertos em 32 tentativas): pega com distância horizontal de cerca de 210 a 300 e alturas parecidas, do meio da
+subida até logo depois do topo do pulo (quadros 14 a 32 de uns 45), nos dois lados, com os dois subindo quase juntos (até 6
+quadros de atraso ou 12 de avanço do adversário). Sai o soco comum quando o adversário está no chão, quando o Hayate está em cima
+dele (o adversário pulou 12 quadros depois), no fim da descida, sem direção ou só com cima.
 
 ## Cancelamentos
 
@@ -94,7 +107,6 @@ em `+0x1478` do lutador e zera a cada comando.
    passou a comparar com o número que o conversor grava; o teste de paridade confere.
 3. **Arremesso sem fim e Orochi-Fujin caindo através do chão:** a escala de tempo era lida do adversário, que não tem o campo.
    Quem está agarrado (modo `0x1D`) anda uma vez por quadro.
-
 4. **Supers que não cancelavam nada:** a decisão pedia ao motor o limite `0x11` do EX2, e o alpha só deixa um especial ou super
    virar super com `0xF` ou `0x63` (`0x8015D718`). A partir do modo `0x13` ela agora pede `0xF`. Além disso, todo comando zerava
    os contadores dos supers; no EX2 só o Resshin e o Raizan zeram, um o do outro.

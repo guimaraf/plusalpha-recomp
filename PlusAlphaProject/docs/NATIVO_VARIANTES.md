@@ -1,4 +1,4 @@
-# Variantes nativas dos lutadores modificados (Sagat e Evil Sakura)
+# Variantes nativas dos lutadores modificados (Sagat, Evil Sakura e Hayate)
 
 Em 2026-12-18, o código que o mod Extra Characters grava nos overlays de lutador passou a rodar compilado (AOT), e não mais no interpretador.
 
@@ -7,7 +7,8 @@ Em 2026-12-18, o código que o mod Extra Characters grava nos overlays de lutado
 O plugin grava código nos overlays do lutador, na RAM, logo depois de o overlay ser lido do disco (gancho `0x8018ED60`):
 
 - o Sagat, no overlay do Ryu (`PL0C`);
-- a Evil Sakura, no overlay da Sakura (`PL19`).
+- a Evil Sakura, no overlay da Sakura (`PL19`);
+- o Hayate, no overlay da Hokuto (`PL01`), desde 2026-12-25.
 
 Ele grava nos lados 1 (`0x80043000`) e 2 (`0x8008CA00`).
 
@@ -63,12 +64,20 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
   - `mod_counters` sem `*_guard` nem `*_mismatch`.
 - **Evidências (fora do Git):** `.tmp/claude/nativo/ev4-a`, `ev4-b` e `ev4-c` (arquivos `medicao.json` e capturas).
 
+## Hayate (2026-12-25, build `build-auto-hayate`)
+
+- O perfil passou de 63 para 65 registros, com `HAYATE_1.bin` e `HAYATE_2.bin` (115 entradas cada).
+- Versus no monitor 1, Hayate no lado 1 contra o Ryu: **0 PCs interpretados** nas janelas dos overlays de lutador. O roteiro teve
+  Hisen-Zan → Tsumujikagero, Kamaitachi → Resshin, Raizan-Sho → Resshin, Oborozuki, Shiraha-Tenjin, Guard Break, arremesso e
+  Orochi-Fujin completo.
+- Não medidos nesse roteiro: o lado 2 (a imagem é compilada do mesmo jeito) e o arremesso aéreo.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
 
 - o disco do Plus Alpha;
-- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat.
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat e o Hayate.
 
 Nenhum dado do EX2 é distribuído.
 

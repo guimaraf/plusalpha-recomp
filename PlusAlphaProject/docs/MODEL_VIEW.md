@@ -106,9 +106,9 @@ As ações vêm de uma gravação feita no jogo, uma vez, por um robô:
 
 ```
 cd PlusAlphaProject
-python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars all
-python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars "0C,19E"
-python tools/model_view/record_moves.py --build-dir build-auto-20261215-152207 --chars "19E,0CS"
+python tools/model_view/record_moves.py --build-dir <build> --chars all
+python tools/model_view/record_moves.py --build-dir <build> --chars "0C,19E"
+python tools/model_view/record_moves.py --build-dir <build> --chars "19E,0CS"
 ```
 
 No PowerShell, passe a lista **entre aspas**: sem elas, `07` vira `7`, `0D` vira `0` (sufixo decimal) e `19E` vira `19` (notação científica).

@@ -6,7 +6,7 @@ dois lados humanos (variantes pelo Select), salva o savestate "luta" e o "barra"
 escritas na RAM) e executa os passos do roteiro. Por quadro e dos dois lados grava animacao, quadro, modo,
 estado, subestado, x, y, vida e barra; tira fotos; e no fim escreve resumo.json.
 
-  python tools/xc_probe.py --build-dir build-auto-20261215-152207 --p1 01H --p2 0C --out <pasta> --moves --mosaic
+  python tools/xc_probe.py --build-dir <build> --p1 01H --p2 0C --out <pasta> --moves --mosaic
   python tools/xc_probe.py --build-dir ... --p1 0CS --p2 01 --out <pasta> --script roteiro.json [--keep-open]
   python tools/xc_probe.py --mosaic --out <pasta>             (so refaz o contato a partir das fotos)
 

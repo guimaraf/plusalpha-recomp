@@ -12,10 +12,13 @@ extra_mods/
     extra_characters.c / .h            núcleo: seleção (Select + confirmar), variante por lado, despacho dos passos
                                        de carga (PAC e overlay), reset na ativação e o único PSX_MOD_CONSTRUCTOR;
                                        o .h é a interface interna compartilhada
-    ex2/ex2_fighter.c / .h             conversor de um lutador do EX2 em PAC do alpha (usado pelo Sagat)
+    ex2/ex2_fighter.c / .h             conversor de um lutador do EX2 em PAC do alpha (usado pelo Sagat e pelo Hayate)
+    ex2/ex2_side.c / .h                o que os lutadores do EX2 têm em comum em tempo de execução (esqueleto, pele, animações, poses)
     sagat/                             sagat_model.c (PAC, esqueleto, pele, animações), sagat_moves.c (arremessos,
                                        especiais, supers, esfera de choque), sagat_voice.c (voz), sagat.h (interno)
                                        e as receitas sagat_*_recipe.h + sagat_ball_shock.h
+    hayate/                            hayate_model.c (PAC, esqueleto, espadas), hayate_moves.c + hayate_moves_recipe.h (golpes,
+                                       teto do Orochi-Fujin), hayate_effects.c (ondas e rastro), hayate_voice.c (voz), hayate.h; docs/HAYATE.md
     evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
   costume_textures/                    plugin explusalpha.costumes (pacote Extra Skins): troca a textura de uma roupa por um PNG pintado (hoje: C. Jack, roupa 3)
@@ -35,7 +38,8 @@ Os `*_recipe.h` são gerados e conferidos por `tools/*_recipe.py` (o destino pad
 
 ## Como adicionar um personagem novo
 
-Roteiro completo para importar um lutador do EX2 (ordem do trabalho, genérico x próprio, lições do Sagat): `docs/ROTEIRO_PROXIMO_LUTADOR_EX2.md`.
+Roteiro completo para importar um lutador do EX2 (ordem do trabalho, genérico x próprio, lições do Sagat e do Hayate): `docs/ROTEIRO_PROXIMO_LUTADOR_EX2.md`. A conferência dos links (golpe em golpe, golpe em super,
+super em super) é etapa obrigatória dele.
 
 1. Crie `extra_characters/<lutador>/` com `<lutador>.c` (e `.h` interno e receitas, se precisar). O que fica num só
    arquivo continua `static`; o que cruza arquivos leva o prefixo do personagem e vai declarado no `.h`.
