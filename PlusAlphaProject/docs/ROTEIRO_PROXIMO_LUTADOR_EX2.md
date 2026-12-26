@@ -181,7 +181,7 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 - **Objetivo:** o painel do Versus mostra o rosto e o nome do lutador enquanto Select está segurado.
 - **Ferramenta:** `tools/select_faces_recipe.py`; passo a passo em [ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md), "Lutador novo".
 - **Arte:** o dono do projeto entrega o PNG de 48x30, que parece esticado no arquivo e aparece quadrado (30x30) no jogo.
-- **Atenção:** a fonte da tela não tem `Q V W X`; o nome cabe em 128 pixels.
+- **Atenção:** a fonte da tela não tem `Q V W X`, que já estão cadastradas como desenho; o nome cabe em 128 pixels.
 
 ### Ritmo de cada etapa
 

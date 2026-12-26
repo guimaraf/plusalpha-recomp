@@ -29,7 +29,7 @@ O painel de cada lado é refeito a cada quadro por `0x8017A79C` (`s2` = painel, 
 `extra_mods/extra_characters/select_faces/select_faces.c` envia a arte à VRAM e troca página de textura, u/v e, no nome, a largura. O jogo só escreve a página de textura ao montar a tela; por isso o plugin a devolve quando o lado volta a um lutador comum.
 
 - **VRAM:** um canto de 64x48 por lado, que a seleção não lê: `(832,464)`, logo abaixo do atlas da HUD, e `(960,464)`, na seção 7 de `TEX/EFFT.PAC`, reenviada antes de cada luta. Rosto em 15 bits (sem paleta), 50x30 com uma coluna de folga de cada lado; nome em 4 bits, 17 linhas, com a paleta da fonte.
-- **Nomes:** montados na hora com as letras da fonte da própria tela, lida de `SEL2/CS_SEL.TIM` no disco do jogador. A receita guarda só a posição de cada letra, linha a linha. Largura máxima de 128 pixels.
+- **Nomes:** montados na hora com as letras da fonte da própria tela, lida de `SEL2/CS_SEL.TIM` no disco do jogador. A receita guarda só a posição de cada letra, linha a linha. As que a fonte não tem (`Q V W X`) são desenho do dono do projeto e vão inteiras na receita (`DRAWN`, `sf_art_*`). Largura máxima de 128 pixels.
 - **Base dos rostos:** a miniatura 36x36 de `SEL2/SELFACE.TIM` do disco do EX2 (Sagat, Hayate, Blanka) e a Sakura de `SEL2/BO_DEC.TIM`, escurecida, para a Evil Sakura. Python e C fazem a mesma conta, inteira.
 - **Envio:** quando o lado passa a mostrar outra variante, quando a tela volta a ser montada e depois de carregar um savestate.
 - **Contadores:** `faces.sent`, `faces.names_sent`, `faces.failed` (deve ficar ausente). Se um arquivo não puder ser lido, a parte correspondente fica com a arte original.
@@ -60,9 +60,11 @@ Um lutador que não venha do EX2 precisa de um ramo próprio em `base_face` e em
 
 **2. Letras do nome**
 
-- Já cadastradas: `A B E G H K L N S T Y` e o ponto.
-- Existem na fonte e podem ser somadas a `GLYPHS`: `C D F I J M O P R U Z` e o hífen, tiradas dos nomes do jogo (`CHUN-LI`, `ZANGIEF`, `M.BISON`, `DARUN`, `PULLUM`...). Informe a célula `(u, v)` do nome e as colunas aproximadas de corte; a ferramenta acha a costura exata. Prefira letras na ponta de um nome, que têm um lado já livre.
-- **Não existem na fonte:** `Q V W X`. Vega e Vulcano, por exemplo, precisam de um V desenhado, o que a ferramenta ainda não faz.
+- Já cadastradas da fonte (`GLYPHS`): `A B C E G H I K L N O R S T U Y` e o ponto.
+- Já cadastradas como desenho (`DRAWN`): `Q V W X`, que a fonte não tem.
+- Existem na fonte e podem ser somadas a `GLYPHS`: `D F J M P Z` e o hífen, tiradas dos nomes do jogo (`DARUN`, `ZANGIEF`, `C.JACK`, `M.BISON`, `PULLUM`...). Informe a célula `(u, v)` do nome e as colunas aproximadas de corte; a ferramenta acha a costura exata. Prefira letras na ponta de um nome, que têm um lado já livre, e olhe o `preview`: um corte errado traz um pedaço da letra vizinha.
+- Os nomes dos lutadores da Arika que faltam do EX2 (NANASE, SHARON, VULCANO, AREA, S.GEIST) já podem ser escritos sem letra nova.
+- Letra desenhada nova: 16 linhas de texto em `DRAWN`, até 24 colunas, com `#` no miolo e `+` ou `-` para suavizar a borda. Sem sombra, que é calculada na hora. A fonte tem traço vertical de 5 a 6 pixels, letras de 15 a 17 (W com 22) e inclinação de 3 pixels do pé ao topo.
 - Largura máxima: 128 pixels, de 7 a 8 letras. Nome maior: abreviar, como em `E.SAKURA`.
 
 **3. Rosto**

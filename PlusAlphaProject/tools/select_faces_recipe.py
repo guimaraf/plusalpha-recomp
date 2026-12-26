@@ -6,7 +6,8 @@ celula. O rosto e um sprite de 48x30 pixels e o nome um sprite de 20 linhas na f
 (`extra_mods/extra_characters/select_faces/select_faces.c`) aponta os dois para arte enviada a um canto livre da VRAM.
 
 - **Nomes:** montados no jogo com as letras do atlas de nomes do disco do jogador (`SEL2/CS_SEL.TIM`). A receita guarda
-  so as posicoes: de onde sai cada letra, linha a linha, e onde ela entra no nome.
+  so as posicoes: de onde sai cada letra, linha a linha, e onde ela entra no nome. Q, V, W e X nao existem no atlas:
+  sao desenho do dono do projeto e vao inteiras na receita (`DRAWN`).
 - **Rostos:** a base vem dos discos do jogador (miniatura do EX2 para Sagat, Hayate e Blanka; a Sakura escurecida para a
   Evil Sakura). O dono do projeto edita o PNG exportado e `import` guarda em `tools/select_faces_edits.json` so os
   pixels que mudaram. O rosto deve olhar para a ESQUERDA: o jogo espelha o do lado 1. A tela tem 512 pixels de
@@ -54,7 +55,86 @@ GLYPHS = {
     "E": (100, 120, 59, None), "H": (100, 0, 20, 35), "Y": (0, 200, 43, 57), "B": (0, 80, None, 32),
     "L": (0, 80, 32, 45), "N": (0, 220, 56, None), "K": (0, 220, None, 41), ".": (0, 20, 24, 28),
     "SAKURA": (0, 60, None, None),
+    "C": (100, 0, None, 19), "I": (0, 140, 69, None), "O": (0, 160, 73, None), "R": (0, 200, None, 43),
+    "U": (0, 200, 57, None),
 }
+# Letras que a fonte do jogo nao tem, desenhadas pelo dono do projeto: linhas 1..16, "#" = 15, "+" = 14, "-" = 13.
+TONES = {" ": 0, "-": 13, "+": 14, "#": 15}
+DRAWN = {
+    "Q": (
+        "      +#######+",
+        "    -##########+",
+        "   +############-",
+        "   #############+",
+        "  +#####   +#####",
+        "  #####     #####",
+        "  #####     #####",
+        "  ####+    -####+",
+        " -####-    +####-",
+        " +####     #####",
+        " ##### +#######+",
+        " #####  +######",
+        " #####+--#####+",
+        " -############",
+        "  +#############",
+        "   -######+ +#####",
+    ),
+    "V": (
+        "#####      +#####",
+        "#####      #####+",
+        "#####     +#####",
+        "#####     #####-",
+        "#####    +#####",
+        "#####    #####-",
+        "#####+  +#####",
+        "+####+  #####-",
+        "-####+ +#####",
+        " ##### #####-",
+        " ##########+",
+        " ##########",
+        " #########-",
+        " ########+",
+        " ########",
+        " +######-",
+    ),
+    "W": (
+        "#####   #####    #####",
+        "#####   #####   +####+",
+        "#####  +#####   #####-",
+        "#####  ######   #####",
+        "#####  ######  +####+",
+        "##### +######  #####-",
+        "##### ####### -#####",
+        "#####-####### +####+",
+        "#####+#######-#####",
+        "############+#####+",
+        "####### ##########",
+        "######+ #########+",
+        "######- #########",
+        "######  +#######+",
+        "#####+  +#######",
+        "#####   +######-",
+    ),
+    "X": (
+        "   +#####   #####+",
+        "    #####  +#####",
+        "    #####+ #####-",
+        "    -##########+",
+        "     #########",
+        "     +#######-",
+        "      ######+",
+        "      ######",
+        "      ######",
+        "     +######",
+        "     #######+",
+        "    #########",
+        "   +#########-",
+        "  +##### #####",
+        " -#####  +####+",
+        " #####+   #####",
+    ),
+}
+ART_W = 24                                                 # colunas guardadas por letra desenhada
 # nome -> [(letra, ajuste em pixels da distancia para a letra anterior)]
 NAMES = {
     "esaku": [("E", 0), (".", 1), ("SAKURA", 1)],
@@ -102,8 +182,19 @@ def seam(font, u, v, column):
     return [column + d + slant(y) for d, y in zip(out, ys)]
 
 
+def glyph_index(font, key, x, row):
+    """Indice de cor da coluna x da letra na linha `row` (0..15), do atlas do disco ou do desenho."""
+    if key in DRAWN:
+        line = DRAWN[key][row]
+        return TONES[line[x]] if 0 <= x < len(line) else 0
+    u, v = GLYPHS[key][:2]
+    return font_index(font, u + x, v + ROW0 + row)
+
+
 def glyph_spans(font, key):
     """Por linha 1..16: (primeira coluna, fim) da tinta da letra dentro da celula; (0, 0) = linha vazia."""
+    if key in DRAWN:
+        return [(len(line) - len(line.lstrip()), len(line.rstrip())) for line in DRAWN[key]]
     u, v, left, right = GLYPHS[key]
     lo = seam(font, u, v, left) if left is not None else [0] * ROWS
     hi = seam(font, u, v, right) if right is not None else [100] * ROWS
@@ -132,10 +223,9 @@ def compose(font, name):
     items, width = layout(font, name)
     px = [[0] * width for _ in range(NAME_ROWS)]
     for key, dx in items:
-        u, v = GLYPHS[key][:2]
         for r, (a, b) in enumerate(glyph_spans(font, key)):
             for x in range(a, b):
-                k = font_index(font, u + x, v + ROW0 + r)
+                k = glyph_index(font, key, x, r)
                 if k >= INK and 0 <= x + dx < width:
                     px[r][x + dx] = max(px[r][x + dx], k)
     ink = [[p >= INK for p in row] for row in px]
@@ -257,14 +347,15 @@ def import_faces(src, folder):
 
 
 def emit_header(src):
-    font, edits, keys = src.font, load_edits(), list(GLYPHS)
+    font, edits, keys = src.font, load_edits(), list(GLYPHS) + list(DRAWN)
     out = ["/* Gerado por tools/select_faces_recipe.py: nao editar. */",
-           "/* Rosto e nome dos lutadores extras na selecao do Versus: posicoes das letras no atlas do disco do jogador e",
-           " * os pixels dos rostos que o dono do projeto mudou. Sem bytes do jogo. */",
+           "/* Rosto e nome dos lutadores extras na selecao do Versus: posicoes das letras no atlas do disco do jogador, as",
+           " * letras que a fonte nao tem e os pixels dos rostos, desenhados pelo dono do projeto. Sem bytes do jogo. */",
            "#ifndef SELECT_FACES_RECIPE_H", "#define SELECT_FACES_RECIPE_H", "", "#include <stdint.h>", "",
            f"#define SF_FACE_W {FACE_W}", f"#define SF_FACE_H {FACE_H}", f"#define SF_FONT_SIZE {FONT_SIZE}u",
            f"#define SF_FONT_PIXELS {FONT_PIXELS}u", f"#define SF_INK {INK}", f"#define SF_ROW0 {ROW0}",
            f"#define SF_GLYPH_ROWS {ROWS}", f"#define SF_NAME_ROWS {NAME_ROWS}", f"#define SF_NAME_W {NAME_W}",
+           f"#define SF_ART_W {ART_W}",
            f'#define SF_FONT_FILE "{FONT_FILE}"', f'#define SF_SAKURA_FILE "{SAKURA_FILE}"',
            f'#define SF_EX2_FILE "{EX2_FILE}"', f"#define SF_SAKURA_SIZE {SAKURA_SIZE}u",
            f"#define SF_SAKURA_CELL {SAKURA_CELL}u", f"#define SF_SAKURA_STRIDE {SAKURA_STRIDE}u",
@@ -272,13 +363,19 @@ def emit_header(src):
            f"#define SF_EX2_PIXELS {EX2_PIXELS}u", f"#define SF_EX2_STRIDE {EX2_STRIDE}u",
            f"#define SF_COUNT {len(FIGHTERS)}", f"#define SF_MAX_LETTERS {max(len(n) for n in NAMES.values())}", "",
            "enum { " + ", ".join(f"SF_{k.upper()}" for k in FIGHTERS) + " };", "",
-           "typedef struct { uint8_t u, v, span[SF_GLYPH_ROWS][2]; } SfGlyph;",
-           "typedef struct { uint8_t width, count; struct { uint8_t glyph; int8_t dx; } item[SF_MAX_LETTERS]; } SfName;", "",
-           f"static const SfGlyph sf_glyphs[{len(keys)}] = {{"]
+           "/* art: letra desenhada, indices de cor; 0 = a letra sai do atlas, na celula (u, v). */",
+           "typedef struct { uint8_t u, v, span[SF_GLYPH_ROWS][2]; const uint8_t (*art)[SF_ART_W]; } SfGlyph;",
+           "typedef struct { uint8_t width, count; struct { uint8_t glyph; int8_t dx; } item[SF_MAX_LETTERS]; } SfName;", ""]
+    for key in DRAWN:
+        out.append(f"static const uint8_t sf_art_{key.lower()}[SF_GLYPH_ROWS][SF_ART_W] = {{")
+        out += ["    {" + ",".join(str(TONES[c]) for c in line) + "}," for line in DRAWN[key]]
+        out.append("};")
+    out += ["", f"static const SfGlyph sf_glyphs[{len(keys)}] = {{"]
     for key in keys:
-        u, v = GLYPHS[key][:2]
+        u, v = (0, 0) if key in DRAWN else GLYPHS[key][:2]
+        art = f"sf_art_{key.lower()}" if key in DRAWN else "0"
         spans = ", ".join(f"{{{a},{b}}}" for a, b in glyph_spans(font, key))
-        out.append(f"    /* {key} */ {{{u}, {v}, {{{spans}}}}},")
+        out.append(f"    /* {key} */ {{{u}, {v}, {{{spans}}}, {art}}},")
     out += ["};", "", "static const SfName sf_names[SF_COUNT] = {"]
     for name in FIGHTERS:
         items, width = layout(font, name)

@@ -104,7 +104,15 @@ static int sf_face(uint32_t side, uint32_t who) {
     return sf_send(SF_PAGE(side) * 64u, SF_VRAM_Y, SF_FACE_PITCH, SF_FACE_H, out);
 }
 
-/* The name in the letters of the screen's own font, read from the player's disc. */
+/* Color index of a letter's column x, row r: from the font on the player's disc, or from the project's own drawing for
+ * the letters that font does not have. */
+static uint8_t sf_ink(const uint8_t* font, const SfGlyph* g, uint32_t x, uint32_t r) {
+    if (g->art) return g->art[r][x];
+    const uint32_t u = g->u + x, b = font[SF_FONT_PIXELS + (g->v + SF_ROW0 + r) * 128u + u / 2u];
+    return (uint8_t)(u & 1u ? b >> 4 : b & 15u);
+}
+
+/* The name in the letters of the screen's own font. */
 static int sf_name(uint32_t side, uint32_t who) {
     uint8_t px[SF_NAME_ROWS][SF_NAME_W], out[SF_NAME_ROWS * SF_NAME_PITCH];
     uint8_t* font = sf_file(SF_FONT_FILE, SF_FONT_SIZE);
@@ -115,8 +123,7 @@ static int sf_name(uint32_t side, uint32_t who) {
         const SfGlyph* g = &sf_glyphs[name->item[n].glyph];
         for (uint32_t r = 0; r < SF_GLYPH_ROWS; ++r)
             for (int32_t x = g->span[r][0]; x < g->span[r][1]; ++x) {
-                const uint32_t u = g->u + (uint32_t)x, b = font[SF_FONT_PIXELS + (g->v + SF_ROW0 + r) * 128u + u / 2u];
-                const uint8_t k = (uint8_t)(u & 1u ? b >> 4 : b & 15u);
+                const uint8_t k = sf_ink(font, g, (uint32_t)x, r);
                 const int32_t to = x + name->item[n].dx;
                 if (k >= SF_INK && to >= 0 && to < name->width && k > px[r][to]) px[r][to] = k;
             }
