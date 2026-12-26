@@ -12,7 +12,7 @@ python tools/select_faces_recipe.py header                            # regenera
 python tools/select_faces_recipe.py check
 ```
 
-- O PNG tem **48x30 pixels**, sem transparência. A tela tem 512 pixels de largura, então o rosto aparece **quadrado**: desenhe num quadrado e reduza para 48x30.
+- O PNG tem **48x30 pixels**, sem transparência, mas o quadro aparece na tela como **30x30**: o jogo desenha 512 pixels de largura em 4:3, e cada pixel fica com 62,5% da largura. Por isso o rosto certo parece **esticado na horizontal** no arquivo. Recorte a arte num quadrado e só então redimensione para 48x30, sem manter a proporção. Uma arte que parece normal em 48x30 sai espremida no jogo.
 - O rosto olha para a **esquerda**; o jogo espelha o do lado 1.
 - Não há limite de cores além dos 15 bits do PS1 (32 tons por canal).
 - Os PNGs exportados levam arte dos jogos: **não os inclua em commit** (`docs/textures/` fica dentro da pasta do projeto e o Git não a ignora). `tools/select_faces_edits.json` guarda só as diferenças em relação à base.
@@ -34,6 +34,57 @@ O painel de cada lado é refeito a cada quadro por `0x8017A79C` (`s2` = painel, 
 - **Envio:** quando o lado passa a mostrar outra variante, quando a tela volta a ser montada e depois de carregar um savestate.
 - **Contadores:** `faces.sent`, `faces.names_sent`, `faces.failed` (deve ficar ausente). Se um arquivo não puder ser lido, a parte correspondente fica com a arte original.
 
-## Lutador novo
+## Lutador novo: passo a passo
 
-Some o lutador, na ordem de `XC_*`, em `FIGHTERS`, `NAMES` e `EX2_CELLS` de `tools/select_faces_recipe.py`; se faltar uma letra, em `GLYPHS`. Depois, `header` e `preview` para conferir o espaçamento.
+Pré-requisito: o lutador já tem a sua variante em `extra_characters.h` (`XC_*`) e em `xc_variant_of`/`xc_id_of` de `extra_characters.c`. O índice do rosto é a posição no `enum`, então a ordem de `FIGHTERS` tem que ser a mesma (um teste confere).
+
+**1. Cadastrar em `tools/select_faces_recipe.py`**
+
+| Tabela | O que pôr |
+|---|---|
+| `FIGHTERS` | a chave do lutador, no fim, na ordem do `enum` |
+| `EX2_CELLS` | `(coluna, linha)` dele na grade abaixo, contando do zero |
+| `NAMES` | o nome, letra por letra; o número é o ajuste em pixels da distância para a letra anterior |
+| `GLYPHS` | só se faltar uma letra (passo 2) |
+
+Grade das miniaturas do EX2 (`SEL2/SELFACE.TIM`):
+
+| Linha | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| 0 | Kairi | Hokuto | Nanase | D. Dark | Pullum | Sharon |
+| 1 | Skullomania | Shadow Geist | Jack | Guile | Dhalsim | Garuda |
+| 2 | Ryu | Ken | Chun-Li | Zangief | Blanka | Vega |
+| 3 | M. Bison | Sagat | Darun | Vulcano | Area | Hayate |
+
+Um lutador que não venha do EX2 precisa de um ramo próprio em `base_face` e em `sf_base`, como o da Evil Sakura.
+
+**2. Letras do nome**
+
+- Já cadastradas: `A B E G H K L N S T Y` e o ponto.
+- Existem na fonte e podem ser somadas a `GLYPHS`: `C D F I J M O P R U Z` e o hífen, tiradas dos nomes do jogo (`CHUN-LI`, `ZANGIEF`, `M.BISON`, `DARUN`, `PULLUM`...). Informe a célula `(u, v)` do nome e as colunas aproximadas de corte; a ferramenta acha a costura exata. Prefira letras na ponta de um nome, que têm um lado já livre.
+- **Não existem na fonte:** `Q V W X`. Vega e Vulcano, por exemplo, precisam de um V desenhado, o que a ferramenta ainda não faz.
+- Largura máxima: 128 pixels, de 7 a 8 letras. Nome maior: abreviar, como em `E.SAKURA`.
+
+**3. Rosto**
+
+1. `export` para uma pasta nova dentro de `docs/textures/selecao/`: sai `rosto_<lutador>_48x30.png`.
+2. O dono do projeto faz a arte num **quadrado**, olhando para a esquerda, com o fundo verde-azulado dos rostos do jogo (por volta de RGB 0, 130, 132), e a redimensiona para **48x30 sem manter a proporção**.
+3. Salvar com o nome exportado e rodar `import` na pasta. Sem o PNG de um lutador, o rosto dele fica como está. A importação recusa outro tamanho e qualquer transparência, mesmo mínima nas bordas (sobra comum do redimensionamento): salve sem canal alfa.
+
+**4. Gerar e compilar**
+
+```
+python tools/select_faces_recipe.py preview ../.tmp/claude/nomes.png   # olhar o espaçamento das letras
+python tools/select_faces_recipe.py header
+python tools/select_faces_recipe.py check
+python -m unittest tools.tests.test_select_faces_recipe
+python tools/auto_session.py build --reuse-build <build-auto-em-uso>
+```
+
+**5. Conferir no jogo**
+
+- Os dois lados: rosto espelhado no lado 1, nome centralizado, moldura amarela.
+- Soltar Select: volta o lutador da célula. Confirmar: rosto e nome ficam até o carregamento.
+- Luta, revanche e volta por CHARACTER CHANGE: os nomes da HUD continuam certos.
+- `faces.failed` ausente nos contadores.
+- Teste manual do dono do projeto antes do commit.

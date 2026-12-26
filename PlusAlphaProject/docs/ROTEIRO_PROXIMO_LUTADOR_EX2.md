@@ -176,6 +176,13 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 - **Ferramenta:** `tools/ex2_texture_recipe.py` (`import`/`check`/`header`/`preview <lutador>`); lutador novo entra em `FIGHTERS` e em `EDITS` (`ex2_texture.py`). PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `ex2/ex2_texture.c` aplica no jogo com a mesma guarda (chamar no `finish` do lutador, antes de qualquer outra mudança no PAC), e a paridade entra em `test_ex2_pair_parity`. Guias: "Textura própria do Sagat" e "Textura própria do Hayate e do Blanka" em `IMPORTAR_LUTADOR_EX2.md`.
 - **Conferir:** se algum efeito do lutador envia pedaços da página original (o rosto do choque do Blanka), converter esse pedaço também; o corpo do lado 1 fica na página 8 da VRAM e o do lado 2 na 10.
 
+### 14. Rosto e nome na seleção
+
+- **Objetivo:** o painel do Versus mostra o rosto e o nome do lutador enquanto Select está segurado.
+- **Ferramenta:** `tools/select_faces_recipe.py`; passo a passo em [ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md), "Lutador novo".
+- **Arte:** o dono do projeto entrega o PNG de 48x30, que parece esticado no arquivo e aparece quadrado (30x30) no jogo.
+- **Atenção:** a fonte da tela não tem `Q V W X`; o nome cabe em 128 pixels.
+
 ### Ritmo de cada etapa
 
 1. Implementar, rodar `check` e os testes, `python aot/gen_profile.py` quando um `*_recipe.h` mudar (o código do lutador roda nativo por variantes geradas: [NATIVO_VARIANTES.md](NATIVO_VARIANTES.md); lutador novo precisa entrar no `tools/xc_variant_images.py`), e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).
