@@ -1,10 +1,12 @@
 """recomplauncher.json must only name mods, options and resources that ship."""
 import json
 from pathlib import Path
+import re
 import tomllib
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[2]
+LAUNCHER_H = PROJECT.parent / 'recomp-ui/src/recomp_launcher.h'
 
 
 class LauncherProfileTests(unittest.TestCase):
@@ -48,6 +50,31 @@ class LauncherProfileTests(unittest.TestCase):
                    if a.startswith('--mod=')}
         shipped = {(m['id'], f['id']) for m in self.manifests.values() for f in m['feature']}
         self.assertEqual(offered, shipped)
+
+    def test_launcher_shows_the_whole_description(self):
+        """The launcher copies each text into a fixed buffer and cuts the rest without notice."""
+        header = LAUNCHER_H.read_text(encoding='utf-8')
+        defines = dict(re.findall(r'#define (\w+) (\d+)', header))
+
+        def room(struct):
+            body = re.search(r'typedef struct %s \{(.*?)\} %s;' % (struct, struct), header, re.S).group(1)
+            size = re.search(r'char description\[(\w+)\]', body).group(1)
+            return int(defines.get(size, size))
+
+        for manifest in self.manifests.values():
+            texts = [('RecompLauncherCModPackage', manifest)]
+            for key in ('feature', 'option', 'resource'):
+                texts += [('RecompLauncherCMod' + key.capitalize(), e) for e in manifest.get(key, [])]
+            for struct, entry in texts:
+                with self.subTest(mod=manifest['id'], struct=struct, id=entry['id']):
+                    self.assertLess(len(entry.get('description', '').encode('utf-8')), room(struct))
+
+    def test_extra_fighters_are_named_everywhere(self):
+        manifest = self.manifests['explusalpha.versus.extra-characters']
+        setting = next(s for s in self.profile['settings'] if s['id'] == 'extra_characters')
+        for name in ('Evil Sakura', 'Sagat', 'Hayate', 'Blanka'):
+            for text in (manifest['description'], manifest['feature'][0]['description'], setting['help']):
+                self.assertIn(name, text)
 
     def test_first_choice_leaves_the_game_launcher_in_charge(self):
         for setting in self.profile['settings']:

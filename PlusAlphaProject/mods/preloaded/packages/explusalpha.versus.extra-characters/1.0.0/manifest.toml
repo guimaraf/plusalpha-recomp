@@ -3,7 +3,7 @@ id = "explusalpha.versus.extra-characters"
 version = "1.0.0"
 name = "Extra Characters"
 author = "Ex Plus Alpha"
-description = "Adds extra fighters to offline Versus."
+description = "Adds Evil Sakura, Sagat, Hayate and Blanka to offline Versus."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -13,7 +13,7 @@ game_id = "SLUS-00548"
 [[feature]]
 id = "extra-characters"
 name = "Extra Characters"
-description = """Extra fighters for offline Versus. To pick one, hold Select on the fighter's cell (the cursor turns yellow) and confirm with any button.
+description = """Adds Evil Sakura, Sagat, Hayate and Blanka to offline Versus. To pick one, hold Select on the fighter's cell (the cursor turns yellow) and confirm with any button.
 
 - Evil Sakura (hold Select on Sakura): darker colors, red eyes, the teleport of Akuma and Evil Ryu (forward, down, down-forward or back, down, down-back with three punches or three kicks), a purple Hadouken that can also be thrown in the air, Akuma's Shakunetsu Hadouken and his lower defense.
 - Sagat (hold Select on Ryu): from Street Fighter EX2 Plus, with his own model, animations, normals, specials, supers and voice. Needs your own Street Fighter EX2 Plus (USA) disc, selected below.
