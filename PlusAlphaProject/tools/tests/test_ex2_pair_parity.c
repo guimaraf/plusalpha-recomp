@@ -1,7 +1,10 @@
 /* Paridade C x Python do conversor para um par qualquer (lutador do EX2, slot do alpha):
  *   t.exe <disco do EX2 (.bin, setores de 2352)> <PL/Pxx.PAC do slot> <SLUS_005.48> <pasta> <id EX2 hexa> <slot hexa>
- * Compara, por roupa, o PAC, as poses e os desvios com <pasta>/<roupa>.pac, .poses e .redir gravados pelo Python. */
+ * Compara, por roupa, o PAC, as poses e os desvios com <pasta>/<roupa>.pac, .poses e .redir gravados pelo Python; depois aplica a
+ * textura propria do lutador e compara com <roupa>.tex. */
 #include "ex2_fighter.h"
+#include "../../extra_mods/extra_characters/blanka/blanka_texture_recipe.h"
+#include "../../extra_mods/extra_characters/hayate/hayate_texture_recipe.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,7 +82,16 @@ int main(int argc, char** argv) {
                c, dp, ds, dr, out.size, out.resident, out.skeleton, out.tree, out.packet_extra, out.nskin, out.npose);
         for (int k = 0; c == 0 && k < 0x100; ++k)
             if (out.ex2_of[k]) printf("id %X=%X\n", 0x300 + k, out.ex2_of[k]);
-        bad |= dp || ds || dr;
+        const Ex2Texture* texture = ex2_id == 0x10 ? &blanka_texture : &hayate_texture;
+        uint8_t* page = ex2_texture_page(out.data, out.size);
+        page[5000] ^= 0x11;                                                 /* pagina adulterada: recusada */
+        const int refused = !ex2_texture_apply(out.data, out.size, (uint32_t)c, texture);
+        page[5000] ^= 0x11;
+        const int intact = compare(argv[4], c, "pac", out.data, out.size) == 0;
+        const int applied = ex2_texture_apply(out.data, out.size, (uint32_t)c, texture);
+        const long dt = compare(argv[4], c, "tex", out.data, out.size);
+        printf("textura %d aplicada %d diferencas %ld adulterada_recusada %d\n", c, applied, dt, refused && intact);
+        bad |= dp || ds || dr || !applied || dt || !refused || !intact;
         ex2_pac_free(&out);
     }
     free(canon);

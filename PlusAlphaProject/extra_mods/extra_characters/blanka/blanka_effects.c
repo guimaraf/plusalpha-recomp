@@ -15,6 +15,7 @@
 #include "cpu_state.h"
 #include "gpu.h"                     /* gpu_vram_peek */
 #include "blanka.h"
+#include "../ex2/ex2_texture.h"
 #include "blanka_moves_recipe.h"
 
 #include <math.h>
@@ -70,9 +71,12 @@
 _Static_assert(BE_SHOCK_BYTES <= BM_SHOCK_BYTES, "palette packets");
 #define BE_SHOCK_MAX    180u         /* safety cap, frames */
 enum { BE_SHOCK_OFF, BE_SHOCK_HIT, BE_SHOCK_BITE };
-/* The shock face: KAO +0x8000, strip of 2 cells of 64 x 64 (EX2 0x801AB560 copies cell k to the top left of his page). */
+/* The shock face: KAO +0x8000, strip of 2 cells of 64 x 64 (EX2 0x801AB560 copies cell k to the top left of his page).
+ * Cell 0 is the face of the page. Here it comes from the page of his PAC, with the owner's repaint, and cell 1 is that same
+ * painted face where the two are equal in the EX2, and the EX2's texel in the new palette in the rest (the eyes). */
 #define BE_FACE_SCRATCH 0x80020800u  /* borrowed and put back, as fighter_names does */
 #define BE_FACE_BYTES   2048u
+#define BE_FACE_X(side) (512u + 128u * (side))   /* the bodies' pages: 8 and 10; page 9 is the hit sparks' */
 
 #define BE_BOLTS        7u           /* 4 main + 3 branches */
 #define BE_NODES        5u
@@ -126,7 +130,7 @@ typedef struct Shock {
 } Shock;
 
 typedef struct Side {
-    uint8_t face;                                            /* cell in VRAM: 0, 1; 0xFF = unknown */
+    uint8_t face;                                            /* face in VRAM: 2 * costume + cell; 0xFF = unknown */
     Shock shock;
     uint32_t fighter, frame, rng;
     uint8_t drawn, prev_step, prev_state;
@@ -140,8 +144,8 @@ typedef struct Side {
 } Side;
 
 static Side s_side[2];
-static uint8_t s_face[2][BE_FACE_BYTES];
-static uint8_t s_face_ready;
+static uint8_t s_face[3][2][BE_FACE_BYTES];
+static uint8_t s_face_ready[3];
 
 void blanka_effects_clear(uint32_t side) {
     memset(&s_side[side], 0, sizeof(s_side[side]));
@@ -409,27 +413,41 @@ static void be_shock_light(struct CPUState* cpu, uint32_t address) {
     }
 }
 
-static int be_load_faces(void) {
+void blanka_effects_faces(Ex2Pac* pac, uint32_t costume, const uint8_t* map) {
     Ex2Disc disc;
     const uint8_t* kao;
     uint32_t size;
-    if (s_face_ready) return 1;
-    if (!xc_ex2_disc(&disc) || !ex2_find_file(&disc, "PLTEX/KAO_10.DP", &kao, &size) || size < 0xA000u) return 0;
-    for (uint32_t cell = 0; cell < 2; ++cell)
-        for (uint32_t row = 0; row < 64; ++row)
-            memcpy(s_face[cell] + 32u * row, kao + 0x8000u + 64u * row + 32u * cell, 32);
-    s_face_ready = 1;
-    return 1;
+    const uint8_t* page = ex2_texture_page(pac->data, pac->size);
+    if (costume > 2) return;
+    s_face_ready[costume] = 0;
+    if (!page || !xc_ex2_disc(&disc) || !ex2_find_file(&disc, "PLTEX/KAO_10.DP", &kao, &size) || size < 0xA000u) {
+        psx_mod_counter_add("blanka.faces_missing", 1);
+        return;
+    }
+    for (uint32_t row = 0; row < 64; ++row)
+        for (uint32_t i = 0; i < 32; ++i) {
+            const uint8_t plain = kao[0x8000u + 64u * row + i], shock = kao[0x8000u + 64u * row + 32u + i];
+            const uint8_t now = page[128u * row + i];
+            const uint8_t lo = (plain ^ shock) & 0x0Fu ? (map ? map[shock & 15u] : shock & 15u) : now & 15u;
+            const uint8_t hi = (plain ^ shock) & 0xF0u ? (map ? map[shock >> 4] : shock >> 4) : now >> 4;
+            s_face[costume][0][32u * row + i] = now;
+            s_face[costume][1][32u * row + i] = (uint8_t)(lo | hi << 4);
+        }
+    s_face_ready[costume] = 1;
 }
 
 static void be_face(Side* s, uint32_t side, uint8_t cell) {
     static uint8_t saved[BE_FACE_BYTES];
-    if (s->face == cell || !be_load_faces()) return;
+    /* not from blanka_pac_live: the three costumes have the same section table */
+    const uint32_t chosen = psx_mod_read_byte(ES_PLAYER + side * ES_PLAYER_STEP + 3), costume = chosen < 3 ? chosen : 0;
+    if (!s_face_ready[costume]) return;
+    const uint8_t want = (uint8_t)(2 * costume + cell);
+    if (s->face == want) return;
     for (uint32_t i = 0; i < BE_FACE_BYTES; ++i) saved[i] = psx_mod_read_byte(BE_FACE_SCRATCH + i);
-    const int ok = psx_mod_host_write_ram(BE_FACE_SCRATCH, s_face[cell], BE_FACE_BYTES) &&
-                   psx_mod_psyq_load_image(512u + 64u * side, 0, 16, 64, BE_FACE_SCRATCH);
+    const int ok = psx_mod_host_write_ram(BE_FACE_SCRATCH, s_face[costume][cell], BE_FACE_BYTES) &&
+                   psx_mod_psyq_load_image(BE_FACE_X(side), 0, 16, 64, BE_FACE_SCRATCH);
     (void)psx_mod_host_write_ram(BE_FACE_SCRATCH, saved, BE_FACE_BYTES);
-    if (ok) s->face = cell;
+    if (ok) s->face = want;
 }
 
 /* --- triggers ------------------------------------------------------------- */

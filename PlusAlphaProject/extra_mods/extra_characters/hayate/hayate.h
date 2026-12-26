@@ -27,3 +27,4 @@ void hayate_voice_reset(void);
 /* hayate_effects.c: waves of the Kamaitachi, trail of the swords */
 void hayate_effects_texture(Ex2Pac* pac);
 void hayate_effects_draw(struct CPUState* cpu, uint32_t side, uint32_t fighter, uint32_t now);
+void hayate_effects_skirt(struct CPUState* cpu, uint32_t bone, uint32_t mesh, uint32_t packets);

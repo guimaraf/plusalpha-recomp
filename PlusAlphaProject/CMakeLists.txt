@@ -190,6 +190,7 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/extra_characters.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/ex2/ex2_fighter.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/ex2/ex2_side.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/ex2/ex2_texture.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/hayate/hayate_model.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/hayate/hayate_moves.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/hayate/hayate_voice.c"
@@ -203,7 +204,6 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_model.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_moves.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_voice.c"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_texture.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/evil_sakura/evil_sakura.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/costume_textures/costume_texture.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/costume_textures/costume_textures.c")

@@ -20,7 +20,7 @@ Desenho:
 - Codigos: poligono de normal por vertice do EX2 vira 0x34/0x3C; plano vira 0x24/0x2C com a media das normais.
 - Textura: a pagina do KAO ja esta no formato da VRAM; cada roupa recebe o TIM do slot com a pagina e as 16 paletas
   daquele conjunto. Pagina 0x28 e CLUT 0x7800 | paleta, como nos lutadores do alpha.
-- Textura propria (Sagat no slot do Ryu): quando existe `tools/sagat_texture_edits.json`, `build` aplica as diferencas
+- Textura propria (Sagat, Hayate e Blanka): quando existe `tools/<lutador>_texture_edits.json`, `build` aplica as diferencas
   (paletas novas e indices novos na area do modelo) sobre essa TIM, em `ex2_texture.apply_to_tim`; `texture=None` desliga
   (conversao pura do EX2) e o estado fica em `info["textura"]` ("aplicada", "guarda" ou None). O plugin faz o mesmo em C.
 - Arranjo do PAC: secoes usadas depois da carga (0, 1, 2, 6, 7, 8) primeiro, o esqueleto logo depois, e as texturas

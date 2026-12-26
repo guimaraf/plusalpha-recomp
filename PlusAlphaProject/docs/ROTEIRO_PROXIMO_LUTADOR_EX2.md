@@ -172,7 +172,8 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 
 ### 13. Textura própria (opcional)
 
-- **Ferramenta:** `tools/sagat_texture_recipe.py` (`import`/`check`/`header`/`preview`) é o molde: PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `<lutador>_texture.c` aplica no jogo com a mesma guarda, e a paridade entra em `test_ex2_fighter_parity`. Guia: "Textura própria do Sagat" em `IMPORTAR_LUTADOR_EX2.md`.
+- **Ferramenta:** `tools/ex2_texture_recipe.py` (`import`/`check`/`header`/`preview <lutador>`); lutador novo entra em `FIGHTERS` e em `EDITS` (`ex2_texture.py`). PNGs repintados (fora do Git) viram `tools/<lutador>_texture_edits.json` (paletas novas e índices dos texels cobertos por polígonos, com CRCs da página e das paletas originais do EX2), `ex2_texture.py` aplica no Python (`ex2_to_alpha.build`), `ex2/ex2_texture.c` aplica no jogo com a mesma guarda (chamar no `finish` do lutador, antes de qualquer outra mudança no PAC), e a paridade entra em `test_ex2_pair_parity`. Guias: "Textura própria do Sagat" e "Textura própria do Hayate e do Blanka" em `IMPORTAR_LUTADOR_EX2.md`.
+- **Conferir:** se algum efeito do lutador envia pedaços da página original (o rosto do choque do Blanka), converter esse pedaço também; o corpo do lado 1 fica na página 8 da VRAM e o do lado 2 na 10.
 
 ### Ritmo de cada etapa
 

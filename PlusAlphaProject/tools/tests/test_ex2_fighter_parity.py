@@ -1,6 +1,6 @@
-"""Paridade C x Python do conversor do Sagat: compila ex2_fighter.c e sagat_texture.c com o gcc do PATH (com o harness
+"""Paridade C x Python do conversor do Sagat: compila ex2_fighter.c e ex2_texture.c com o gcc do PATH (com o harness
 test_ex2_fighter_parity.c), converte o Sagat do disco do EX2 nas tres roupas e compara byte a byte com o PAC do ex2_to_alpha.py (a
-conversao pura e, depois de sagat_texture_apply, a com a textura propria; uma TIM adulterada e recusada); confere tambem que os ids e
+conversao pura e, depois de ex2_texture_apply, a com a textura propria; uma TIM adulterada e recusada); confere tambem que os ids e
 slots que as receitas citam (arremessos, especiais e supers: Guard Break, Raid e Cyclone, ids extras e a regra 10 de registros)
 saem iguais nos dois. Pula sem gcc ou sem os discos."""
 import shutil
@@ -55,7 +55,7 @@ class Parity(unittest.TestCase):
                 built.append(info)
             exe = d / "parity.exe"
             subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", f"-I{EX2}", f"-I{SAGAT}", str(EX2 / "ex2_fighter.c"),
-                            str(SAGAT / "sagat_texture.c"), str(HERE / "test_ex2_fighter_parity.c"), "-o", str(exe), "-lm"], check=True)
+                            str(EX2 / "ex2_texture.c"), str(HERE / "test_ex2_fighter_parity.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(T.DISC_E), str(d / "P0C.PAC"), str(d / "SLUS_005.48"), str(d)],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

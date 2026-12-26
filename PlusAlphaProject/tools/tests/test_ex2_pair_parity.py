@@ -2,7 +2,7 @@
 (EX2 10) no slot do C. Jack (alpha 08).
 
 Compila ex2_fighter.c com test_ex2_pair_parity.c e compara, nas tres roupas, o PAC, a tabela de poses e os desvios de
-animacao byte a byte com os do ex2_to_alpha.py. Pula sem gcc ou sem os discos."""
+animacao byte a byte com os do ex2_to_alpha.py; depois, o PAC com a textura propria de cada um. Pula sem gcc ou sem os discos."""
 import re
 import shutil
 import struct
@@ -47,15 +47,20 @@ class PairParity(unittest.TestCase):
                 pac, info = T.build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, c, texture=None, common=common,
                                     overlay=overlay)
                 (d / f"{c}.pac").write_bytes(pac)
+                tex, tinfo = T.build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, c, common=common, overlay=overlay)
+                self.assertEqual(tinfo["textura"], "aplicada")
+                (d / f"{c}.tex").write_bytes(tex)
                 (d / f"{c}.poses").write_bytes(b"".join(info["poses"]))
                 (d / f"{c}.redir").write_bytes(b"".join(struct.pack("<HH", a, b) for a, b in info["redirects"].items()))
             exe = d / "t.exe"
-            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{EX2}", str(EX2 / "ex2_fighter.c"),
+            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{EX2}", str(EX2 / "ex2_fighter.c"), str(EX2 / "ex2_texture.c"),
                             str(HERE / "test_ex2_pair_parity.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(T.DISC_E), str(d / "slot.pac"), str(d / "exe"), str(d), f"{ex2_id:X}",
                                   f"{slot:X}"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertEqual(out.stdout.count(" pac 0 poses 0 desvios 0 "), 3, out.stdout)
+        for c in range(3):
+            self.assertIn(f"textura {c} aplicada 1 diferencas 0 adulterada_recusada 1", out.stdout)
         return out.stdout, info
 
     def test_hayate_on_the_hokuto_slot(self):

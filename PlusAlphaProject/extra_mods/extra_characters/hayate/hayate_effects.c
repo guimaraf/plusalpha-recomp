@@ -15,6 +15,10 @@
  * is on, the tip and the base of the blade are kept for 16 frames and joined by 16 additive gouraud quads that fade; when it
  * goes off the ribbon shrinks into its last place. The blades follow the hands (bones 7 and 11), like there.
  *
+ * Skirt: its 8 quads are in the pelvis' mesh (ex2_extra_cloth.py). The game sorts whole polygons by their average depth, and
+ * the big ones of the trousers came out in front of the skirt that covers them. Right after the pelvis is drawn, the skirt's
+ * packets go HW_SKIRT_NEARER entries closer in the ordering table.
+ *
  * Only the picture: nothing in the game reads any of this. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -25,6 +29,13 @@
 #include <stdint.h>
 #include <string.h>
 
+#define HW_NCLIP         0x4B400006u
+#define HW_RTPS          0x4A180001u
+#define HW_AVSZ4         0x4B68002Eu
+#define HW_PELVIS        12u
+#define HW_SKIRT_PALETTE 11u         /* nothing else of his uses it */
+#define HW_SKIRT_NEARER  4u          /* 32 units: enough for the trousers, too little to reach the arms */
+#define HW_BODY_OT       0x80u       /* body packets: OT + 0x80 + 4 * (OTZ / 2), below 0x400 */
 #define HW_WAVES         4u
 #define HW_COUNT         0x13A0u     /* waves asked for by the Kamaitachi routine (EX2 +0x1638) */
 #define HW_STRENGTH      0x1518u     /* 0 light, 1 medium, 2 heavy (EX2 +0x17B0) */
@@ -270,6 +281,69 @@ static void hw_draw_trail(Scene* s, uint32_t side, uint32_t fighter, uint32_t bl
         }
         uint32_t packet[10] = {0, 0xE1000220u, 0x3A000000u | rgb[0], xy[0], rgb[1], xy[1], rgb[2], xy[2], rgb[3], last[0]};
         hw_emit(s, side, s->area + HW_TRAIL_PACKET * ((s->buffer * 2 + blade) * HW_LINKS + i), depth, packet, 10);
+    }
+}
+
+/* --- skirt ---------------------------------------------------------------- */
+
+/* The entry where the body draw (0x8010D090) linked a quad of the bone just drawn, by the same steps; 0 = not drawn. */
+static uint32_t hw_quad_entry(struct CPUState* gte, uint32_t poly) {
+    for (uint32_t i = 0; i < 6; ++i) gte->gte_data[i] = psx_mod_read_word(poly + 0x0Cu + 4u * i);
+    gte_execute(gte, HW_RTPT);
+    const uint32_t flags = gte->gte_ctrl[31];
+    gte_execute(gte, HW_NCLIP);
+    if ((int32_t)gte->gte_data[24] <= 0 || (flags & 0x60000u)) return 0;
+    gte->gte_data[0] = psx_mod_read_word(poly + 0x24u);
+    gte->gte_data[1] = psx_mod_read_word(poly + 0x28u);
+    gte_execute(gte, HW_RTPS);
+    gte_execute(gte, HW_AVSZ4);
+    const uint32_t slot = (gte->gte_data[7] & 0xFFFFu) >> 1;
+    return slot < 0x400u ? psx_mod_read_word(HW_OT) + HW_BODY_OT + 4u * slot : 0;
+}
+
+static void hw_nearer(uint32_t entry, uint32_t packet) {
+    const uint32_t first = psx_mod_read_word(HW_OT) + HW_BODY_OT;
+    uint32_t at = entry;
+    packet &= 0x00FFFFFFu;
+    for (uint32_t n = 0; n < 256u; ++n) {                /* who points to it: the entry, or a packet linked after it */
+        const uint32_t link = psx_mod_read_word(at);
+        if ((link & 0x00FFFFFFu) == packet) {
+            const uint32_t tag = psx_mod_read_word(packet | 0x80000000u);
+            const uint32_t to = entry - first >= 4u * HW_SKIRT_NEARER ? entry - 4u * HW_SKIRT_NEARER : first;
+            psx_mod_write_word(at, (link & 0xFF000000u) | (tag & 0x00FFFFFFu));
+            const uint32_t head = psx_mod_read_word(to);
+            psx_mod_write_word(packet | 0x80000000u, (tag & 0xFF000000u) | (head & 0x00FFFFFFu));
+            psx_mod_write_word(to, (head & 0xFF000000u) | packet);
+            return;
+        }
+        if ((link & 0x00FFFFFFu) >= 0x00200000u) break;                         /* the end of the table */
+        at = (link & 0x00FFFFFFu) | 0x80000000u;
+    }
+    psx_mod_counter_add("hayate.skirt_lost", 1);
+}
+
+/* After the draw of a bone (`bone`: its index, `mesh`: its polygons, `packets`: their packets); its matrix is still in the GTE. */
+void hayate_effects_skirt(struct CPUState* cpu, uint32_t bone, uint32_t mesh, uint32_t packets) {
+    static struct CPUState gte;
+    static const uint16_t group[4][3] = {{0x24, 0x2C, 64}, {0x2C, 0x34, 80}, {0x34, 0x3C, 80}, {0x3C, 0x4C, 104}};
+    if (bone != HW_PELVIS || !mesh) return;
+    for (uint32_t g = 0; g < 4; ++g) {                   /* the codes the converter writes: bytes per polygon and of its two packets */
+        const uint32_t head = psx_mod_read_word(mesh), count = head & 0xFFFFu;
+        if (head >> 16 != group[g][0]) continue;
+        mesh += 4;
+        if (group[g][0] == 0x3Cu) {
+            const uint32_t half = psx_mod_read_word(HW_BUFFER) ? 0x34u : 0u;
+            gte = *cpu;
+            for (uint32_t i = 0; i < count; ++i) {
+                const uint32_t poly = mesh + 0x4Cu * i;
+                if (((psx_mod_read_word(poly) >> 16) & 0x3Fu) != HW_SKIRT_PALETTE) continue;
+                const uint32_t entry = hw_quad_entry(&gte, poly);
+                if (entry) hw_nearer(entry, packets + 104u * i + half);
+            }
+            return;
+        }
+        mesh += count * group[g][1];
+        packets += count * group[g][2];
     }
 }
 

@@ -74,6 +74,7 @@ em `+0x1478` do lutador e zera a cada comando.
 | `ex2/ex2_side.c` | o que o Sagat e o Hayate têm em comum em tempo de execução |
 | `tools/ex2_translate.py`, `tools/hayate_moves_recipe.py` | tradução das rotinas do overlay do EX2 para o alpha |
 | `tools/model_view2/ex2_extra_cloth.py` | saia e rabo de cavalo, que o EX2 desenha por código |
+| `extra_mods/extra_characters/hayate/hayate_effects.c` (`hayate_effects_skirt`) | ordem de desenho da saia sobre a calça |
 | `tools/xc_probe.py` | robô que entra no Versus, executa golpes, mede dano e tira fotos |
 
 ## O que ele tem de diferente do Sagat
@@ -131,3 +132,10 @@ python tools/xc_probe.py --build-dir <build> --p1 01H --p2 0C --out <pasta> --mo
 
 As fotos do robô às vezes mostram um lutador sem uma perna ou ausente: a captura pega o quadro no meio do desenho, e acontece
 também sem o mod. Olhe mais de uma foto antes de concluir.
+
+## Saia por cima da calça (2026-12-25)
+
+- **Defeito:** a calça furava a saia, mais visível no lado 2, e no lado 1 a escondia. A geometria estava certa: o PS1 ordena polígonos inteiros pela profundidade média, e os grandes da calça saíam na frente.
+- **Correção:** logo depois do desenho da pelve (gancho `0x8010C3BC`, novo em `mod_instruction_sites`), os pacotes dos 8 quadriláteros da saia (paleta 11, só dela) andam 4 posições para perto na tabela de ordenação (32 unidades). Foi o menor valor limpo na simulação de 7 poses vistas dos dois lados; com o dobro, a saia já erra a ordem em algumas.
+- **Contador:** `hayate.skirt_lost` deve ficar em 0 (pacote não encontrado na tabela).
+- **Fica como estava:** a barra segue as coxas, sem a física de abas do EX2, e o avesso da saia não é desenhado.

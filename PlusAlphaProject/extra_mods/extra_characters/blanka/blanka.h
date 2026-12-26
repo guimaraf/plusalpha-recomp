@@ -26,5 +26,8 @@ struct CPUState;
 void blanka_effects_register(const char* id);
 void blanka_effects_clear(uint32_t side);
 void blanka_effects_texture(Ex2Pac* pac);
+/* The two faces of a costume, from its page (own texture already applied) and the KAO; `map`: original index -> new one, NULL =
+ * the page is the EX2's. */
+void blanka_effects_faces(Ex2Pac* pac, uint32_t costume, const uint8_t* map);
 void blanka_effects_draw(struct CPUState* cpu, uint32_t side, uint32_t fighter, uint32_t now);
 void blanka_effects_shock(uint32_t side);       /* side = Blanka's: his opponent was hit by electricity */

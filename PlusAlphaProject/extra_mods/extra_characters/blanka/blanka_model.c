@@ -14,6 +14,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "blanka.h"
+#include "blanka_texture_recipe.h"
 #include "../ex2/ex2_side.h"
 
 #include <stdint.h>
@@ -147,7 +148,10 @@ static void blanka_throw_release(Ex2Pac* pac) {
 }
 
 static void blanka_finish(Ex2Pac* pac, uint32_t costume) {
-    (void)costume;
+    /* the owner's repaint over the EX2 page (tools/ex2_texture_recipe.py) */
+    const int painted = ex2_texture_apply(pac->data, pac->size, costume, &blanka_texture);
+    psx_mod_counter_add(painted ? "blanka.texture_applied" : "blanka.texture_guard_fail", 1);
+    blanka_effects_faces(pac, costume, painted ? blanka_tex_face[costume] : NULL);
     blanka_effects_texture(pac);
     blanka_super_hits(pac);
     blanka_shave_damage(pac);

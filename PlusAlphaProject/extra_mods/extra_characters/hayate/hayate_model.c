@@ -13,6 +13,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "hayate.h"
+#include "hayate_texture_recipe.h"
 #include "../ex2/ex2_side.h"
 
 #include <math.h>
@@ -24,6 +25,8 @@
 #define HY_WORD_SKELETON 0x3C01801Bu
 #define HY_SITE_DRAW     0x8010C1E0u
 #define HY_WORD_DRAW     0x27BDFFD8u
+#define HY_SITE_BONE     0x8010C3BCu /* body draw, after each bone: s1 = fighter, s2 = bone, s0 -> its {mesh, packets} + 4 */
+#define HY_WORD_BONE     0x261000C0u
 #define HY_SITE_OBJECT   0x80167E58u
 #define HY_WORD_OBJECT   0x92020000u
 #define HY_SITE_ANIM_A   0x8011562Cu
@@ -178,8 +181,10 @@ static void hayate_links(uint32_t side, uint32_t fighter, const Ex2Mat* bones, E
     }
 }
 
+/* The owner's repaint over the EX2 page (tools/ex2_texture_recipe.py), then the picture of the waves. */
 static void hayate_finish(Ex2Pac* pac, uint32_t costume) {
-    (void)costume;
+    psx_mod_counter_add(ex2_texture_apply(pac->data, pac->size, costume, &hayate_texture) ? "hayate.texture_applied"
+                                                                                          : "hayate.texture_guard_fail", 1);
     hayate_effects_texture(pac);
 }
 
@@ -244,6 +249,12 @@ static void hayate_draw(struct CPUState* cpu, uint32_t address) {
     if (side >= 0 && hayate_moves_live((uint32_t)side)) hayate_effects_draw(cpu, (uint32_t)side, cpu->gpr[4], xc_vblanks);
 }
 
+static void hayate_bone_drawn(struct CPUState* cpu, uint32_t address) {
+    (void)address;
+    if (ex2_side_of(&s_hayate, cpu->gpr[17]) < 0) return;
+    hayate_effects_skirt(cpu, cpu->gpr[18], psx_mod_read_word(cpu->gpr[16] - 4), psx_mod_read_word(cpu->gpr[16]));
+}
+
 static void hayate_anim_lookup(struct CPUState* cpu, uint32_t address) {
     (void)ex2_side_anim_lookup(&s_hayate, cpu, address);
 }
@@ -281,6 +292,7 @@ static void hayate_object(struct CPUState* cpu, uint32_t address) {
 void hayate_register(const char* id) {
     xc_site(id, HY_SITE_SKELETON, HY_WORD_SKELETON, hayate_skeleton);
     xc_site(id, HY_SITE_DRAW, HY_WORD_DRAW, hayate_draw);
+    xc_site(id, HY_SITE_BONE, HY_WORD_BONE, hayate_bone_drawn);
     xc_site(id, HY_SITE_OBJECT, HY_WORD_OBJECT, hayate_object);
     xc_site(id, HY_SITE_ANIM_A, HY_WORD_ANIM, hayate_anim_lookup);
     xc_site(id, HY_SITE_ANIM_B, HY_WORD_ANIM, hayate_anim_lookup);

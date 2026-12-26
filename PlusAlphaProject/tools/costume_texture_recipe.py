@@ -137,7 +137,7 @@ def read_pac(entry):
 
 def mesh_palettes(pac):
     """Paletas usadas por qualquer poligono texturizado da malha do PAC (calculadas, nao fixas)."""
-    import sagat_texture_recipe as S
+    import ex2_texture_recipe as S
     return sorted({p for _uvs, p in S.mesh_polygons(pac)})
 
 
