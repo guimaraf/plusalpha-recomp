@@ -1,6 +1,6 @@
 /* Internal interface shared by the files of the Extra Characters plugin
  * (extra_characters.c is the core; ex2/, sagat/, hayate/, blanka/, evil_sakura/,
- * fighter_names/ and command_list/ hold one character or feature each). Nothing here is public to the rest of the
+ * fighter_names/, select_faces/ and command_list/ hold one character or feature each). Nothing here is public to the rest of the
  * port. */
 #pragma once
 
@@ -76,6 +76,12 @@ void blanka_apply_voice(uint32_t side);
 /* fight HUD names (fighter_names/fighter_names.c) */
 void fighter_names_register(const char* id);
 void fighter_names_reset(void);
+
+/* select screen: face and name of the side's variant (select_faces/select_faces.c) */
+uint8_t xc_shown(uint32_t side);                      /* the variant the side's panel shows, or XC_NONE */
+void select_faces_face(uint32_t panel, uint32_t side, uint8_t variant);   /* the face packet was just filled */
+void select_faces_register(const char* id);
+void select_faces_reset(void);
 
 /* pause menu's Command List (command_list/command_list.c) */
 void command_list_register(const char* id);

@@ -22,6 +22,7 @@ Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_S
 | Mecanismo de receitas e blocos de overlay (tradução MIPS do EX2 para o α, guardas, `check`, cabeçalho gerado só com palavras) | `tools/sagat_{throw,special,super,voice}_recipe.py` (cada uma gera um `*_recipe.h`) |
 | Vozes (banco `PLSND/PxxS.PAC` e linhas de voz e de dor) | `ex2_voice` em `ex2_fighter.c`, `sagat_voice.c`, `tools/sagat_voice_recipe.py` |
 | Nome na luta (sprite 48x8 do atlas de efeitos) | `tools/fighter_names/`, `tools/fighter_names_recipe.py` |
+| Rosto e nome no painel da seleção (PNG 48x30 e letras da fonte do jogo) | `tools/select_faces_recipe.py`, `select_faces/select_faces.c`; receita em [ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md) |
 | Folha de golpes da pausa (texto e ícones do próprio jogo) | `tools/command_list_recipe.py`, `command_list/command_list.c`; receita em [FOLHA_DE_GOLPES.md](FOLHA_DE_GOLPES.md) |
 | Núcleo do mod, seleção por Select e despacho dos passos de carga | `extra_mods/extra_characters/extra_characters.c` / `.h` |
 | Teste de overlay por simulador MIPS | `tools/tests/mips_sim.py` |

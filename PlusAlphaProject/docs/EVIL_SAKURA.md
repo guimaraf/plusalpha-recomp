@@ -2,7 +2,7 @@
 
 Parte do mod **Extra Characters** do próprio port (catálogo do launcher, **Mods → Extra Characters**, grupo Gameplay; antes o mod se chamava "Evil Sakura"). Vem desligado por padrão. O mesmo mod traz o Sagat (Select sobre o Ryu; ver [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md)). Quando está ligado, o **Versus offline** ganha uma variante da Sakura, escolhida como o jogo já faz com as variantes ocultas de Akuma, M. Bison e Garuda:
 
-1. Leve o cursor até a Sakura e **segure Select**. O cursor e a moldura do retrato ficam amarelos.
+1. Leve o cursor até a Sakura e **segure Select**. O cursor e a moldura do retrato ficam amarelos, e o painel mostra o rosto e o nome dela ([ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md)).
 2. Confirme com qualquer botão. O botão escolhe a roupa, como na Sakura normal.
 
 A Evil Sakura tem:
@@ -18,7 +18,7 @@ A Evil Sakura tem:
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
 
-O restante é a Sakura: vozes, os demais golpes, nome, retrato, cenário e música continuam os dela. Sakura normal contra Evil Sakura funciona, e as duas podem ser Evil Sakura. Arcade, Survival, Team Battle, Practice e as partidas online continuam com a Sakura original.
+O restante é a Sakura: vozes, os demais golpes, cenário e música continuam os dela. Sakura normal contra Evil Sakura funciona, e as duas podem ser Evil Sakura. Arcade, Survival, Team Battle, Practice e as partidas online continuam com a Sakura original.
 
 ## Arquivos
 
@@ -207,7 +207,7 @@ Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id 
 
 ### Nome na luta (2026-12-17, aprovado no teste manual)
 
-Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado da Evil Sakura ("E.Saku"; o mesmo mecanismo mostra "Sagat" no lado do Sagat e "E.Ryu" no Evil Ryu, ver `IMPORTAR_LUTADOR_EX2.md`) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. Seleção, tela de VS e vitória mantêm o nome original.
+Na HUD da luta o nome do lutador é um sprite de 48x8 pixels do atlas de efeitos (seção 9 de `TEX/EFFT.PAC`, VRAM (832,392)); o u/v de cada id sai da tabela `0x801AFAF8` e é copiado para a HUD por quatro `sb` no início da luta (`0x80112374`/`0x80112398` no lado 1, `0x80112C44`/`0x80112C68` no lado 2). Para o lado da Evil Sakura ("E.Saku"; o mesmo mecanismo mostra "Sagat" no lado do Sagat e "E.Ryu" no Evil Ryu, ver `IMPORTAR_LUTADOR_EX2.md`) o plugin troca esse u/v pela célula livre do lado, (48,192) no lado 1 e (144,200) no lado 2 (nenhum id de lutador as lê e nenhum overlay lê a tabela), e no `sb` do u envia a arte nova a essa célula da VRAM (`psx_mod_psyq_load_image`, a partir de um buffer emprestado e devolvido). O envio acontece em toda inicialização da HUD, então não depende do byte `0x801E9603`, que faz o jogo pular o reenvio das seções 0 e 9 do atlas. O nome no painel da seleção é outro mecanismo: [ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md).
 
 - Arte: `tools/fighter_names/nome_*_48x8.png` (índices 4bpp da paleta 1 do atlas, índice 15 transparente); `tools/fighter_names_recipe.py header` gera `extra_mods/extra_characters/fighter_names/fighter_names_recipe.h` (usado por `fighter_names.c`) e `check` confere formato e paleta.
 - Contadores: `names.sagat`, `names.esaku`, `names.eryu` e `names.upload_failed`.
@@ -227,7 +227,7 @@ A Command List da pausa mostra o título e os golpes dela, com teleporte, Hadouk
 
 - **Interpretador (resolvido em 2026-12-18):** antes, o overlay da Sakura alterado deixava de casar com a versão compilada e rodava no interpretador (medida de 2026-12-15, Evil Sakura no lado 1: 43 PCs do overlay, 3.576.683 instruções, cerca de 52% das instruções interpretadas da sessão). Agora a build gera e compila a versão alterada como variante AOT, nos dois lados, e uma luta com a Evil Sakura não interpreta nenhum PC de overlay. Detalhes em [NATIVO_VARIANTES.md](NATIVO_VARIANTES.md).
 - **Online:** o framework limpa o plano de mods no netplay, então a variante não existe nas partidas online.
-- **Nome, retrato e voz:** o nome na luta é "E.Saku" (ver "Nome na luta"); retrato, seleção, VS e voz são os da Sakura.
+- **Nome, retrato e voz:** o nome na luta é "E.Saku" (ver "Nome na luta"); o painel da seleção mostra "E.SAKURA" e um rosto próprio; a voz e o rosto na grade são os da Sakura.
 
 ## Ferramenta
 

@@ -10,7 +10,7 @@ Nada do jogo entra no repositório: as ferramentas leem o disco do próprio joga
 
 ## Decisões (2026-12-16)
 
-- **Entrada por variante com Select**, como a [Evil Sakura](EVIL_SAKURA.md): nenhum desenho novo na tela de seleção. No jogo original, só Akuma, M. Bison e Garuda têm variante com Select; a Evil Sakura é a quarta.
+- **Entrada por variante com Select**, como a [Evil Sakura](EVIL_SAKURA.md): a grade não muda; o painel do lado mostra o rosto e o nome do extra ([ROSTO_E_NOME_NA_SELECAO.md](ROSTO_E_NOME_NA_SELECAO.md)). No jogo original, só Akuma, M. Bison e Garuda têm variante com Select; a Evil Sakura é a quarta.
 - **Slots:**
   - Sagat entra no slot do **Ryu** (Select sobre o Ryu). O Ryu já tem duas versões no α (Ryu e Evil Ryu, que tem slot próprio), e o Ryu do EX2 não será importado.
   - A Kairi do EX2 entra no slot da **Kairi**. Ela precisa do modelo do EX2: o cabelo, a roupa e o próprio modelo são diferentes, então não basta repintar a Kairi do α.

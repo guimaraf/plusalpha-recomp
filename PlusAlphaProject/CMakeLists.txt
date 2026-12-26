@@ -200,6 +200,7 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/blanka/blanka_voice.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/blanka/blanka_effects.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/fighter_names/fighter_names.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/select_faces/select_faces.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/command_list/command_list.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_model.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/sagat/sagat_moves.c"

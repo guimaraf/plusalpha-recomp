@@ -23,7 +23,7 @@ static int8_t s_fn_image[2] = {-1, -1};   /* image the side's fight HUD name spr
  * cell's. The upload goes straight to the VRAM every time the HUD is set up, so it does not depend on whether the
  * atlas sections are sent again when a match is loaded (byte 0x801E9603). Evil Ryu (own fighter, id 0x12) always
  * gets "E.Ryu" while the plugin is on; Sagat, Evil Sakura, Hayate and Blanka keep their cell's fighter id, so they
- * follow the side's variant (Hokuto, Bloody Hokuto and C. Jack keep their stock names). Select screen, VS and victory screens keep the stock names. */
+ * follow the side's variant (Hokuto, Bloody Hokuto and C. Jack keep their stock names). The select screen has its own (select_faces/select_faces.c). */
 #define FN_SITE_U1       0x80112374u /* sb v1,0x784(s5): name u, side 1 (v1 = value read from the table) */
 #define FN_SITE_V1       0x80112398u /* sb v1,0x785(s5): name v, side 1 */
 #define FN_SITE_U2       0x80112C44u /* sb v1,0x7AC(s5): name u, side 2 */

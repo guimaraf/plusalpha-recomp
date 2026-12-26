@@ -2,9 +2,9 @@
  *
  * Extra fighters picked like the game's own hidden variants: hold Select on a
  * fighter's cell (the cursor turns yellow) and confirm with any button. A
- * variant keeps the cell's fighter id, so stage, music, voice, portrait and
- * name stay the cell fighter's; the plugin remembers the choice per side and
- * changes what the game loaded for that side only.
+ * variant keeps the cell's fighter id, so stage and music stay the cell
+ * fighter's; the plugin remembers the choice per side and changes what the game
+ * loaded for that side only.
  *
  * This file keeps what is common: the select-screen hooks, the variant per side,
  * the dispatch of the two load steps (the fighter PAC read and the fighter
@@ -21,13 +21,15 @@
  *   - sagat/sagat_voice.c         Sagat's sound bank, voice and pain lines;
  *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport and air Hadouken;
  *   - fighter_names/fighter_names.c  fight HUD name sprites;
+ *   - select_faces/select_faces.c    face and name on the select screen;
  *   - command_list/command_list.c    move lists of the pause menu.
  *
  * Everything the plugin writes is listed in the *_recipe.h headers of those
  * folders, generated and checked by tools/evil_sakura_recipe.py,
  * tools/sagat_throw_recipe.py, tools/sagat_special_recipe.py,
- * tools/sagat_super_recipe.py, tools/sagat_voice_recipe.py and
- * tools/fighter_names_recipe.py. The recipes hold positions, sizes, CRCs and new
+ * tools/sagat_super_recipe.py, tools/sagat_voice_recipe.py,
+ * tools/fighter_names_recipe.py and tools/select_faces_recipe.py.
+ * The recipes hold positions, sizes, CRCs and new
  * words only; no game bytes are stored in the port. Inactive plans (and online
  * matches, where the mod plan is cleared) leave the stock behavior. */
 #include "mod_plugins.h"
@@ -119,6 +121,7 @@ static void xc_state_loaded(void) {
         hayate_sync(side);
         blanka_sync(side);
     }
+    select_faces_reset();
 }
 
 static void evil_sakura_activate(void) {
@@ -128,6 +131,7 @@ static void evil_sakura_activate(void) {
     hayate_reset();
     blanka_reset();
     fighter_names_reset();
+    select_faces_reset();
     if (s_site_overflow) psx_mod_counter_add("xc.site_overflow", s_site_overflow);
 }
 
@@ -151,13 +155,20 @@ static void evil_sakura_confirm(struct CPUState* cpu, uint32_t address) {
     if (s_final[side] == XC_BLANKA) psx_mod_counter_add("blanka.selected", 1);
 }
 
-static void evil_sakura_cursor(struct CPUState* cpu, uint32_t address) {
-    const uint32_t side = cpu->gpr[22];
-    (void)address;
+uint8_t xc_shown(uint32_t side) {
     if (side < 2 && s_hover[side] && es_versus() &&
         psx_mod_read_byte(ES_HOVER_ID + side) == xc_id_of(s_hover[side]) &&
         psx_mod_read_byte(ES_CELL + side) != ES_CELL_RANDOM)
-        cpu->gpr[17] = ES_CURSOR_YELLOW;
+        return s_hover[side];
+    return XC_NONE;
+}
+
+static void evil_sakura_cursor(struct CPUState* cpu, uint32_t address) {
+    const uint32_t side = cpu->gpr[22];
+    const uint8_t variant = xc_shown(side);
+    (void)address;
+    if (variant) cpu->gpr[17] = ES_CURSOR_YELLOW;
+    if (side < 2) select_faces_face(cpu->gpr[18], side, variant);
 }
 
 static int es_in_overlay(uint32_t side, uint32_t address) {
@@ -263,5 +274,6 @@ PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     hayate_register(id);                 /* the same sites on his side, plus packet room and Hokuto's trousers */
     blanka_register(id);                 /* Hayate's sites on C. Jack's side, without the trousers */
     fighter_names_register(id);          /* HUD name sprite u1, v1, u2, v2 */
+    select_faces_register(id);           /* select screen: name packet */
     command_list_register(id);           /* Command List: list pointer, title pointer (twice) */
 }
