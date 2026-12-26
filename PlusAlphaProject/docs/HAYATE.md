@@ -56,6 +56,13 @@ As regras são as do EX2; a janela e a marca de acerto são do motor. Aprovado n
 
 - No ar só existe o Tsumujikagero-Kyoku: é ele que cancela o Hisen-Zan (623 + soco) e a subida do Raizan-Sho.
 - Um especial não apaga o meio 236 já feito: 236 + soco, 236 + chute emenda do Kamaitachi no Raizan-Sho.
+- **Três supers seguidos** (Resshin-Kamaitachi, Raizan-Sho e, no alto, Tsumujikagero-Kyoku): saem como no EX2, medido nos dois jogos
+  e aprovado pelo usuário em 2026-12-25. Pedem cerca de 125 de barra no começo (150 = cheia); com menos, saem só os dois primeiros. O
+  soco do Kyoku vale a partir de uns 48 quadros depois do comando do Raizan-Sho. Depois do último golpe do Resshin o adversário voa
+  longe, o Raizan-Sho passa no vazio e o Kyoku não sai, também como no EX2.
+  Antes disso o usuário relatou que o terceiro não saía, com a barra cheia. Não foi reproduzido, e a causa não foi achada: no teste
+  seguinte, sem mudança no código do combo, saiu em 3 de 4 tentativas (a outra perdeu o "baixo" do comando). Se voltar, grave a
+  tentativa quadro a quadro e veja se o Raizan-Sho marcou acerto (`+0x70 & 0x4000`) e até onde o comando foi lido (`+0x1360`).
 
 ## Dano do Orochi-Fujin
 
