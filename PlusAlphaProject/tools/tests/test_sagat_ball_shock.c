@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static uint8_t g_mem[0x4000];                       /* janela: 0x801DF158 .. +0x4000 */
+static uint8_t g_mem[0x5000];                       /* janela: 0x801DF158 .. +0x5000 */
 #define BASE 0x801DF158u
 static uint8_t psx_mod_read_byte(uint32_t a) { return g_mem[a - BASE]; }
 static void psx_mod_write_byte(uint32_t a, uint8_t v) { g_mem[a - BASE] = v; }
@@ -78,6 +78,29 @@ int main(void) {
     sagat_ball_shock_enter(sag1);
     sagat_ball_shock_leave();
     CHECK(gy(1, 0) == -408 && gr(1, 0) == 0x20);
+    /* Hadouken normal da Sakura (tipo 0xE, raio 0x14) contra o Sagat: vale 0x20 so na janela, sem mudar o y, dos dois lados */
+    for (uint32_t s = 0; s < 2; ++s) {
+        const uint8_t sag[2] = {(uint8_t)(s == 0), (uint8_t)(s == 1)};
+        const uint32_t o = s ^ 1u;
+        memset(g_mem, 0, sizeof g_mem);
+        make(s, 0, 2, -408, 0x20, 2, 0x20, 0x30);
+        make(o, 0, 2, -304, 0x14, 2, 0x11, 0x22);                                       /* sobras do objeto dela: ignoradas */
+        psx_mod_write_byte(obj(o, 0) + SBS_TYPE, SBS_SAKURA_TYPE);
+        CHECK(sagat_ball_shock_enter(sag) == 2);
+        CHECK(gy(o, 0) == -304 && gr(o, 0) == 0x20);
+        CHECK(gy(o, 0) - gy(s, 0) < gr(o, 0) + gr(s, 0));                                /* alto: 72 < 80 (era 68) */
+        CHECK(-245 - gy(o, 0) < gr(o, 0) + 0x30);                                        /* baixo: 59 < 80 (ja era menor que 68; subir a bola 0x20 o perderia) */
+        CHECK(sagat_ball_shock_leave() == 2);
+        CHECK(gy(o, 0) == -304 && gr(o, 0) == 0x14);
+        CHECK(sagat_ball_shock_enter(none) == 0 && gr(o, 0) == 0x14);                    /* sem Sagat na luta: nada */
+        psx_mod_write_byte(obj(o, 0) + SBS_RADIUS, 0x2B);                                /* carregado: ja alcanca */
+        CHECK(sagat_ball_shock_enter(sag) == 1 && gr(o, 0) == 0x2B);
+        sagat_ball_shock_leave();
+        psx_mod_write_byte(obj(o, 0) + SBS_RADIUS, 0x14);
+        psx_mod_write_byte(obj(o, 0) + SBS_TYPE, 0);                                     /* outro tipo: intacto */
+        CHECK(sagat_ball_shock_enter(sag) == 1 && gr(o, 0) == 0x14);
+        sagat_ball_shock_leave();
+    }
     printf(fails ? "FALHOU: %d\n" : "OK\n", fails);
     return fails != 0;
 }

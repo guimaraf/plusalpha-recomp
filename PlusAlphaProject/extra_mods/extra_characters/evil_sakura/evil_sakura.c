@@ -16,6 +16,9 @@
  *     the unused tail of the overlay file;
  *   - Shakunetsu Hadouken: Akuma's handler and animation (63214+P on the
  *     ground, special id 0xF) with Sakura's purple fireball, three hits;
+ *   - growl: she growls while she gathers it instead of saying "Hadouken"
+ *     (evil_sakura_growl.h): right after her sound bank is read, a sample built
+ *     from her own voice goes into the bank's empty slot, which her line 6 plays;
  *   - normals: the standing medium kick uses the common animation 0x202, the
  *     standing heavy kick uses Blair's animation and hit spheres (PL/P05.PAC)
  *     and the jumping light punch uses the common animation 0x20B. Spheres,
@@ -26,8 +29,10 @@
  * by tools/evil_sakura_recipe.py). The entry points are called from
  * extra_characters.c. */
 #include "mod_plugins.h"
+#include "cpu_state.h"
 #include "../extra_characters.h"
 #include "evil_sakura_recipe.h"
+#include "evil_sakura_growl.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -217,4 +222,36 @@ void es_apply_teleport(uint32_t side) {
         }
     }
     psx_mod_counter_add("evil_sakura.teleport_applied", 1);
+}
+
+/* --- growl: sound bank, right after the read ------------------------------ */
+
+#define ES_SITE_BANK     0x801683D8u /* bank loader (0x80168348), right after the read: s1 = slot (2 + side), s3 = fighter id */
+#define ES_WORD_BANK     0x3C128008u /* lui s2,0x8008 */
+#define ES_SND_BUFFER    0x8008CA00u
+#define ES_ID            0x19u
+
+static void es_bank_hook(struct CPUState* cpu, uint32_t address) {
+    static uint8_t bank[EG_BANK_BYTES + EG_BYTES];  /* the patched bank, always the same: built once */
+    static uint8_t ready;
+    const uint32_t slot = cpu->gpr[17];
+    (void)address;
+    if ((slot != 2u && slot != 3u) || (cpu->gpr[19] & 0xFFFFu) != ES_ID || !xc_loading(slot - 2u, XC_EVIL_SAKURA)) return;
+    if (es_ram_crc(ES_SND_BUFFER, EG_BANK_BYTES) != EG_BANK_CRC) {
+        psx_mod_counter_add("evil_sakura.growl_guard", 1);          /* the bank stays as it is: the move has no voice */
+        return;
+    }
+    if (!ready) {
+        for (uint32_t i = 0; i < EG_BANK_BYTES; ++i) bank[i] = psx_mod_read_byte(ES_SND_BUFFER + i);
+        ready = (uint8_t)eg_patch_bank(bank);
+    }
+    if (!ready || !psx_mod_host_write_ram(ES_SND_BUFFER, bank, sizeof(bank))) {
+        psx_mod_counter_add("evil_sakura.growl_failed", 1);
+        return;
+    }
+    psx_mod_counter_add("evil_sakura.growl_applied", 1);
+}
+
+void evil_sakura_register(const char* id) {
+    xc_site(id, ES_SITE_BANK, ES_WORD_BANK, es_bank_hook);
 }

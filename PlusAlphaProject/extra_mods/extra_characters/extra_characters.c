@@ -19,7 +19,7 @@
  *   - sagat/sagat_model.c         Sagat's PAC, hooks and the removal of Ryu's cloth;
  *   - sagat/sagat_moves.c         Sagat's throws, specials, supers and ball shock sphere;
  *   - sagat/sagat_voice.c         Sagat's sound bank, voice and pain lines;
- *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport and air Hadouken;
+ *   - evil_sakura/evil_sakura.c   Evil Sakura's colors, teleport, special moves and growl;
  *   - fighter_names/fighter_names.c  fight HUD name sprites;
  *   - select_faces/select_faces.c    face and name on the select screen;
  *   - command_list/command_list.c    move lists of the pause menu.
@@ -273,6 +273,7 @@ PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     xc_site(id, ES_SITE_PAC1, ES_WORD_PAC, evil_sakura_pac1);
     xc_site(id, ES_SITE_PAC2, ES_WORD_PAC, evil_sakura_pac2);
     xc_site(id, ES_SITE_OVL, ES_WORD_OVL, evil_sakura_overlay);
+    evil_sakura_register(id);            /* sound bank */
     sagat_register(id);                  /* skeleton, draw, object, anim A/B, pose 1..4, voice, pain, shock enter/leave */
     hayate_register(id);                 /* the same sites on his side, plus packet room and Hokuto's trousers */
     blanka_register(id);                 /* Hayate's sites on C. Jack's side, without the trousers */

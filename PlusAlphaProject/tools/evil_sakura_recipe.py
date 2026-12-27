@@ -201,7 +201,7 @@ PROJ_SLOTS = 0x801DF158     # 2 magias por lado, 0x10C4 bytes cada; o lado soma 
 # acertos. A CPU nao o usa (o numero do golpe para a IA e o proprio id, que a IA da Sakura nunca escolhe).
 SHK_ID = 0xF                # id do especial (estado 0x13) da Evil Sakura
 SHK_SLOT = 0x1368           # registro de comando livre (o motor reinicia 0x1370..0x1393)
-SHK_VOICE = 0x18            # voz "Hadouken" da Sakura (a do Akuma no Shakunetsu e 0x19)
+SHK_VOICE = 0x06            # rosnado (tools/evil_sakura_growl.py): fala vazia dela que o plugin preenche (a do Akuma e 0x19)
 SHK_CMD_SRC = 0x80043190    # tabela de comando 63214+P do Akuma (16 bytes: tipo 0, 5 passos, mascara 0x0980)
 SHK_CMD_LEN = 16
 SHK_LEN_SRC = 0x800433F0    # 4 bytes: quadro em que o golpe pula para o fim, por forca
@@ -1294,7 +1294,7 @@ A_HANDLER_PATCHES = (
 SHK_HANDLER_PATCHES = (
     (0x80046C64, 0x24A50313, ("ori", "a1", SHK_ANIM)),       # addiu a1,a1,0x313 (animacao por forca)
     (0x80046C68, 0x0C04555D, ("jal", "w_init")),              # jal 0x80115574 (zera 0x13A0/0x13A4/0x13A8)
-    (0x80046C70, 0x34060019, ("ori", "a2", SHK_VOICE)),       # voz 0x19 -> 0x18
+    (0x80046C70, 0x34060019, ("ori", "a2", SHK_VOICE)),       # voz 0x19 -> 0x06 (rosnado)
     (0x80046CAC, 0x24A50313, ("ori", "a1", SHK_ANIM)),
     (0x80046CDC, 0x3C018004, ("hi", "SHK_LEN")),              # lui at,0x8004 ; addiu at,at,0x33f0
     (0x80046CE0, 0x242133F0, ("lo", "SHK_LEN")),

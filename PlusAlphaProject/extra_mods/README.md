@@ -21,7 +21,7 @@ extra_mods/
                                        teto do Orochi-Fujin), hayate_effects.c (ondas e rastro), hayate_voice.c (voz), hayate.h; docs/HAYATE.md
     blanka/                            blanka_model.c (PAC, esqueleto, taco desligado), blanka_moves.c + blanka_moves_recipe.h (golpes, dano e
                                        pausa de acerto), blanka_effects.c (raios e vítima do choque), blanka_voice.c (voz), blanka.h; docs/BLANKA.md
-    evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h
+    evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h; evil_sakura_growl.h e evil_sakura_growl_recipe.h (rosnado do Shakunetsu)
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
     command_list/                      command_list.c e command_list_recipe.h (folha de golpes da pausa); docs/FOLHA_DE_GOLPES.md
   costume_textures/                    plugin explusalpha.costumes (pacote Extra Skins): troca a textura de uma roupa por um PNG pintado (hoje: C. Jack, roupa 3)

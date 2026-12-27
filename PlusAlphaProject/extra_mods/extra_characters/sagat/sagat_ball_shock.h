@@ -5,8 +5,11 @@
  * alignment slack of each ball object: +0x10C2 = signed y offset of the shock sphere, +0x10C3 = its radius (0 = none), and
  * the plugin applies them ONLY while 0x80122404 (the ball x ball pass called from 0x801228D0) runs: one instruction
  * hook right before the `jal` (0x80122900) switches y and radius, one right after it (0x80122908) puts the exact original
- * values back. Nothing else runs in between, so no state outlives the window. Only the two ball objects of a side whose
- * fighter is Sagat are touched; every other ball (Ryu's, other fighters') is left alone.
+ * values back. Nothing else runs in between, so no state outlives the window. Besides the two ball objects of a side whose
+ * fighter is Sagat, only one ball is touched: Sakura's plain Hadou-Ken (either Sakura) thrown at him. It flies at Ryu's
+ * height (-304) but its radius is 0x14, the only one under 0x20 in the game's ball tables (0x801B2990), so the high Tiger
+ * Shot went over it by 4 units (72 apart, reach 0x30 + 0x14 = 68). Inside the window it counts as 0x20, like Ryu's: the
+ * high and the low Shot both clash with it, and how it hits a fighter does not change.
  *
  * The logic is independent of the plugin framework: the including file provides psx_mod_read_byte/half and
  * psx_mod_write_byte/half (tools/tests/test_sagat_ball_shock.py builds it against a fake memory). */
@@ -28,6 +31,10 @@
 #define SBS_FLAGS     0x10C1u /* bit 1: can hit/clash */
 #define SBS_DY        0x10C2u /* s8 shock y offset (Sagat's code) */
 #define SBS_SHOCK     0x10C3u /* u8 shock radius (Sagat's code); 0 = no shock sphere */
+#define SBS_TYPE      0x02u   /* ball type (index in 0x801B2990) */
+#define SBS_SAKURA_TYPE   0x0Eu /* Sakura's Hadou-Ken */
+#define SBS_SAKURA_RADIUS 0x14u /* its radius when not charged */
+#define SBS_COMMON_RADIUS 0x20u /* the radius of everybody else's Hadou-Ken */
 
 static struct {
     uint8_t live;
@@ -36,22 +43,31 @@ static struct {
 } s_sbs[2][2];
 
 /* Right before the ball x ball pass: for each active, clash-capable ball of a Sagat side whose shock radius is set,
- * y += dy and the radius becomes the shock radius. Returns how many balls were switched. */
+ * y += dy and the radius becomes the shock radius; Sakura's small ball on the other side gets the common radius.
+ * Returns how many balls were switched. */
 static uint32_t sagat_ball_shock_leave(void);
 
 static uint32_t sagat_ball_shock_enter(const uint8_t sagat_side[2]) {
     uint32_t n = 0;
     (void)sagat_ball_shock_leave(); /* nothing is live between the two sites; a stray window is closed, never stacked */
     for (uint32_t side = 0; side < 2; ++side) {
-        if (!sagat_side[side]) continue;
+        if (!sagat_side[side] && !sagat_side[side ^ 1u]) continue;
         for (uint32_t i = 0; i < 2; ++i) {
             const uint32_t obj = SBS_BALLS + side * SBS_SIDE_STEP + i * SBS_BALL_STEP;
             if (s_sbs[side][i].live || !psx_mod_read_byte(obj) || !(psx_mod_read_byte(obj + SBS_FLAGS) & 2u)) continue;
-            const uint8_t shock = psx_mod_read_byte(obj + SBS_SHOCK);
+            const uint8_t radius = psx_mod_read_byte(obj + SBS_RADIUS);
+            uint8_t shock = 0;
+            int8_t dy = 0;
+            if (sagat_side[side]) {
+                shock = psx_mod_read_byte(obj + SBS_SHOCK);
+                dy = (int8_t)psx_mod_read_byte(obj + SBS_DY);
+            } else if (psx_mod_read_byte(obj + SBS_TYPE) == SBS_SAKURA_TYPE && radius == SBS_SAKURA_RADIUS) {
+                shock = SBS_COMMON_RADIUS;
+            }
             if (!shock) continue;
             s_sbs[side][i].live = 1;
-            s_sbs[side][i].radius = psx_mod_read_byte(obj + SBS_RADIUS);
-            s_sbs[side][i].dy = (int8_t)psx_mod_read_byte(obj + SBS_DY);
+            s_sbs[side][i].radius = radius;
+            s_sbs[side][i].dy = dy;
             psx_mod_write_half(obj + SBS_Y, (uint16_t)(psx_mod_read_half(obj + SBS_Y) + (uint16_t)(int16_t)s_sbs[side][i].dy));
             psx_mod_write_byte(obj + SBS_RADIUS, shock);
             ++n;

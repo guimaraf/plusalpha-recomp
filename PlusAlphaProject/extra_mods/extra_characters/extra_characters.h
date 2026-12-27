@@ -42,6 +42,7 @@ extern uint32_t xc_vblanks;                            /* vblanks since the star
 void es_store(uint32_t side, uint32_t address, uint32_t value);   /* word write; overlay window goes through the code path */
 
 /* Evil Sakura (evil_sakura/evil_sakura.c) */
+void evil_sakura_register(const char* id);            /* sound bank hook (her growl) */
 void es_apply_colors(uint32_t side);                  /* fighter PAC, right after the read */
 void es_apply_teleport(uint32_t side);                /* fighter overlay, right after the read */
 int es_ryu_pac(const uint8_t** data, uint32_t* size); /* Ryu's stock PAC from the player's disc (Sagat's template) */
