@@ -53,11 +53,17 @@ static Ex2Side s_sagat = {
     .slot_pac = es_ryu_pac, .finish = sagat_finish, .count = EX2_SIDE_COUNTERS("sagat"),
 };
 
-void sagat_reset(void) { ex2_side_reset(&s_sagat); }
+void sagat_reset(void) {
+    ex2_side_reset(&s_sagat);
+    sagat_voice_reset();
+}
 
 void sagat_apply_pac(uint32_t side) { ex2_side_apply_pac(&s_sagat, side); }
 
-void sagat_sync(uint32_t side) { ex2_side_sync(&s_sagat, side); }
+void sagat_sync(uint32_t side) {
+    ex2_side_sync(&s_sagat, side);
+    sagat_voice_sync(side);
+}
 
 int sagat_pac_live(uint32_t side) { return ex2_side_pac_live(&s_sagat, side); }
 

@@ -162,7 +162,7 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 
 - **Ferramenta:** `ex2_voice` (`ex2_fighter.c`), `<lutador>_voice.c`, `tools/<lutador>_voice_recipe.py` (a auditoria do `check` exige que cada `jal 0x80168788` do disco esteja numa tabela); `fighter_names_recipe.py` e o PNG em `tools/fighter_names/`.
 - **Verificar:** `check`; testes; `mod_instruction_sites` em `game.toml` atualizado (o código gerado precisa ser regenerado); contadores de voz (`voice_unmapped` deve ficar em 0); teste manual de vozes de cada golpe, vitória, provocação e dor.
-- **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; vitória e provocação do hospedeiro ficam mudas se o EX2 não as tem; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
+- **Armadilhas:** o banco novo precisa caber na SPU contra o mesmo lutador; a fala de vitória do EX2 **não** está no banco de luta: é a segunda lista (`ex2_victory`, `PLWSND/PxxW.PAC`), só no fim da partida, e o fim do round é mudo; o tratador de vitória do hospedeiro também toca **efeitos** (`0x801690D4`), que precisam sair se o gesto é dele; meça os sons dos dois jogos com `spu_events`; um golpe do hospedeiro que o novo ainda alcança não pode tocar índice do hospedeiro sobre as linhas novas.
 
 ### 12. Folha de golpes (obrigatório)
 

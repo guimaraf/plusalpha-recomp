@@ -55,6 +55,7 @@ void sagat_apply_throws(uint32_t side);               /* fighter overlay, right 
 void sagat_apply_specials(uint32_t side);
 void sagat_apply_supers(uint32_t side);
 void sagat_apply_voice(uint32_t side);
+void sagat_voice_vblank(void);                        /* every vblank: the shots' launch sound */
 void sagat_apply_motion(uint32_t side);               /* walk and jump speeds of Ryu's overlay block (11 words) */
 
 /* Hayate (hayate/) */

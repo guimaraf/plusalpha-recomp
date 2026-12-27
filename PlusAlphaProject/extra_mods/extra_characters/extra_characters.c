@@ -255,7 +255,10 @@ void xc_site(const char* id, uint32_t address, uint32_t word, void (*callback)(s
 
 uint32_t xc_vblanks;
 
-static void xc_vblank(void) { ++xc_vblanks; }
+static void xc_vblank(void) {
+    ++xc_vblanks;
+    sagat_voice_vblank();
+}
 
 PSX_MOD_CONSTRUCTOR(psx_register_extra_characters_plugin) {
     static const char id[] = "explusalpha.extra-characters";

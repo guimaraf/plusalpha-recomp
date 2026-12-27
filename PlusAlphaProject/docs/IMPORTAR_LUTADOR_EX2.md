@@ -458,7 +458,7 @@ Implementada, conferida estaticamente (receitas, testes, compilação sintática
 - **Banco de som.** O carregador de banco do α (`0x80168348(id, slot)`; slot 2 = lado 1, slot 3 = lado 2; chamado de `0x8018E7D8`/`0x8018E7E8` e `0x8018E360`/`0x8018E370`) lê `SND/PxxS.PAC` (`SND/P0CS.PAC` para o Ryu) em `0x8008CA00`, copia o cabeçalho VAB (`[u32 8][u32 deslocamento do corpo][VAB "pBAV"][corpo]`, cabeçalho em `0x801B4464[slot]`, 8 KB), abre com `0x801A6A80` e envia o corpo à SPU com `0x801A71B4`. O gancho em `0x801683D8` (a primeira instrução depois da leitura, `lui s2,0x8008`; `s1` = slot, `s3` = id) troca o conteúdo do buffer pelo arquivo do EX2 quando o lado é o do Sagat (id `0x0C`, escolha confirmada, Versus). O arquivo do Sagat tem `0x1E6F8` bytes (124.664), 61 setores, o mesmo espaço do maior banco do α (`SND/P0AS.PAC`, 124.504, 61 setores); cabeçalho `0xE20` bytes e corpo de 121.040 (o do α chega a 120.368). O buffer `0x8008CA00` é rascunho: o PAC e o overlay do lado 2 (`0x80098200` e `0x8008CA00`) caem dentro dos 61 setores, então o carregamento dos sons vem antes deles (deduzido da disposição da memória; o gancho do overlay, `0x8018ED60`, confere no jogo com o contador `sagat.voice_lines`).
 - **Linhas de voz.** `0x80168788(id, lado, índice, 0)` lê `0x801B4DE0 + 4 * id` (ponteiro) e depois 4 bytes por índice `{programa, tom, nota, volume|flag}`; o banco usado é o do `lado`. O Sagat do EX2 tem 19 linhas (índice `i < 16` = programa 0 tom `i`; 16..18 = programa 1 tons 0..2, nota `0x3C`, volume `0xFF`), lidas na hora do `SLUS_011.05` (`0x801D7CF8 + 4 * 0x16`). O gancho em `0x801687A8` (`lw a0,($at)`) só age quando o id é `0x0C` e o lado é um Sagat com banco trocado: aponta `$at` para uma célula que guarda o ponteiro das linhas dele e, se a chamada vem de código do α, troca o índice pela tabela `sv_remap` (abaixo). O Ryu do outro lado lê `0x801B4DE0[0x0C]` como sempre.
 - **Dor.** `0x80168A28(lutador, força)` lê `0x801B4E64 + 16 * id + 4 * força` (força 0..2 por golpe, 3 = nocaute). O gancho em `0x80168A4C` (o `addiu a1,a1,0x4E64`) desloca a base para as quatro linhas do Sagat (`0x801D7E24 + 16 * 0x16` do EX2): `{0,0xF,0x3C,0x38}`, `{0,0xF,0x3C,0x50}`, `{1,0,0x3C,0x50}`, `{1,1,0x3C,0x6F}` (leve, médio, forte, nocaute).
-- **Onde ficam os dados.** Na cauda livre da janela do overlay, depois do bloco das supers (`0x8004E300`; lado 2 `0x80097D00`): código (28 palavras) e, `0x80` bytes depois, a célula (`+0`), as 4 linhas de dor (`+0x10`) e as linhas de voz (`+0x20`, 20 entradas: as 19 do EX2 e a `0x13` muda, `{0,0,0x3C,0}`, que toca com volume 0). Termina em `0x8004E3F0`, bem antes do PAC (`0x8004E800`). Gravado no mesmo passo dos golpes (depois da leitura do overlay) e só no lado do Sagat; o `check` confere que não pisa nos blocos das outras receitas.
+- **Onde ficam os dados.** Na cauda livre da janela do overlay, depois do bloco das supers (`0x8004E300`; lado 2 `0x80097D00`): código (70 palavras) e, `0x120` bytes depois, a célula (`+0`), as 4 linhas de dor (`+0x10`) e as linhas de voz (`+0x20`, 20 entradas: as 19 do EX2 e a `0x13` muda, `{0,0,0x3C,0}`, que toca com volume 0). Termina em `0x8004E490`, bem antes do PAC (`0x8004E800`). Gravado no mesmo passo dos golpes (depois da leitura do overlay) e só no lado do Sagat; o `check` confere que não pisa nos blocos das outras receitas.
 - **Chamadas do próprio Sagat** (as receitas) já pedem índices do EX2 e passam sem mudar: o gancho reconhece o endereço de retorno dentro das faixas das receitas (`sv_own`: bloco 2 das supers `0x80046C20..0x80047970` e a janela livre `0x8004C800..0x8004E800`, com o lado 2 normalizado por `0x49A00`). Chamadas de outro lugar que não estejam em `sv_remap` tocam o índice `0x13` (mudo), nunca um índice do Ryu sobre as linhas do Sagat.
 
 ### Tabela golpe -> índice EX2 (`VOICES` das receitas, conferido com o overlay do EX2)
@@ -486,9 +486,35 @@ O arremesso de soco usa `VOICE_GRAB = 0xA` e `VOICE_THROW = 9`; o de chute usa `
 
 A rotina de normais do Ryu (`0x800446C0`..`0x80044790`, modo `0x12`) toca só o som (`0x801690D4`, tabela de 4 bytes em `0x800432D8`). A tabela de normais do EX2 (`0x8002C180`, 6 bytes por estado) acrescenta quadro e índice da voz; só três estados têm voz: 2 e 5 (soco forte e chute forte em pé, `0x31A`/`0x31C` do α = `0x30D`/`0x310` do EX2) no **quadro 6, índice `0xD`**, e 16 (chute médio no ar, `0x20E` = `0x315`) no **quadro 3, índice `0xE`**. Os estados têm o mesmo número nos dois jogos (conferido pelas animações em `MAPPINGS`). No lado do Sagat o `lbu v0,0x1517(s0)` de `0x8004477C` (palavra conferida, depois do som; o `nop` e o `sll` seguintes também) vira um `j` para o bloco novo, que repete o `lbu`, compara estado e quadro (`+0x1DA`), chama a voz uma vez e volta a `0x80044784`.
 
-### Vitória: uma voz no quadro `0x3C` da pose `0x307`
+### Vitória: as falas do banco de vitória, só no fim da partida (revisão de 2026-12-27)
 
-O `+0x1DA` do α (o `+0x1E0` do EX2) conta os quadros desde o começo da animação (`-1` na troca). O tratador da vitória do Ryu chama a atualização (`0x8011618C`) e lê esse quadro a cada tick. No lado do Sagat duas palavras do tratador viram `j` para blocos novos (as mesmas que o `check` confere como originais do Ryu; o lado 2 soma `0x49A00`): `0x80048544` (`lh v1,0x1da(s0)`, o começo do ramo `+6 == 0` dos estados 3/4, enquanto toca a `0x327`) e `0x80048610` (`jal 0x8011618c` do estado 5, a `0x32A`, que no Sagat é o mesmo registro da `0x327`). Cada bloco compara o quadro com `0x3C` e chama a voz com o código `SV_FIGHT` (`0xF1`), que o gancho de `0x801687A8` troca por um sorteio de `{1..5}`; depois devolve ao fluxo original. "Uma vez por pose" vem de o quadro `0x3C` passar uma só vez por reprodução (o contador só cresce; a `0x327` termina em salto para a `0x358` no quadro `0x73` e a `0x358` só tem 52 quadros, então nunca volta ao `0x3C`) e de o bloco dos estados 3/4 ficar no ramo `+6 == 0` (o `+6` só vira 1 no fim da `0x328`, que a `0x327` dividida não alcança). A pose `0x306` não ganha bloco nenhum. O plugin passou a aplicar todas as trocas (3) depois de conferir todas as guardas, e a aceitar `SV_FIGHT` também nas chamadas das próprias receitas.
+**Problema relatado pelo público:** os sons das poses de vitória soavam estranhos. Eram dois erros da primeira versão:
+
+1. **Som do gesto do Ryu em laço.** O tratador da vitória do Ryu (`0x8004823C`, estados 3/4) toca o efeito `0x0A` nos quadros 1 e `0x17` da pose, para o gesto da faixa. A pose dos braços do Sagat repete, e cada volta passava pelos dois quadros: medido no fim da partida, o som tocava nos quadros 0, 22, 115, 137, 167, 189, 219, 241... sem parar. A auditoria antiga só olhou as chamadas de voz, não as de efeito.
+2. **Índices certos na lista errada.** Os sorteios `{0,1,3}` e `{1..5}` do EX2 não valem na lista de falas de luta (onde 0 a 8 são nomes de golpe). A função de voz do EX2 (`0x801B6488`) olha a fase da partida (`0x801E6671`):
+   - **7, fim do round:** sai muda;
+   - **8, fim da partida:** usa uma **segunda lista** (`id + 0x1F` da tabela `0x801D7CF8`) sobre um **segundo banco**, `PLWSND/PxxW.PAC`. A do Sagat tem 6 falas, entre elas a gargalhada.
+
+**Medido no EX2 rodando** (`spu_events`): 5 fins de round, nenhuma fala; 5 fins de partida, uma fala do segundo banco em cada, na pose da perna perto do quadro `0x1A` e na dos braços no `0x3C`. A observação antiga de que "a pose da perna é muda" vinha dos fins de round.
+
+**Como ficou:**
+
+- **Código (receita):** `win_a` (estados 3/4, `0x80048544`) volta em `0x80048590`, depois dos dois sons do gesto. `win_leg` (estados 1/2, `0x80048370` e `0x800483DC`) fala uma vez no quadro `0x1A` (`+6` marca que já falou) e pula as falas do Ryu. `win_b` (estado 5, `0x80048610`) não mudou. Os blocos chamam a voz com os códigos `SV_ROUND` e `SV_FIGHT`.
+- **Plugin:** nesses códigos, `sagat_victory_line` só fala com a fase do α (`0x801D39B9`, a mesma numeração) em 8. O banco de vitória tem 96 KB e não cabe na SPU junto do de luta; ele fica num banco privado do runtime (`psx_mod_spu_sample_bank`) e toca numa voz privada, com o volume que a função de voz do jogo daria à mesma linha.
+- **Leitura do disco:** `ex2_victory` e `ex2_effect` (`ex2_fighter.c`), com paridade C x Python nos testes para Sagat, Blanka e Hayate.
+
+### Som de disparo do Tiger Shot e do Tiger Cannon (2026-12-27)
+
+O EX2 toca o efeito `0x2A` quando a bola sai da mão (`0x8002F058`, `0x8002F884`), três quadros depois da fala do Shot. O α não tem esse som. O plugin marca a fala do golpe e, no vblank em que o subestado avança (Shot a partir do 4, Cannon no 3), toca a amostra do disco do EX2 numa voz privada. Se o golpe é interrompido antes, não há som.
+
+### Pente fino dos sons (2026-12-27, aprovado pelo usuário no mesmo dia)
+
+Os mesmos golpes, medidos nos dois jogos (evento de SPU por quadro): seis normais em pé, seis agachados, seis no ar, Tiger Shot (3), Ground Tiger Shot (2), Tiger Blow (2), Tiger Crush (2), Tiger Fake, Guard Break, dois arremessos, Tiger Cannon, Tiger Raid e Tiger Storm.
+
+- **Falas:** mesma fala em todos, no mesmo ponto do golpe.
+- **Efeito dos normais:** a tabela é idêntica nos 18 estados (som e quadro).
+- **Impacto:** cada jogo usa as próprias amostras; nos especiais, o α toca a dele para o mesmo índice, como em todos os lutadores do jogo.
+- **Não reproduzido:** o efeito `0x2A` dos últimos acertos do Tiger Raid e os sons das partículas do Guard Break do EX2 (o α toca os do Guard Break dele).
 
 ### Auditoria das chamadas de voz do α (`jal 0x80168788`)
 
@@ -498,12 +524,12 @@ O overlay do Ryu (`OVL/PL0C_1.OVL`, o mesmo código no lado 2 com +`0x49A00`) te
 
 | Chamada (retorno) | Rotina e uso | Pede | Sagat |
 |---|---|---|---|
-| overlay `0x80048414` | vitória `0x8004823C`, estado 2 (pose `0x324` -> `0x306`, round), contador 1 | `0x13` | mudo (a pose da perna não tem voz) |
-| overlay `0x80048608` | idem, estado 1, contador `0xA` | `0x15` | mudo |
+| overlay `0x80048414` | vitória `0x8004823C`, estado 2 (pose `0x324` -> `0x306`, round), contador 1 | `0x13` | não chega mais (`win_leg` desvia antes) |
+| overlay `0x80048608` | idem, estado 1, contador `0xA` | `0x15` | não chega mais (`win_leg`) |
 | overlay `0x80048608` | idem, estado 2, contador `0x3C` (2ª fala) | `0x14` | mudo (`0x13`) |
 | overlay `0x80048608` | idem, estados 3/4, fim da `0x328` (2ª fala) | 8 | mudo |
 | overlay `0x80048608` | ramos de outro lutador (`id != 0xC`), inalcançáveis | `0x11`, `0x13` | mudo |
-| overlay `0x80048590` | idem, estados 3/4 (pose `0x327` -> `0x307`, luta), quadro `0x17` | 5 | mudo (a voz da pose é a do quadro `0x3C`, abaixo) |
+| overlay `0x80048590` | idem, estados 3/4 (pose `0x327` -> `0x307`, luta), quadro `0x17` | 5 | não chega mais (`win_a` volta depois dela) |
 | overlay `0x80048590` | idem, estado 8, contador `0x25` (2ª fala) | `0x12` | mudo |
 | overlay `0x800484C8` | idem, estado 8, contador 1 | `0x11` | mudo |
 | executável `0x801428C8` | objeto de efeito do super (`0x801427EC`, `+0xB8` = lutador) | 7 | mudo (o grito do super já vem da receita) |
@@ -517,19 +543,18 @@ O overlay do Ryu (`OVL/PL0C_1.OVL`, o mesmo código no lado 2 com +`0x49A00`) te
 ### Diferenças aceitas em relação ao EX2
 
 - Volume: as linhas vêm do EX2 (volume `0xFF` e fator 7), o α usa `0xEF`/fator 6 nas do Ryu; o Sagat fica um pouco mais alto que o Ryu.
-- Vitória (correção do teste manual de 2026-12-17): o usuário observou que só a pose dos braços (`0x307`) tem som e que é **uma** fala curta; a pose que levanta a perna (`0x306`, `0x324` no α) fica **muda**, embora o código do EX2 tenha a chamada dela no quadro `0x1A` (sorteio `{0,1,3}`). Todas as chamadas de voz da rotina de vitória do Ryu (`0x8004823C`) ficam mudas no Sagat (a tabela acima) e a única fala é a do quadro `0x3C` da `0x307` do EX2 (`0x80031938`: `lh +0x1E0 == 0x3C`), sorteio `{1..5}` (`0x8002C654`) feito pelo plugin (xorshift), não pelo jogo.
 - A provocação fala sempre (o EX2 não fala contra o Ryu). Os dois gritos genéricos do α no super (índice 7) ficam mudos: a voz do super é a da receita.
-- Os sons de golpe (`0x801690D4`, banco global) continuam os do α; o som `0x2A` do Shot segue omitido.
+- Os sons de golpe (`0x801690D4`, banco global) continuam os do α; o `0x2A` do disparo entrou em 2026-12-27 (acima).
 - A Kairi do EX2 e os outros lutadores ainda não têm voz própria (etapa futura; o processo é o mesmo: banco `PLSND/PxxS.PAC` e linhas de `0x801D7CF8`/`0x801D7E24`).
 
 ### O que observar no jogo
 
-Contadores do mod (`mod_counters`): `sagat.voice_bank` (1 por lado com Sagat a cada carga), `sagat.voice_lines`, `sagat.voice_normals_patched`; em falha, `sagat.voice_failed`, `sagat.voice_write_failed`, `sagat.voice_guard`, `sagat.voice_normals_guard`. Durante a luta: `sagat.voice_played` (cada voz do Sagat), `sagat.voice_remapped` (chamadas do α consertadas) e **`sagat.voice_unmapped`** (deve ficar em 0 ou só contar o que a auditoria não previu), `sagat.pain_played`.
+Contadores do mod (`mod_counters`): `sagat.victory_played` (uma por partida vencida), `sagat.private_played` (falas de vitória e disparos); em falha, `sagat.victory_failed`, `sagat.launch_failed`; `sagat.voice_bank` (1 por lado com Sagat a cada carga), `sagat.voice_lines`, `sagat.voice_normals_patched`; em falha, `sagat.voice_failed`, `sagat.voice_write_failed`, `sagat.voice_guard`, `sagat.voice_normals_guard`. Durante a luta: `sagat.voice_played` (cada voz do Sagat), `sagat.voice_remapped` (chamadas do α consertadas) e **`sagat.voice_unmapped`** (deve ficar em 0 ou só contar o que a auditoria não previu), `sagat.pain_played`.
 
 Sites para rastrear na porta de debug: `0x80168788` (a0 = `id * 4` depois do `sll`, a1 = lado, a2 = índice, `ra`) e `0x80168A28` (a0 = lutador, a1 = força), no lado do Sagat, e a rotina de vitória `0x8004823C` (`+5`, `+6`, `+0x139C`).
 
 1. Sagat contra Ryu e Sagat contra Sagat: o Ryu continua com a voz dele; o Sagat fala com a do EX2 em cada golpe da tabela acima, nos dois lados.
-2. Vitória de round e de luta com cada pose: a pose da perna (`0x306`) sem voz e a dos braços (`0x307`) com uma só fala curta, sorteada de `{1..5}`, no quadro `0x3C` (estados 1 e 2 = `0x306`, 3 e 4 = `0x307`; o estado 8 não é alcançável e está mudo).
+2. Vitória: no fim do round, nenhuma fala e nenhum som de gesto; no fim da partida, uma fala do banco de vitória, sorteada de `{0,1,3}` na pose da perna (`0x306`, quadro `0x1A`) e de `{1..5}` na dos braços (`0x307`, quadro `0x3C`).
 3. Provocação (estado 16): confirmar que é a provocação e que toca uma vez; supers (Cannon, Raid, Cyclone, Guard Break): uma fala só, sem o grito de índice 7 do α.
 4. Dor leve, média, forte e nocaute: os quatro sons do Sagat.
 5. A SPU: o corpo do Sagat (121.040) é 672 bytes maior que o do maior banco do α; com Sagat contra Sagat a memória de som deve caber (se um lado ficar sem voz, o `vab id` de `0x801C05B0[slot]` ficou `-1`).

@@ -42,16 +42,17 @@ def run_hook(rec, state, frame, side_bit=0):
     return calls, sim.r[2], sim.r[16]
 
 
-def run_win(rec, which, frame, side_bit=0):
-    """Executa win_a (estados 3/4) ou win_b (estado 5) com o quadro dado; devolve (chamadas de voz, ticks, v0, v1)."""
+def run_win(rec, which, frame, side_bit=0, spoken=0):
+    """Executa win_leg (estados 1/2), win_a (3/4) ou win_b (5) com o quadro dado; devolve (chamadas de voz, ticks, +6 no fim)."""
     sim = mips_sim.Sim()
     sim.load(rec.base, struct.pack(f"<{len(rec.code)}I", *rec.code))
-    back = (V.WIN_A_RETURN if which == "a" else V.WIN_B_RETURN) + rec.d
+    back = {"a": V.WIN_A_RETURN, "b": V.WIN_B_RETURN, "leg": V.WIN_END}[which] + rec.d
     sim.load(back, struct.pack("<IIII", 0x3C1FFFFF, 0x37FFFFF0, 0x03E00008, 0))
     sim.load(FIGHTER, bytes(0x1600))
     sim.poke(FIGHTER + 2, 1, 0x0C)
     sim.poke(FIGHTER + 0x70, 2, side_bit)
     sim.poke(FIGHTER + 0x1DA, 2, frame & 0xFFFF)
+    sim.poke(FIGHTER + 6, 1, spoken)
     calls, ticks = [], []
 
     def voice(s):
@@ -66,7 +67,7 @@ def run_win(rec, which, frame, side_bit=0):
     sim.r[16] = FIGHTER
     sim.r[4] = FIGHTER          # o `move a0,s0` do atraso do `j` de win_b
     sim.call(rec.labels["win_" + which])
-    return calls, ticks, sim.r[2], sim.r[3]
+    return calls, ticks, sim.rb(FIGHTER + 6)
 
 
 class Pure(unittest.TestCase):
@@ -92,12 +93,12 @@ class Pure(unittest.TestCase):
         for (xa, na, oa), (xb, nb, ob) in zip(a.patches, b.patches):
             self.assertEqual((xb, nb, ob), (xa + V.SIDE_DELTA, na + (V.SIDE_DELTA >> 2), oa))   # `j`: alvo em palavras; a original e a mesma
 
-    def test_three_patches_and_the_guards_are_ryus_stock_words(self):
+    def test_patches_and_guards_are_ryus_stock_words(self):
         rec = V.Recipe(0)
-        self.assertEqual([a for a, _n, _o in rec.patches], [V.HOOK_SITE, V.WIN_A_SITE, V.WIN_B_SITE])
-        for (_a, new, _o), label in zip(rec.patches, ("voice_hook", "win_a", "win_b")):
+        self.assertEqual([a for a, _n, _o in rec.patches], [V.HOOK_SITE, V.WIN_A_SITE, V.WIN_B_SITE, *V.WIN_LEG_SITES])
+        for (_a, new, _o), label in zip(rec.patches, ("voice_hook", "win_a", "win_b", "win_leg", "win_leg")):
             self.assertEqual(new, 0x08000000 | (rec.labels[label] >> 2 & 0x03FFFFFF))
-        self.assertEqual([o for _a, _n, o in rec.patches], [0x92021517, 0x860301DA, 0x0C045863])   # lbu ; lh v1,0x1da(s0) ; jal
+        self.assertEqual([o for _a, _n, o in rec.patches], [0x92021517, 0x860301DA, 0x0C045863, 0x8E02139C, 0x8E02139C])   # lbu ; lh ; jal ; lw ; lw
         self.assertEqual(rec.guards, list(V.HOOK_GUARDS + V.WIN_GUARDS))
 
     def test_apply_is_idempotent_and_touches_only_the_block_and_the_one_word(self):
@@ -149,29 +150,25 @@ class Pure(unittest.TestCase):
                 self.assertEqual(len(calls), want, (state, frame))
                 self.assertEqual(v0, state)
 
-    def test_win_pose_speaks_once_at_frame_0x3c_only(self):
+    def test_each_win_pose_speaks_once_at_the_ex2_frame(self):
         for side in (0, 1):
             rec = V.Recipe(side)
-            for which in ("a", "b"):
-                total = 0
+            for which, at, code in (("leg", 0x1A, V.SV_ROUND), ("a", 0x3C, V.SV_FIGHT), ("b", 0x3C, V.SV_FIGHT)):
+                spoken, heard = 0, []
                 for frame in range(-1, 0xA7):                # a pose inteira (167 quadros) uma vez: exatamente 1 voz
-                    calls, ticks, v0, v1 = run_win(rec, which, frame, side_bit=side)
-                    if frame == V.WIN_FRAME:
-                        self.assertEqual(calls, [(0x0C, side, V.SV_FIGHT, 0)], (which, frame))
-                    else:
-                        self.assertEqual(calls, [], (which, frame))
-                    total += len(calls)
+                    calls, ticks, spoken = run_win(rec, which, frame, side_bit=side, spoken=spoken if which == "leg" else 0)
+                    heard += [(frame, c) for c in calls]
                     self.assertEqual(len(ticks), 1 if which == "b" else 0)
-                    if which == "a":
-                        self.assertEqual((v0, v1), (1, frame & 0xFFFFFFFF))        # v0/v1 como o original deixaria
-                self.assertEqual(total, 1, which)
+                self.assertEqual(heard, [(at, (0x0C, side, code, 0))], which)
 
-    def test_win_a_returns_with_the_original_registers(self):
-        rec = V.Recipe(0)
-        for frame in (-1, 1, 0x17, 0x3C):
-            _calls, _t, v0, v1 = run_win(rec, "a", frame)
-            self.assertEqual(v0, 1)                                              # o `ori v0,1` do original
-            self.assertEqual(v1, frame & 0xFFFFFFFF)
+    def test_the_leg_pose_does_not_repeat_the_line_when_it_loops(self):
+        calls, _ticks, spoken = run_win(V.Recipe(0), "leg", V.WIN_LEG_FRAME, spoken=1)
+        self.assertEqual((calls, spoken), ([], 1))
+
+    def test_win_a_comes_back_after_ryus_two_gesture_sounds(self):
+        # os `jal` do som 0x0A estao em 0x80048558 e 0x80048570: a pose do Sagat repete e tocava os dois a cada volta
+        self.assertLess(V.WIN_A_SITE, 0x80048558)
+        self.assertGreater(V.WIN_A_RETURN, 0x80048570)
 
     def test_every_win_call_of_the_alpha_is_silent(self):
         win = [(ra, i, o) for ra, i, o, _w in V.REMAP if V.OVL_WIN_FN[0] < ra <= V.OVL_WIN_FN[1]]

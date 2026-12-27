@@ -1815,6 +1815,88 @@ int ex2_voice(const Ex2Disc* disc, uint32_t ex2_id, Ex2Voice* out, const char** 
     return 1;
 }
 
+#define EX2_EFFECT_TABLE 0x801D7054u   /* index * 4 -> {program, tone, note, volume} in SND3/PLAY.PAC */
+#define EX2_EFFECTS      0x33u
+
+/* The tone a line {program, tone, note, volume} plays, from a `[u32 8][u32 body][VAB header][VAB body]` file. */
+static int vab_sample(const uint8_t* file, uint32_t size, const uint8_t* line, Ex2Sample* out) {
+    static const uint16_t semitone[12] = {4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732};
+    if (size < 8u + 0x820u || rd32(file) != 8u || memcmp(file + 8, "pBAV", 4) != 0) return 0;
+    const uint32_t body = rd32(file + 4);
+    const uint8_t* vh = file + 8;
+    const uint32_t programs = rd16(vh + 18), samples = rd16(vh + 22);
+    const uint32_t offsets = 0x820u + 512u * programs;                 /* sizes of the samples / 8, entry 0 unused */
+    if (body > size || programs == 0 || programs > 128u || samples > 254u || 8u + offsets + 512u > body) return 0;
+    const uint8_t* program = vh + 0x20 + 16u * line[0];
+    if (line[0] >= 128u || line[1] >= program[0] || line[1] >= 16u) return 0;
+    uint32_t packed = 0;                                                /* the tones of the empty programs are not stored */
+    for (uint32_t p = 0; p < line[0]; ++p) packed += vh[0x20 + 16u * p] != 0;
+    if (packed >= programs) return 0;
+    const uint8_t* tone = vh + 0x820 + 512u * packed + 32u * line[1];
+    const uint32_t vag = rd16(tone + 22);
+    if (vag == 0 || vag > samples) return 0;
+    uint32_t start = 0;
+    for (uint32_t i = 1; i < vag; ++i) start += 8u * rd16(vh + offsets + 2u * i);
+    out->offset = start;
+    out->size = 8u * rd16(vh + offsets + 2u * vag);
+    if (out->size == 0 || ((out->offset | out->size) & 15u) || out->offset + out->size > size - body) return 0;
+    const int note = (int)line[2] - (int)tone[4];                       /* semitones from the recorded pitch */
+    if (note < -48 || note > 23) return 0;
+    const uint32_t up = (uint32_t)(note + 48);
+    out->pitch = (uint16_t)(((uint32_t)semitone[up % 12u] << (up / 12u)) >> 4);
+    out->adsr_lo = rd16(tone + 16);
+    out->adsr_hi = rd16(tone + 18);
+    out->volume = line[3];
+    out->tone_volume = (uint8_t)((uint32_t)program[1] * tone[2] / 127u);
+    return 1;
+}
+
+int ex2_victory(const Ex2Disc* disc, uint32_t ex2_id, Ex2Victory* out, const char** reason) {
+    static const char hex[] = "0123456789ABCDEF";
+    const uint8_t *exe, *file;
+    uint32_t exe_size, size;
+    char path[] = "PLWSND/P00W.PAC";
+    memset(out, 0, sizeof(*out));
+    *reason = "";
+    if (!disc || ex2_id > 0x1Eu) { *reason = "id"; return 0; }
+    path[8] = hex[(ex2_id >> 4) & 15];
+    path[9] = hex[ex2_id & 15];
+    if (!ex2_find_file(disc, EX2_EXE, &exe, &exe_size)) { *reason = "exe"; return 0; }
+    if (!ex2_find_file(disc, path, &file, &size) || size < 0x1000u) { *reason = "victory bank"; return 0; }
+    const uint8_t* cell = exe_ptr(exe, exe_size, EX2_VOICE_TABLE + 4u * (ex2_id + 0x1Fu), 4);
+    if (!cell) { *reason = "victory table"; return 0; }
+    const uint32_t first = rd32(cell);
+    for (uint32_t i = 0;; ++i) {
+        const uint8_t* line = exe_ptr(exe, exe_size, first + 4u * i, 4);
+        if (!line) { *reason = "victory lines"; return 0; }
+        if (line[0] == 0xFFu) break;
+        if (i == EX2_VICTORY_LINES_MAX || !vab_sample(file, size, line, &out->line[i])) {
+            out->nlines = 0;
+            *reason = "victory line";
+            return 0;
+        }
+        out->nlines = i + 1u;
+    }
+    if (out->nlines == 0) { *reason = "victory line count"; return 0; }
+    out->body = file + rd32(file + 4);
+    out->body_size = (size - rd32(file + 4)) & ~15u;
+    return 1;
+}
+
+int ex2_effect(const Ex2Disc* disc, uint32_t index, const uint8_t** body, Ex2Sample* out, const char** reason) {
+    const uint8_t *exe, *file;
+    uint32_t exe_size, size;
+    memset(out, 0, sizeof(*out));
+    *reason = "";
+    if (!disc || index >= EX2_EFFECTS) { *reason = "index"; return 0; }
+    if (!ex2_find_file(disc, EX2_EXE, &exe, &exe_size)) { *reason = "exe"; return 0; }
+    if (!ex2_find_file(disc, "SND3/PLAY.PAC", &file, &size)) { *reason = "effect bank"; return 0; }
+    const uint8_t* line = exe_ptr(exe, exe_size, EX2_EFFECT_TABLE + 4u * index, 4);
+    if (!line || line[3] == 0 || !vab_sample(file, size, line, out)) { *reason = "effect line"; return 0; }
+    *body = file + rd32(file + 4);
+    return 1;
+}
+
 #define FAIL(why) do { *reason = (why); goto done; } while (0)
 
 int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const Ex2Slot* slot,

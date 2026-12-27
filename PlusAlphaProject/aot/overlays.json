@@ -1069,7 +1069,7 @@
       "method": "generated_image_files",
       "file": "SAGAT_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "f6ebcf85b0441bd9702ad5828fa0df4f5356a1c1ec6af5b087633d322b0f72fb",
+      "sha256": "1b3a98c32a49a2d27567161db6c18ba28dec9311651169aa6bfacd19ef31c4c0",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -1087,6 +1087,7 @@
         "0x800455cc",
         "0x80045874",
         "0x80045a64",
+        "0x80045a7c",
         "0x80045b08",
         "0x80045b6c",
         "0x80046d00",
@@ -1095,7 +1096,14 @@
         "0x80047010",
         "0x80047518",
         "0x8004753c",
-        "0x8004854c",
+        "0x8004823c",
+        "0x80048280",
+        "0x80048368",
+        "0x800483d4",
+        "0x80048444",
+        "0x80048514",
+        "0x80048590",
+        "0x80048610",
         "0x80048618",
         "0x8004c860",
         "0x8004ca98",
@@ -1136,7 +1144,8 @@
         "0x8004e300",
         "0x8004e33c",
         "0x8004e370",
-        "0x8004e3a8"
+        "0x8004e3b0",
+        "0x8004e3e0"
       ],
       "excluded_ranges": [
         {
@@ -1188,8 +1197,14 @@
           "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
         },
         {
-          "start": "0x8004e3e0",
-          "end": "0x8004e450",
+          "start": "0x8004e418",
+          "end": "0x8004e420",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x8004e420",
+          "end": "0x8004e490",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
           "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }
@@ -1199,7 +1214,7 @@
       "method": "generated_image_files",
       "file": "SAGAT_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "b6c006252fe5158ef03596d388a73dc32eda32f8de837d6232a883c0a0f3cc2e",
+      "sha256": "f653d4c4133a7d97101c5cd1e72fbd1ab524ad07f70210b45e146ef193557d15",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -1217,6 +1232,7 @@
         "0x8008efcc",
         "0x8008f274",
         "0x8008f464",
+        "0x8008f47c",
         "0x8008f508",
         "0x8008f56c",
         "0x80090700",
@@ -1225,7 +1241,14 @@
         "0x80090a10",
         "0x80090f18",
         "0x80090f3c",
-        "0x80091f4c",
+        "0x80091c3c",
+        "0x80091c80",
+        "0x80091d68",
+        "0x80091dd4",
+        "0x80091e44",
+        "0x80091f14",
+        "0x80091f90",
+        "0x80092010",
         "0x80092018",
         "0x80096260",
         "0x80096498",
@@ -1266,7 +1289,8 @@
         "0x80097d00",
         "0x80097d3c",
         "0x80097d70",
-        "0x80097da8"
+        "0x80097db0",
+        "0x80097de0"
       ],
       "excluded_ranges": [
         {
@@ -1318,8 +1342,14 @@
           "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
         },
         {
-          "start": "0x80097de0",
-          "end": "0x80097e50",
+          "start": "0x80097e18",
+          "end": "0x80097e20",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        },
+        {
+          "start": "0x80097e20",
+          "end": "0x80097e90",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
           "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }

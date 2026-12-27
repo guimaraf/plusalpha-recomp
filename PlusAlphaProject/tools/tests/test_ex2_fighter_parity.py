@@ -101,6 +101,37 @@ class Parity(unittest.TestCase):
         self.assertEqual(lines[17].split()[1:], [pain[4 * i:4 * i + 4].hex().upper() for i in range(4)], lines[17])
         self.assertEqual(lines[18], "voz_id_invalido 0", lines[18])
 
+        # as falas de vitoria (segunda lista da tabela, banco PLWSND) e o som de disparo, contados de novo aqui
+        def sample(pac, line):
+            body = struct.unpack_from("<I", pac, 4)[0]
+            vh, vb = pac[8:body], pac[body:]
+            programs = struct.unpack_from("<H", vh, 18)[0]
+            packed = sum(1 for p in range(line[0]) if vh[0x20 + 16 * p])
+            tone = vh[0x820 + 512 * packed + 32 * line[1]:][:32]
+            sizes = [8 * v for v in struct.unpack_from("<256H", vh, 0x820 + 512 * programs)]
+            vag = struct.unpack_from("<H", tone, 22)[0]
+            off, size = sum(sizes[1:vag]), sizes[vag]
+            pitch = 4096 * 2 ** ((line[2] - tone[4]) / 12)
+            lo, hi = struct.unpack_from("<HH", tone, 16)
+            volume = vh[0x20 + 16 * line[0] + 1] * tone[2] // 127
+            return off, size, pitch, lo, hi, line[3], volume, sum(vb[off:off + size])
+
+        def compare(text, pac, line):
+            got, want = [int(v, 16) for v in text.split(":")], sample(pac, line)
+            self.assertLessEqual(abs(got[2] - want[2]), 1.0, text)
+            self.assertEqual(got[:2] + got[3:], list(want[:2] + want[3:]), text)
+
+        for row, (cid, count) in enumerate(((0x16, 6), (0x10, 2), (0x1E, 6))):
+            first = struct.unpack("<I", exe_at(0x801D7CF8 + 4 * (cid + 0x1F), 4))[0]
+            got = lines[19 + row].split()[1:]
+            self.assertEqual(len(got), count, lines[19 + row])
+            self.assertEqual(exe_at(first + 4 * count, 1), b"\xff")
+            pac = T.read_disc(T.DISC_E, f"PLWSND/P{cid:02X}W.PAC")
+            for i, text in enumerate(got):
+                compare(text, pac, exe_at(first + 4 * i, 4))
+        compare(lines[22].split()[1], T.read_disc(T.DISC_E, "SND3/PLAY.PAC"), exe_at(0x801D7054 + 4 * 0x2A, 4))
+        self.assertEqual(lines[23], "vitoria_invalida 0 0", lines[23])
+
 
 if __name__ == "__main__":
     unittest.main()

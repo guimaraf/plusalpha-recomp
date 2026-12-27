@@ -72,6 +72,12 @@ VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA"
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
+# Entradas que a derivacao nao alcanca (enderecos do lado 1). Um ponto de volta de desvio no meio de uma rotina de estoque vira raiz
+# e corta a rotina antes do `jr ra`: o compilador a descarta e o que sobra roda no interpretador. Na vitoria do Ryu (0x8004823C, com os
+# desvios win_leg, win_a e win_b do Sagat) entram o comeco e os alvos da tabela de estados (0x8004C594); 0x80045A7C e um ramo do Tiger
+# Storm, depois de outra raiz.
+EXTRA_ENTRIES = {"SAGAT": (0x80045A7C, 0x8004823C, 0x80048280, 0x80048368, 0x800483D4, 0x80048444, 0x80048514, 0x80048590,
+                           0x80048610, 0x80048618)}
 REASON_RUNTIME = ("depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, "
                   "sagat_voice.c); zero placeholder")
 
@@ -314,7 +320,7 @@ def sagat_window(disc, side, H, layouts):
         win.w32(area3[0] + 4 * k, w)
     for addr, value, _old in patches:
         win.w32(addr, value)
-    # 4. voz (sagat_apply_voice): dados em +0xE0 dependem do EX2 em tempo de execucao
+    # 4. voz (sagat_apply_voice): dados em SV_DATA_OFF dependem do EX2 em tempo de execucao
     base = H["voice"][f"SV_BLOCK_BASE_SIDE{n}"]
     data = base + H["voice"]["SV_DATA_OFF"]
     block = H["voice"][f"sv_block_side{n}"]
@@ -666,7 +672,7 @@ def generate(disc, headers=None, layouts=None):
         win, body, cls = build_image(name, side, disc, headers, layout)
         need(not win.strays, f"{name} lado {side + 1}: escrita fora de qualquer bloco declarado: "
                              f"{[hex(a) for a in win.strays[:4]]}")
-        entries = derive_entries(win, body, cls)
+        entries = sorted({*derive_entries(win, body, cls), *(a + SIDE_DELTA * side for a in EXTRA_ENTRIES.get(name, ()))})
         excluded = derive_excluded(win, body, cls)
         need(all(not any(e["start"] <= a < e["end"] for e in excluded) for a in entries),
              "entrada dentro de intervalo excluido")

@@ -125,4 +125,30 @@ typedef struct Ex2Voice {
 
 int ex2_voice(const Ex2Disc* disc, uint32_t ex2_id, Ex2Voice* out, const char** reason);
 
+/* One sample of an EX2 bank with what the SPU needs to play it (a tone of the VAB at the line's note). */
+typedef struct Ex2Sample {
+    uint32_t offset, size;              /* in the VAB body, multiples of 16 */
+    uint16_t pitch;                     /* 0x1000 = 44.1 kHz */
+    uint16_t adsr_lo, adsr_hi;
+    uint8_t volume;                     /* of the line, as in the EX2 table (bit 7 = the fighter's fixed voice) */
+    uint8_t tone_volume;                /* program volume * tone volume, 0..127 */
+} Ex2Sample;
+
+/* What the fighter says when he wins the match. The EX2's voice function (0x801B6488) looks at the phase of the match
+ * (0x801E6671): 7, the end of a round, is silent; 8, the end of the match, uses a second list of lines (`id + 0x1F` of the
+ * same table) over a second bank (`PLWSND/PxxW.PAC`). An index of a victory routine means nothing in the fight's list. */
+#define EX2_VICTORY_LINES_MAX 12u
+
+typedef struct Ex2Victory {
+    const uint8_t* body;                /* VAB body, inside the disc image */
+    uint32_t body_size;
+    Ex2Sample line[EX2_VICTORY_LINES_MAX];
+    uint32_t nlines;
+} Ex2Victory;
+
+int ex2_victory(const Ex2Disc* disc, uint32_t ex2_id, Ex2Victory* out, const char** reason);
+
+/* Effect `index` of the EX2's fight bank (SND3/PLAY.PAC, table 0x801D7054); `*body` gets the bank's VAB body. */
+int ex2_effect(const Ex2Disc* disc, uint32_t index, const uint8_t** body, Ex2Sample* out, const char** reason);
+
 void ex2_pac_free(Ex2Pac* pac);

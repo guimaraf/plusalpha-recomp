@@ -20,9 +20,10 @@ O que o plugin (`extra_mods/extra_characters/sagat/sagat_voice.c`) faz, e o que 
     executavel) passam por uma tabela `(endereco de retorno, indice do alpha) -> indice do Sagat` que o plugin consulta no
     gancho de 0x801687A8 (`REMAP`; as da vitoria ficam todas mudas). As chamadas das receitas dos golpes (que ja usam indices
     do EX2) passam sem mudar; qualquer outra vira silencio (indice 0x13).
-  - Vitoria: so a pose 0x307 do EX2 (a dos bracos; 0x327/0x328/0x32A no alpha) fala, UMA vez, no quadro 0x3C (+0x1DA), sorteio
-    {1..5}; a pose da perna (0x306/0x324) fica muda por observacao do usuario. Duas trocas de palavra do tratador 0x8004823C
-    (`win_a`, estados 3/4; `win_b`, estado 5) chamam a voz com o codigo SV_FIGHT, que o plugin sorteia.
+  - Vitoria: cada pose fala UMA vez (a 0x306 da perna no quadro 0x1A, a 0x307 dos bracos no 0x3C) e so no fim da PARTIDA, com as
+    falas de vitoria do EX2 (banco PLWSND/P16W.PAC, tocado pelo plugin fora da SPU do jogo); no fim do round ele fica mudo. As
+    trocas de palavra do tratador 0x8004823C (`win_leg`, estados 1/2; `win_a`, 3/4; `win_b`, 5) chamam a voz com os codigos
+    SV_ROUND e SV_FIGHT, que o plugin sorteia, e pulam as falas e os sons do gesto do Ryu.
 
 Auditoria das chamadas `jal 0x80168788` (voz) do overlay do Ryu (`OVL/PL0C_1.OVL`, 23) e do executavel (5) e das de dor
 (0x80168A28, 2): ver `REMAP`, `DEAD_OVERLAY`, `DEAD_EXE` e docs/IMPORTAR_LUTADOR_EX2.md; o `check` exige que cada chamada
@@ -56,7 +57,7 @@ F_PAIN = 0x80168A28
 EXE_A_LOAD = 0x80101000                    # endereco de carga do SLUS_005.48 (alpha)
 
 AREA = 0x8004E300                          # depois do bloco das supers (termina em 0x8004E2CC), antes do PAC (0x8004E800)
-DATA_OFF = 0xE0                            # do inicio do bloco: celula (4), dor (0x10 em +0x10) e linhas (em +0x20)
+DATA_OFF = 0x120                           # do inicio do bloco: celula (4), dor (0x10 em +0x10) e linhas (em +0x20)
 DATA_BYTES = 0x70                          # celula, folga, 4 linhas de dor e 0x14 linhas de voz (as 19 do EX2 e uma muda)
 CELL_OFF, PAIN_OFF, LINES_OFF, LINES_MAX = 0x00, 0x10, 0x20, 0x14
 AREA_END = AREA + DATA_OFF + DATA_BYTES    # sem o delta do lado
@@ -70,13 +71,18 @@ VOICE_HI, FRAME_HI, STATES_HI = 0xD, 6, (2, 5)    # soco forte e chute forte em 
 VOICE_AIR, FRAME_AIR, STATE_AIR = 0xE, 3, 16      # chute medio no ar
 HOOK_SITE, HOOK_OLD, HOOK_RETURN = 0x8004477C, 0x92021517, 0x80044784   # lbu v0,0x1517(s0) ; (nop) ; sll v0,v0,2
 HOOK_GUARDS = ((0x80044780, 0x00000000), (0x80044784, 0x00021080))
-# Vitoria da luta (pose 0x327 -> 0x307 do EX2): UMA voz, no quadro 0x3C (EX2 0x80031938: `lh +0x1E0 == 0x3C`, sorteio {1..5}).
-# O tratador da vitoria do alpha (0x8004823C) chama `lh v1,0x1da(s0)` no ramo +6 == 0 dos estados 3/4 (0x80048544) e o estado 5
-# (0x32A, mesmo registro) faz so o `jal` de atualizacao em 0x80048610 (o `move a0,s0` do atraso e a guarda).
-WIN_FRAME = 0x3C
-WIN_A_SITE, WIN_A_OLD, WIN_A_RETURN = 0x80048544, 0x860301DA, 0x8004854C     # lh v1,0x1da(s0) ; (ori v0,1) ; bne v1,v0,...
+# Vitoria: UMA fala por pose, como no EX2: a 0x306 (0x324 do alpha) no quadro 0x1A (0x8003178C, sorteio {0,1,3}) e a 0x307 (0x327)
+# no quadro 0x3C (0x80031938, sorteio {1..5}). Os indices valem na lista de falas de VITORIA (banco PLWSND/P16W.PAC), que o EX2 so usa
+# no fim da partida (fase 8); no fim do round (fase 7) a funcao de voz dele sai muda. Quem decide isso e o plugin.
+# O tratador do alpha (0x8004823C) e do Ryu: nos estados 3/4 toca o som 0x0A nos quadros 1 e 0x17 (o gesto da faixa), e a pose do Sagat,
+# que repete, passava por eles a cada volta. `win_a` entra antes dos dois sons e volta depois deles; `win_leg` faz o mesmo nos estados
+# 1 e 2, cujas falas sao do Ryu. O estado 5 (0x32A, mesmo registro da 0x327) so tem o `jal` de atualizacao em 0x80048610.
+WIN_FRAME, WIN_LEG_FRAME = 0x3C, 0x1A
+WIN_A_SITE, WIN_A_OLD, WIN_A_RETURN = 0x80048544, 0x860301DA, 0x80048590     # lh v1,0x1da(s0) ; ... ; lbu v0,0x1d5(s0) (fim da pose)
+WIN_LEG_SITES, WIN_LEG_OLD, WIN_END = (0x80048370, 0x800483DC), 0x8E02139C, 0x80048618   # lw v0,0x139c(s0) dos estados 1 e 2 ; epilogo
 WIN_B_SITE, WIN_B_OLD, WIN_B_RETURN = 0x80048610, 0x0C045863, 0x80048618     # jal 0x8011618c ; move a0,s0 ; (epilogo)
-WIN_GUARDS = ((0x80048548, 0x34020001), (0x8004854C, 0x14620006), (0x80048614, 0x02002021))   # ori v0,1 ; bne v1,v0 ; move a0,s0
+WIN_GUARDS = ((0x80048548, 0x34020001), (0x80048590, 0x920201D5), (0x80048614, 0x02002021),      # ori v0,1 ; lbu v0,0x1d5 ; move a0,s0
+              (0x80048374, 0x00000000), (0x800483E0, 0x92040002), (0x80048618, 0x8FBF0018))      # nop ; lbu a0,2(s0) ; lw ra,0x18(sp)
 F_ANIM_TICK = 0x8011618C
 ALPHA_ANIM_TABLE = 0x800432B0              # alpha: id de animacao por estado (halfwords)
 
@@ -90,13 +96,13 @@ SV_ROUND, SV_FIGHT = 0xF0, 0xF1            # codigos da tabela: sorteio da vitor
 # (endereco de retorno do jal no alpha, indice que o codigo do Ryu pede, destino, rotina e uso)
 # Overlay: endereco do lado 1 (o lado 2 soma SIDE_DELTA; o plugin normaliza).
 REMAP = (
-    (0x80048414, 0x13, SILENT, "overlay 0x8004823C estado 2 (pose 0x324 -> 0x306), contador 1: muda (a pose da perna nao tem voz)"),
-    (0x80048608, 0x15, SILENT, "overlay 0x8004823C estado 1 (pose 0x324 -> 0x306), contador 0xA: muda"),
-    (0x80048608, 0x14, SILENT, "overlay 0x8004823C estado 2, contador 0x3C: 2a fala (o EX2 tem uma so)"),
+    (0x80048414, 0x13, SILENT, "overlay 0x8004823C estado 2 (pose 0x324 -> 0x306), contador 1: fala do Ryu, desviada por win_leg"),
+    (0x80048608, 0x15, SILENT, "overlay 0x8004823C estado 1 (pose 0x324 -> 0x306), contador 0xA: fala do Ryu, desviada por win_leg"),
+    (0x80048608, 0x14, SILENT, "overlay 0x8004823C estado 2, contador 0x3C: 2a fala do Ryu, desviada por win_leg"),
     (0x80048608, 0x13, SILENT, "overlay 0x8004823C estado 2, outro lutador (id != 0xC): inalcancavel para o Sagat"),
     (0x80048608, 0x11, SILENT, "overlay 0x8004823C estado 1, outro lutador (id != 0xC): inalcancavel para o Sagat"),
     (0x80048608, 0x08, SILENT, "overlay 0x8004823C estados 3/4, fim da 0x328: 2a fala (o EX2 tem uma so)"),
-    (0x80048590, 0x05, SILENT, "overlay 0x8004823C estados 3/4 (pose 0x327 -> 0x307), quadro 0x17: muda (a voz e a do quadro 0x3C, WIN_*)"),
+    (0x80048590, 0x05, SILENT, "overlay 0x8004823C estados 3/4 (pose 0x327 -> 0x307), quadro 0x17: fala do Ryu, desviada por win_a"),
     (0x80048590, 0x12, SILENT, "overlay 0x8004823C estado 8, contador 0x25: 2a fala"),
     (0x800484C8, 0x11, SILENT, "overlay 0x8004823C estado 8, contador 1: muda"),
     (0x801428C8, 0x07, SILENT, "executavel 0x801427EC objeto de efeito do super (+0xB8 = lutador): grito do super"),
@@ -185,6 +191,25 @@ vh_end:
     j     HOOK_RETURN
     nop
 
+win_leg:                                # vitoria, estados 1 e 2 (pose 0x324): a fala no quadro 0x1A, uma vez (+6, livre nesses estados)
+    lh    v1, 0x1da(s0)
+    addiu v0, zero, WIN_LEG_FRAME
+    bne   v1, v0, wl_end
+    lbu   v0, 6(s0)
+    nop
+    bnez  v0, wl_end
+    addiu v0, zero, 1
+    sb    v0, 6(s0)
+    addiu a2, zero, SV_ROUND            # sorteio {0,1,3} feito pelo plugin
+    move  a3, zero
+    lhu   a1, 0x70(s0)
+    lbu   a0, 2(s0)
+    jal   F_VOICE
+    andi  a1, a1, 1
+wl_end:
+    j     WIN_END                       # sem o contador nem as falas do Ryu
+    nop
+
 win_a:                                  # vitoria, estados 3/4, ramo +6 == 0 (pose 0x327): a unica voz da pose, no quadro 0x3C
     lh    v1, 0x1da(s0)                 # (a palavra que a troca de WIN_A_SITE tirou)
     addiu v0, zero, WIN_FRAME
@@ -197,9 +222,7 @@ win_a:                                  # vitoria, estados 3/4, ramo +6 == 0 (po
     jal   F_VOICE
     andi  a1, a1, 1
 wa_end:
-    lh    v1, 0x1da(s0)
-    addiu v0, zero, 1
-    j     WIN_A_RETURN                  # bne v1,v0 (quadro 1), como no original
+    j     WIN_A_RETURN                  # depois dos dois sons do gesto do Ryu
     nop
 
 win_b:                                  # vitoria, estado 5 (pose 0x32A = 0x327 no Sagat): o `jal` de atualizacao e a voz do quadro 0x3C
@@ -242,6 +265,7 @@ class Recipe:
         s = {"F_VOICE": F_VOICE, "VOICE_HI": VOICE_HI, "VOICE_AIR": VOICE_AIR, "FRAME_HI": FRAME_HI,
              "FRAME_AIR": FRAME_AIR, "STATE_HI_A": STATES_HI[0], "STATE_HI_B": STATES_HI[1], "STATE_AIR": STATE_AIR,
              "HOOK_RETURN": HOOK_RETURN + self.d, "WIN_FRAME": WIN_FRAME, "SV_FIGHT": SV_FIGHT, "F_ANIM_TICK": F_ANIM_TICK,
+             "WIN_LEG_FRAME": WIN_LEG_FRAME, "SV_ROUND": SV_ROUND, "WIN_END": WIN_END + self.d,
              "WIN_A_RETURN": WIN_A_RETURN + self.d, "WIN_B_RETURN": WIN_B_RETURN + self.d}
         return s
 
@@ -256,6 +280,7 @@ class Recipe:
         self.patches = [(HOOK_SITE + self.d, j_word(self.labels["voice_hook"]), HOOK_OLD),
                         (WIN_A_SITE + self.d, j_word(self.labels["win_a"]), WIN_A_OLD),
                         (WIN_B_SITE + self.d, j_word(self.labels["win_b"]), WIN_B_OLD)]
+        self.patches += [(a + self.d, j_word(self.labels["win_leg"]), WIN_LEG_OLD) for a in WIN_LEG_SITES]
         self.guards = [(a + self.d, w) for a, w in HOOK_GUARDS + WIN_GUARDS]
 
     def apply(self, mem):
@@ -395,6 +420,16 @@ def check(files):
     need((u32(sag_ovl, 0x80031938 - base_o), u32(sag_ovl, 0x8003193C - base_o)) == (0x862301E0, 0x2402003C | 0),
          "voz do quadro 0x3C da pose 0x307 do EX2 diferente")
     need(WIN_FRAME == 0x3C, "WIN_FRAME diferente do EX2")
+    need((u32(sag_ovl, 0x8003178C - base_o), u32(sag_ovl, 0x80031790 - base_o)) == (0x862301E0, 0x24020000 | WIN_LEG_FRAME),
+         "voz do quadro 0x1A da pose 0x306 do EX2 diferente")
+    # a funcao de voz do EX2 olha a fase da partida (0x801E6671): 7 = muda, 8 = lista de falas de vitoria (id + 0x1F)
+    exe_e = files["exe_e"]
+    load_e = u32(exe_e, 0x18)
+    need([u32(exe_e, a - load_e + 0x800) for a in (0x801B6490, 0x801B6494, 0x801B64A4, 0x801B64BC)] ==
+         [0x90436671, 0x24020007, 0x24020008, 0x2442001F], "a funcao de voz do EX2 nao separa as fases 7 e 8")
+    # o tratador da vitoria do Ryu: os dois sons do gesto ficam entre a entrada e a volta de win_a
+    sfx = [c for c in find_calls(ryu, OVL_BASE[0], TR.F_SFX) if WIN_A_SITE <= c < WIN_A_RETURN]
+    need(sfx == [0x80048558, 0x80048570], f"sons do gesto do Ryu na vitoria inesperados: {[hex(c) for c in sfx]}")
     need([struct.unpack_from("<h", sag_ovl, WIN_ROUND_EX2 - base_o + 2 * k)[0] for k in range(3)] == list(WIN_ROUND),
          "sorteio da vitoria de round do EX2 diferente")
     need([struct.unpack_from("<h", sag_ovl, WIN_FIGHT_EX2 - base_o + 2 * k)[0] for k in range(5)] == list(WIN_FIGHT),
@@ -435,6 +470,8 @@ def emit_header(files=None):
            f"#define SV_SILENT {SILENT}u",
            f"#define SV_ROUND 0x{SV_ROUND:X}u",
            f"#define SV_FIGHT 0x{SV_FIGHT:X}u",
+           f"#define SV_VOICE_SHOT {SP.VOICES['VOICE_SHOT']}u",
+           f"#define SV_VOICE_CANNON {SU.VOICES['VOICE_CANNON']}u",
            f"#define SV_SITE_VOICE 0x801687A8u    /* lw a0,($at) */",
            f"#define SV_WORD_VOICE 0x8C240000u",
            f"#define SV_SITE_PAIN 0x80168A4Cu     /* addiu a1,a1,0x4E64 */",

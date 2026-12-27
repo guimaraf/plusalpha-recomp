@@ -14,5 +14,7 @@ extern Ex2Pac sagat_pacs[3];         /* Sagat's PAC per costume, built on first 
 /* The PAC in RAM of `side` still is one of ours: 1..3 = index + 1, 0 = none. */
 int sagat_pac_live(uint32_t side);
 
+void sagat_voice_reset(void);
+void sagat_voice_sync(uint32_t side);        /* after a state load */
 void sagat_voice_register(const char* id);   /* sagat_voice.c: bank, voice line, pain line */
 void sagat_moves_register(const char* id);   /* sagat_moves.c: ball shock enter/leave */

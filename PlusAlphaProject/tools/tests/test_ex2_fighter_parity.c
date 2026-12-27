@@ -126,6 +126,28 @@ int main(int argc, char** argv) {
         const char* none;
         Ex2Voice bad_voice;
         printf("voz_id_invalido %d\n", ex2_voice(&d, 0x40, &bad_voice, &none));
+        /* as falas de vitoria (Sagat, Blanka e Hayate) e o som de disparo: amostra, tom e soma dos bytes */
+        static const uint32_t ids[3] = {0x16, 0x10, 0x1E};
+        for (int k = 0; k < 3; ++k) {
+            Ex2Victory w;
+            if (!ex2_victory(&d, ids[k], &w, &none)) { printf("vitoria falhou: %s\n", none); return 1; }
+            printf("vitoria");
+            for (uint32_t i = 0; i < w.nlines; ++i) {
+                uint32_t sum = 0;
+                for (uint32_t b = 0; b < w.line[i].size; ++b) sum += w.body[w.line[i].offset + b];
+                printf(" %X:%X:%X:%X:%X:%X:%X:%X", w.line[i].offset, w.line[i].size, w.line[i].pitch, w.line[i].adsr_lo,
+                       w.line[i].adsr_hi, w.line[i].volume, w.line[i].tone_volume, sum);
+            }
+            printf("\n");
+        }
+        const uint8_t* body;
+        Ex2Sample fx;
+        if (!ex2_effect(&d, 0x2A, &body, &fx, &none)) { printf("efeito falhou: %s\n", none); return 1; }
+        uint32_t sum = 0;
+        for (uint32_t b = 0; b < fx.size; ++b) sum += body[fx.offset + b];
+        printf("efeito %X:%X:%X:%X:%X:%X:%X:%X\n", fx.offset, fx.size, fx.pitch, fx.adsr_lo, fx.adsr_hi, fx.volume, fx.tone_volume, sum);
+        Ex2Victory bad_victory;
+        printf("vitoria_invalida %d %d\n", ex2_victory(&d, 0x40, &bad_victory, &none), ex2_effect(&d, 0x99, &body, &fx, &none));
     }
     return bad;
 }

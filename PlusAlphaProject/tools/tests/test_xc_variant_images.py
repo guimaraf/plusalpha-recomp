@@ -26,8 +26,8 @@ class HeaderParsing(unittest.TestCase):
         self.assertEqual(len(H["special"]["sp_block_side2"]), 910)
         self.assertEqual(H["super"]["su_area2_side1"][:3], [0x80046C20, 588, 0x80047970])
         self.assertEqual(len(H["super"]["su_block3_side2"]), 449)
-        self.assertEqual(len(H["voice"]["sv_block_side1"]), 56)
-        self.assertEqual(H["voice"]["SV_DATA_OFF"], 0xE0)
+        self.assertEqual(len(H["voice"]["sv_block_side1"]), 70)
+        self.assertEqual(H["voice"]["SV_DATA_OFF"], 0x120)
         self.assertEqual(len(H["es"]["es_ops_side1"]), 540)
         self.assertEqual(H["es"]["es_ops_side1"][0][:2], [X.ES_COPY, 0])
 
@@ -92,7 +92,9 @@ class GeneratedImages(unittest.TestCase):
             for entry in entries:
                 self.assertTrue(entry % 4 == 0 and win.base <= entry < win.base + len(body), name)
                 self.assertFalse(any(lo <= entry < hi for lo, hi in ranges), f"{name}: 0x{entry:08X} excluido")
-                if entry in win.written:
+                fighter, side = name[:-4].rsplit("_", 1)
+                declared = [e + X.SIDE_DELTA * (int(side) - 1) for e in X.EXTRA_ENTRIES.get(fighter, ())]
+                if entry in win.written or entry in declared:
                     continue
                 # Unica excecao: ponto de retorno de um desvio. A instrucao de estoque 8 bytes antes foi trocada
                 # pelo plugin por um `j` para codigo novo, e a propria entrada continua sendo byte de estoque.
@@ -101,6 +103,15 @@ class GeneratedImages(unittest.TestCase):
                 self.assertIn(hook, win.written, f"{name}: 0x{entry:08X} nao e codigo escrito pelo plugin")
                 self.assertEqual(word >> 26, 2, f"{name}: 0x{entry:08X} sem `j` do plugin 8 bytes antes")
                 self.assertEqual(_cls[entry - win.base], X.STOCK, f"{name}: 0x{entry:08X}")
+
+    def test_sagats_victory_routine_is_declared_whole(self):
+        # sem estas raizes a rotina inteira caia no interpretador: o ponto de volta dos desvios a cortava antes do `jr ra`
+        for side in (0, 1):
+            body, manifest, win, _cls = self.first[f"SAGAT_{side + 1}.bin"]
+            entries = {int(e, 16) for e in manifest["entries"]}
+            table = 0x8004C594 + X.SIDE_DELTA * side - win.base
+            states = struct.unpack_from("<9I", body, table)
+            self.assertLessEqual({0x8004823C + X.SIDE_DELTA * side, *states}, entries)
 
     def test_every_non_excluded_byte_is_stock_or_plugin_written(self):
         for name, (body, manifest, win, _cls) in self.first.items():
