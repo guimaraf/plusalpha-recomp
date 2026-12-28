@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 67,
+  "expected_records": 69,
   "images": [
     {
       "method": "fixed_address_files",
@@ -1086,6 +1086,48 @@
           "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
         }
       ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "PULLUM_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "8b734ca1c18a8ae233a1a63f8acf5c51d482d0e900f9f8105632d429b592f81f",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80049e80",
+        "0x80049ef4"
+      ],
+      "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "PULLUM_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "0f24de254b5ad68c05c5f6c3bd3143a1fd3da2d42a2aedc463f6553709c108de",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80093880",
+        "0x800938f4"
+      ],
+      "excluded_ranges": []
     },
     {
       "method": "generated_image_files",

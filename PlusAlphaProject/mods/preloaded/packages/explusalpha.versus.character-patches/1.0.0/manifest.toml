@@ -1,0 +1,29 @@
+format_version = 8
+id = "explusalpha.versus.character-patches"
+version = "1.0.0"
+name = "Character Patches"
+author = "Ex Plus Alpha"
+description = "Balance patches for the game's own fighters, offline Versus only."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-00548"
+
+[[feature]]
+id = "pullum"
+name = "Pullum"
+description = """Makes Pullum's Drill Purrus on the ground (down, down-forward, forward + kick) a useful move. The rest of her stays original.
+
+- Starts faster and combos from crouching light kick, crouching medium punch and crouching medium kick.
+- Hits twice, for about the same total damage.
+- When blocked, the light one is safe, the medium one can be punished by fast moves and the heavy one is the riskiest.
+- After it touches, the same command again (down, down-forward, forward + kick) does Res Arcana, if you have one bar.
+
+Works in offline Versus only, for both sides; other modes and online matches keep the original Pullum."""
+group = "Patches"
+default_enabled = false
+
+[[plugin]]
+feature = "pullum"
+id = "explusalpha.patch.pullum"

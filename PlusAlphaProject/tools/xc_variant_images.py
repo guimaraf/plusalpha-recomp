@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka para o AOT (build estatico).
+"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e da Pullum com o patch, para o AOT (build estatico).
 
 O plugin `extra_mods/extra_characters` reescreve a janela de codigo do overlay do lutador
 (base .. base+0xB800) uma vez por carga, no gancho 0x8018ED60. Os bytes finais sao
@@ -9,9 +9,10 @@ ordem e com as mesmas palavras do C, o conteudo da janela e grava, por variante 
     <dir>/<NOME>.bin    corpo da imagem (base do overlay ate o ultimo byte escrito ou do arquivo)
     <dir>/<NOME>.json   manifesto: load_addr, sha256, entries e excluded_ranges (sha256, reason)
 
-Oito imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
+Dez imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
 EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL), HAYATE_1 e HAYATE_2 (OVL/PL01_1.OVL e
-OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL). O pipeline AOT
+OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL), PULLUM_1 e PULLUM_2 (OVL/PL04_1.OVL e
+OVL2/PL04_2.OVL; plugin `extra_mods/character_patches`, mesmo gancho). O pipeline AOT
 (`aot_overlay_pipeline.py`, metodo `generated_image_files`) le esses arquivos por `--generated-dir`;
 `aot/gen_profile.py` usa o manifesto para declarar `entries`/`excluded_ranges` no perfil.
 
@@ -59,6 +60,7 @@ HEADERS = {
     "voice": EXTRA / "sagat" / "sagat_voice_recipe.h",
     "hayate": EXTRA / "hayate" / "hayate_moves_recipe.h",
     "blanka": EXTRA / "blanka" / "blanka_moves_recipe.h",
+    "pullum": PROJECT / "extra_mods" / "character_patches" / "pullum_patch_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
@@ -67,8 +69,9 @@ STOCK_FILE = {
     "EVIL_SAKURA": ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL"),
     "HAYATE": ("OVL/PL01_1.OVL", "OVL2/PL01_2.OVL"),
     "BLANKA": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
+    "PULLUM": ("OVL/PL04_1.OVL", "OVL2/PL04_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -579,6 +582,24 @@ def imported_window(disc, side, H, name):
     return win
 
 
+# --- Pullum com o patch (Character Patches) -----------------------------------------------------------------------
+def pullum_window(disc, side, H):
+    """Janela do overlay da Pullum depois de pullum_overlay (C): as rotinas novas ficam na cauda zerada do arquivo."""
+    h, n = H["pullum"], side + 1
+    base, block, patches = h[f"PUL_BLOCK_SIDE{n}"], h[f"pul_block_side{n}"], h[f"pul_patches_side{n}"]
+    win = Window(side, stock_window_bytes(disc, "PULLUM", side), [(base, base + 4 * len(block), CODE)])
+    need(base + 4 * len(block) <= win.stock_end and all(win.r32(base + 4 * k) == 0 for k in range(len(block))),
+         "a area livre da Pullum nao esta zerada")
+    for addr, value, old in patches:
+        need(win.r32(addr) == old, f"guarda da Pullum falhou em 0x{addr:08X}")
+    for k, w in enumerate(block):
+        win.w32(base + 4 * k, w)
+    for addr, value, _old in patches:
+        win.w32(addr, value)
+    win.starts = [base]
+    return win
+
+
 # --- Imagem final -------------------------------------------------------------------------------------------------
 def build_image(name, side, disc, headers, layouts):
     """(win, body, entries, excluded) de uma variante e lado."""
@@ -586,6 +607,8 @@ def build_image(name, side, disc, headers, layouts):
         win = sagat_window(disc, side, headers, layouts)
     elif name in IMPORTED:
         win = imported_window(disc, side, headers, name)
+    elif name == "PULLUM":
+        win = pullum_window(disc, side, headers)
     else:
         win = es_window(disc, side, headers, layouts[side])
     end = win.end()
@@ -660,7 +683,7 @@ def derive_excluded(win, body, cls):
 
 
 def generate(disc, headers=None, layouts=None):
-    """{nome do arquivo: (corpo, manifesto)} das oito imagens."""
+    """{nome do arquivo: (corpo, manifesto)} das dez imagens."""
     headers = headers or load_headers()
     sagat_layouts = python_layouts(headers)
     verify_tools_match_headers(headers, sagat_layouts)

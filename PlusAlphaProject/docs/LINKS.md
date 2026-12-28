@@ -193,4 +193,4 @@ O teste (`haru_cmd`) lê o comando em todos os quadros, no registro livre `+0x13
 8. Escreva os testes: a cadeia nova sai, as antigas ficam iguais, e o personagem original não muda. Molde: `test_standing_light_punch_chains_into_standing_light_kick` e `test_original_light_chains_stay_as_on_the_disc`, em `tools/tests/test_evil_sakura_recipe.py`, que rodam a `0x8015D584` real do executável.
 9. Compile, meça de novo nos dois lados e entregue o jogo aberto para o teste manual.
 
-**Lutador original do disco:** ainda não há receita que mude um deles. As variantes só existem no Versus offline. Mudar um personagem original exige decidir antes se vale para Arcade, para a CPU e para o online, em que os dois lados precisam ter a mesma mudança.
+**Lutador original do disco:** o primeiro é a Pullum, no mod Character Patches ([PATCHES.md](PATCHES.md)), que só vale no Versus offline e tem liga e desliga por lutador no launcher. Levar um patch para Arcade, CPU ou online exige outra decisão: no online, os dois lados precisam ter a mesma mudança.

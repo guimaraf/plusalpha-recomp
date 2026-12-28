@@ -281,6 +281,31 @@
           ]
         }
       ]
+    },
+    {
+      "id": "patch_pullum",
+      "label": "Patch: Pullum",
+      "group": "Mods",
+      "help": "Makes Pullum's Drill Purrus on the ground faster, two hits and safer when blocked, in offline Versus.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/pullum=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/pullum=off"
+          ]
+        }
+      ]
     }
   ],
   "saves": [

@@ -85,6 +85,11 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
   overlay. Entraram os normais, os especiais nas três forças, os quatro supers, os dois arremessos, o Guard Break e os links.
 - **Regra para receitas novas:** desvio para uma cauda comum fora da própria rotina se faz com `j`, nunca com `beq`.
 
+## Pullum com o patch (2026-12-28, build `build-auto-blanka`)
+
+- O perfil passou de 67 para 69 registros, com `PULLUM_1.bin` e `PULLUM_2.bin` (2 entradas cada: as rotinas novas, na cauda zerada do arquivo).
+- Versus no monitor 1, Pullum contra Pullum, com o Drill Purrus nas três forças, defendido e acertando, os links e o atalho do Res Arcana nos dois lados: **0 PCs interpretados** nas janelas dos overlays de lutador.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
