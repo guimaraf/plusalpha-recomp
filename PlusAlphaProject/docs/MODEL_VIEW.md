@@ -35,7 +35,7 @@ python -m unittest discover -s tools/tests -p test_model_view.py
 
 Os quatro são variantes que o jogo escolhe com Select (mod Extra Characters), e o Model View os mostra como lutadores à parte.
 
-- **Evil Sakura (`19E`):** o PAC da Sakura com a receita do mod. Os golpes novos aparecem nas ações: teletransporte (`Asyura-Senku`), Hadouken no ar (`Zankuu-Hado-Ken`), Shakunetsu Hadouken (63214 + soco) e os normais trocados (chute fraco `0x201`, chute médio `0x202`, chute forte `0x304` da Blair e soco fraco no ar `0x20B`).
+- **Evil Sakura (`19E`):** o PAC da Sakura com a receita do mod. Os golpes novos aparecem nas ações: teletransporte (`Asyura-Senku`), Hadouken no ar (`Zankuu-Hado-Ken`), Shakunetsu Hadouken (63214 + soco) e os normais trocados (chute fraco `0x201`, chute médio `0x202`, chute forte `0x304` da Blair e soco fraco no ar `0x20B`). Os combos do mod ([LINKS.md](LINKS.md)) são duas ações: "LP, LK, Shouou-Ken" e "LP, LK, Shouou-Ken, Haru-Ichiban".
 - **Lutadores do EX2 Plus:** convertidos na hora por `tools/model_view2/ex2_to_alpha.py`, o mesmo caminho do mod, com a textura repintada das três roupas. Malha, esqueleto e animações são deles; as animações comuns vêm do α. Sem o disco do EX2, eles não aparecem e o `--check` os mostra como "pulado". A primeira abertura de cada um leva alguns segundos (a conversão fica em cache).
 
 | Lutador | Chave | Slot no α | O que tem de próprio aqui |
@@ -46,6 +46,7 @@ Os quatro são variantes que o jogo escolhe com Select (mod Extra Characters), e
 
 - Os ids comuns que o lutador não tem (por exemplo, o andar do Ryu) são trocados por outros na hora, e a lista vai no dado do lutador como `redirects`, uma lista de pares `[pedido, tocado]`.
 - Ações e golpes: só os que o lutador tem no α (`IMPORT_MOVES` em `moves.py`), com os nomes da Command List do EX2, mais o Guard Break. Os especiais do dono do slot não entram.
+- O Sagat tem o "Tiger Storm (acertando)", com os chutes, a bola subindo nas mãos e o adversário preso a ela.
 - O Hayate tem ações a mais para o que depende do adversário ou de continuação: "Oborozuki (com continuação)", "Shiraha-Tenjin (pegando um golpe)", "Orochi-Fujin (pegando um golpe)" e o arremesso aéreo Kagura-Houzan, em "Golpes únicos".
 - "Exportar PAC" grava um PAC convertido por roupa editada (`P0C_sagat_roupa1.PAC` a `roupa3`; `P01_hayate_...`, `P08_blanka_...`), com as cores dessa roupa e as da magia; sem edição, grava só o da roupa 1. O mod não usa esse arquivo: a textura desses lutadores entra no jogo por [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md).
 
@@ -137,7 +138,9 @@ No PowerShell, passe a lista **entre aspas**: sem elas, `07` vira `7`, `0D` vira
 - O resultado fica em `PlusAlphaProject/local/model_view/clips/` (fora do Git), e o Model View o lê ao abrir o lutador.
 - Comandos que o código do lutador testa mas que só repetem um golpe normal (no Ryu, "24 + chute" e "456 + soco") são descartados. A lista do que foi descartado fica no próprio arquivo.
 - `--only` recebe as chaves das ações (campo `chave` do JSON), troca só elas na gravação existente e pula o fim de round.
-- Especiais e supers partem de um estado com a barra cheia (as três, escritas na RAM), salvo só quando os dois lutadores voltaram à postura. Se o estado fosse salvo no meio de um golpe (lutador caído ou em dano), nenhum especial sairia daquela sessão.
+- Especiais e supers partem de um estado com a barra cheia (as três, escritas na RAM), salvo só quando os dois lutadores voltaram à postura. Se o estado fosse salvo no meio de um golpe (lutador caído ou em dano), nenhum especial sairia daquela sessão. Se nenhum momento assim aparecer, o estado parte do começo da luta.
+- Confira o que saiu: uma ação que não termina na postura foi cortada pela espera (`espera` em `moves.py`), e um nível 3 com a animação de outro super não saiu. Até 2026-12-28, o "Tiger Storm" gravado era o Tiger Cannon.
+- Não grave com o PC ocupado (renderização de vídeo, por exemplo): o jogo fica lento e o robô desiste.
 - Um golpe com nome que não mostra animação nova é repetido até 3 vezes antes de ir para os descartados. Os que ainda ficam de fora dependem de situação: contra-ataque (Ryusui), arremesso perto (Dance Wind, Flying Buster Drop, Shuki, Jigoku-Fusya) e adversário caído (Ryusei-Raku).
 - Golpes cuja Command List pede o adversário perto, como o Vaulting Kick e o Spinning Pile Driver, são feitos depois de andar até encostar nele.
 - Os clips crus, sem descarte, ficam junto das evidências da gravação (`relatorios/model_view/gravacao/<data>/PLxx_bruto.json`). Em falha, o traceback completo vai para a saída.

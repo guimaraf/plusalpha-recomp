@@ -49,6 +49,8 @@ python tools/model_view2/record_moves2.py --chars "0C,16"
 
 Precisa da build de análise do EX2 (ver [Importar lutadores do EX2](IMPORTAR_LUTADOR_EX2.md)). O resultado fica em `local/model_view2/clips/` (fora do Git). Nas gravações, `fr` é o tick da animação (0 = primeiro), como o `+0x1DA` do α.
 
+A posição gravada já inclui o deslocamento do corpo da animação (`root`), como no α: medido em 2026-12-28 em 42 animações com avanço, de 18 lutadores. Por isso a ação gravada usa só a posição, e a animação crua usa o `root`; somar os dois dobrava o avanço.
+
 ## Pacote portátil (ModelView Ex2 Plus)
 
 ```
@@ -90,9 +92,11 @@ O osso 7 (mão esquerda) tem a parte 7 e o 11 tem a parte 12; as partes 8 e 9, e
   - Vega, osso 20: a cabeça sem máscara (mesma caixa da cabeça); osso 21: a máscara na mão. O osso 19 dele é a garra, que continua visível.
   
   Os ossos 19 e 20 do Skullomania e do Shadow não aparecem na árvore de filhos do jogo; ficam presos ao quadril (osso 12). O osso 20 do Shadow aponta para uma parte inexistente (sem malha). A escolha do Vega é por medida e pela conferência visual do usuário (2026-12-16), não pelo código do jogo.
-- **Peças montadas pelo código do lutador** (`tools/model_view2/ex2_cloth.py`): algumas partes da malha têm só 4 bytes e guardam, na área de UV, moldes de pacotes da GPU que o overlay do lutador (`OVL/PLxx_1.OVL`, carregado em `0x8002C000`) preenche a cada quadro. O Model View 2 monta duas delas na posição de repouso, com as tabelas do próprio overlay, e as desenha junto com a pele das juntas (cada vértice num osso):
+- **Peças montadas pelo código do lutador** (`tools/model_view2/ex2_cloth.py`): algumas partes da malha têm só 4 bytes e guardam, na área de UV, moldes de pacotes da GPU que o overlay do lutador (`OVL/PLxx_1.OVL`, carregado em `0x8002C000`) preenche a cada quadro. O Model View 2 monta quatro delas na posição de repouso, com as tabelas do próprio overlay, e as desenha junto com a pele das juntas (cada vértice num osso):
   - **calça da Hokuto** (parte 26, 30 quadriláteros, paleta 7): anéis de 6 pontos no tornozelo (ossos 14 e 17), no joelho (13 e 16) e no quadril, este preso à pelve (osso 12) pelas tabelas `0x8002D900` e `0x8002D930`; virilha pela média dos pontos 12 e 23 e pontos intermediários a 85% (`0x800345AC`, `0x80034398`); ligação dos pontos pela tabela `0x8002D978`. As coxas dela (partes 16 e 19) não têm malha;
-  - **nuca do Vega** (parte 25, pacotes 0 a 11, paleta 2): o anel de baixo (`0x8002DA64`) fica na cabeça (osso 3) e fecha a borda aberta da nuca; o anel de cima e a ponta (`0x8002DC54`) ficam, no jogo, no referencial da corrente do cabelo, e aqui foram postos no da cabeça (aproximação). Os pacotes 12 a 15 (fitas do rabo) são desenhados na tela e não entram.
+  - **nuca do Vega** (parte 25, pacotes 0 a 11, paleta 2): o anel de baixo (`0x8002DA64`) fica na cabeça (osso 3) e fecha a borda aberta da nuca; o anel de cima e a ponta (`0x8002DC54`) ficam, no jogo, no referencial da corrente do cabelo, e aqui foram postos no da cabeça (aproximação). Os pacotes 12 a 15 (fitas do rabo) são desenhados na tela e não entram;
+  - **saia do Hayate** (parte 24, pacotes 0 a 7, `tools/model_view2/ex2_extra_cloth.py`): quatro abas presas à pelve (osso 12), com a barra seguindo a coxa do mesmo lado (ossos 13 e 16). No jogo ela também balança;
+  - **rabo de cavalo do Hayate** (parte 24, pacotes 8 a 19): preso à cabeça (osso 3), parado na posição que tem na postura. No jogo ele balança.
   
-  As partes 25 (leque nas mãos) e 27 (anéis girando) da Hokuto são efeitos de golpe e não são desenhadas. Outros lutadores também têm peças desse tipo (Kairi, Nanase, Sharon, Skullomania, Jack, Guile, Garuda, Chun-Li, Hayate), cada um com código próprio no overlay; ainda não são desenhadas.
+  As partes 25 (leque nas mãos) e 27 (anéis girando) da Hokuto são efeitos de golpe e não são desenhadas. Outros lutadores também têm peças desse tipo (Kairi, Nanase, Sharon, Skullomania, Jack, Guile, Garuda, Chun-Li), cada um com código próprio no overlay; ainda não são desenhadas.
 - Como no alpha, ossos de 19 em diante ficam na posição de repouso.

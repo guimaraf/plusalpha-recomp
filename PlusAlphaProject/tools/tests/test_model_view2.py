@@ -112,6 +112,11 @@ class Frontend(unittest.TestCase):
         self.assertIn("HANDS = [[7, 6], [11, 11]]", js)
         self.assertIn("hands[k] + PART_SHIFT", js)
 
+    def test_recorded_actions_do_not_add_the_root_motion_twice(self):
+        for tool in ("model_view", "model_view2"):
+            app = (TOOLS / tool / "web" / "app.js").read_text(encoding="utf-8")
+            self.assertIn("root: travel && !clip ? t.root : [0, 0, 0]", app, tool)
+
     def test_no_alpha_features(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         app = (WEB / "app.js").read_text(encoding="utf-8")
@@ -281,8 +286,9 @@ class RealDisc(unittest.TestCase):
                 self.assertEqual(set(p), {"key", "id", "name", "bones", "parts", "skin", "anims", "textures", "edits", "cloth",
                                           "pieces"})
                 self.assertIsNone(p["cloth"])
-                # pecas montadas pelo codigo do lutador, que entram na pele: calca da Hokuto e nuca do Vega
-                self.assertEqual(p["pieces"], {0x01: {"calca": 30}, 0x11: {"nuca": 12}}.get(p["id"], {}))
+                # pecas montadas pelo codigo do lutador, que entram na pele
+                self.assertEqual(p["pieces"], {0x01: {"calca": 30}, 0x11: {"nuca": 12},
+                                               0x1E: {"saia": 8, "rabo": 12}}.get(p["id"], {}))
                 self.assertEqual(sorted(p["textures"]), sorted(F.COSTUMES))
                 count = len(p["parts"])
                 # o osso 20 do Shadow aponta para uma parte que nao existe no PAC (osso de fisica sem malha): so ele
@@ -331,9 +337,37 @@ class RealDisc(unittest.TestCase):
         nape = C.cloth_meshes(self.lib, 0x11)["nuca"]
         self.assertEqual((len(nape), {pal for pal, _uv, _v in nape}), (12, {2}))
         self.assertEqual({v[0] for _p, _uv, verts in nape for v in verts}, {3})
-        for pal, uvs, verts in C.as_skin(pants + nape):
-            self.assertEqual(len(uvs), len(verts))
-            self.assertTrue(all(len(v) == 7 for v in verts))
+        exe = self.lib.read(M.EXE)
+        for polys, char_id in ((pants, 0x01), (nape, 0x11)):
+            for pal, uvs, verts in C.as_skin(polys, C.rest_origins(exe, char_id)):
+                self.assertEqual(len(uvs), len(verts))
+                self.assertTrue(all(len(v) == 7 for v in verts))
+
+    def test_hayate_skirt_and_ponytail(self):
+        """Saia presa a pelve com a barra nas coxas; rabo de cavalo inteiro na cabeca, igual a conta do conversor."""
+        import ex2_cloth as C
+        import ex2_extra_cloth as XC
+        import ex2_to_alpha as T
+        exe, bones = self.lib.read(M.EXE), self.lib.payload("1e")["bones"]
+        pieces = XC.viewer_pieces(self.lib, 0x1E, bones)
+        self.assertEqual({k: {v[0] for _p, _uv, verts in polys for v in verts} for k, polys in pieces.items()},
+                         {"saia": {12, 13, 16}, "rabo": {3}})
+        raw = XC.hayate(self.lib.read(X.pac_path(0x1E)), self.lib.read("OVL/PL1E_1.OVL"), bones)
+        links = {b: T.bone_matrix(*rest[:3], rest[3:]) for b, (_head, rest) in XC.VIRTUAL[0x1E].items()}
+        for (_pal, _uv, got), (_p, _u, _owner, verts) in zip(pieces["rabo"], raw[8:], strict=True):
+            for (_bone, *p), (b, *q) in zip(got, verts):
+                want = T.apply(links[b], q) if b in links else q
+                self.assertTrue(all(abs(x - y) <= .51 for x, y in zip(p, want)))
+        # as normais da saia apontam para fora do eixo do corpo
+        org = C.rest_origins(exe, 0x1E)
+        skirt = [[[a + o for a, o in zip(v[1:4], org[v[0]])] + list(v[4:]) for v in verts]
+                 for _pal, _uv, verts in C.as_skin(pieces["saia"], org)]
+        points = [v for verts in skirt for v in verts]
+        center = [sum(v[i] for v in points) / len(points) for i in range(3)]
+        for verts in skirt:
+            mid = [sum(v[i] for v in verts) / 4 - center[i] for i in range(3)]
+            self.assertGreater(sum(a * b for a, b in zip(mid, verts[0][3:])), 0)
+        self.assertEqual(XC.viewer_pieces(self.lib, 0x0C, bones), {})
 
     def test_names_and_alternates(self):
         names = self.lib.names()
@@ -355,6 +389,24 @@ class RealDisc(unittest.TestCase):
         own = lambda k: [a for a in self.lib.payload(k)["anims"] if a["id"] >= 0x300]
         for alt, base in M.CLIPS_FROM.items():
             self.assertEqual(own(alt), own(base), alt)
+
+    def test_recorded_position_already_has_the_root_motion(self):
+        """Resshin-Kamaitachi do Hayate e Kyojinsenshu do Garuda: ate o ultimo tick gravado, a posicao
+        anda o mesmo que o root da animacao."""
+        for key, anim in (("1e", 0x31F), ("0b", 0x338)):
+            path = M.PROJECT / "local" / "model_view2" / "clips" / f"PL{key.upper()}.json"
+            if not path.is_file():
+                self.skipTest("sem as acoes gravadas")
+            rec = next(a for a in self.lib.payload(key)["anims"] if a["id"] == anim)
+            clip = next(c for c in json.loads(path.read_text(encoding="utf-8"))["clips"] if anim in c["anim"])
+            at = [i for i, a in enumerate(clip["anim"]) if a == anim]
+            left, root = clip["fr"][at[-1]], 0
+            for f in rec["frames"][1:]:
+                ticks = max(1, f["t"])
+                root += f["root"][2] * min(left, ticks) / ticks
+                left -= min(left, ticks)
+            self.assertGreater(abs(root), 1000)
+            self.assertAlmostEqual(abs(clip["x"][at[-1]] - clip["x"][at[0]]), abs(root), delta=2)
 
     def test_recorded_frames_are_ticks_of_the_animation(self):
         """`fr` conta ticks desde o comeco da animacao: nas que repetem ou saltam, nao passa do ultimo, fora o

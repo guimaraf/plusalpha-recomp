@@ -166,7 +166,7 @@ def evil_actions(exe):
         out.append(MV.action(f"evil_ar{b}", f"{air} ({MV.STRENGTH[b[0]]})", "Especiais",
                              [(9, [], 4), (5, [], 8)] + MV.motion_steps((2, 3, 6), [b], 2), 110, slot="barra",
                              command="no ar, 236 + soco"))
-    return out + shakunetsu_actions(exe)
+    return out + shakunetsu_actions(exe) + evil_links(exe)
 
 
 def shakunetsu_actions(exe):
@@ -175,6 +175,18 @@ def shakunetsu_actions(exe):
     return [MV.action(f"evil_shk{b}", f"{name} ({MV.STRENGTH[b[0]]})", "Especiais",
                       MV.motion_steps((6, 3, 2, 1, 4), [b], 2), 150, slot="barra", command="63214 + soco")
             for b in ("LP", "MP", "HP")]
+
+
+def evil_links(exe):
+    """Combos do mod (docs/LINKS.md): LP e LK em pe ate o Shououken, e dele para o Haru-Ichiban com 214 + chute."""
+    def named(sig):
+        return next(m["nome"] for m in MV.movelist(exe, 0x19) if MV.glyph_signature(m["icones"]) == sig)
+    sho, haru = named((False, "623", "P")), named((False, "214214", "K"))
+    link = MV.NEAR + [(5, [], 6), (5, ["LP"], 3), (5, [], 12), (5, ["LK"], 3)] + MV.motion_steps((6, 2, 3), ["HP"])
+    return [MV.action("evil_link", f"LP, LK, {sho}", "Especiais", link, 150, slot="barra", watch=("p1", "p2"),
+                      command="LP, LK, 623 + soco"),
+            MV.action("evil_link_haru", f"LP, LK, {sho}, {haru}", "Supers", link + MV.motion_steps((2, 1, 4), ["HK"]), 330,
+                      slot="barra", watch=("p1", "p2"), command="LP, LK, 623 + soco, 214 + chute")]
 
 
 def import_actions(lib, key):
@@ -263,11 +275,10 @@ def charge_gauge(rec, cid):
         if anim_now(sw, 0) in idle[0] and anim_now(sw, 1) in idle[1] and ids == (cid, cid):
             sw.s.savestate("save", OS.SLOT_GAUGE)
             saved += 1
-    if not saved:
-        raise RuntimeError("barra: nenhum momento com os dois parados na postura")
+    # sem nenhum momento desses (Sagat: os golpes dele derrubam), parte do comeco da luta: a barra e escrita logo abaixo
+    sw.s.savestate("load", OS.SLOT_GAUGE if saved else OS.SLOT_FIGHT)
+    sw.wait(6 if saved else 150)
     # as trocas nem sempre enchem as tres barras, e sem elas o nivel 3 nao sai (Super Electricity virava Surprise Forward)
-    sw.s.savestate("load", OS.SLOT_GAUGE)
-    sw.wait(6)
     for addr in FIGHTER:
         sw.cmd("write_ram", addr=f"0x{addr + GAUGE_OFF:08X}", val=f"0x{GAUGE_FULL:02X}")
     sw.wait(4)

@@ -256,8 +256,8 @@ function nameEn(nome) {                            // molde do nome em portugues
   if ((m = nome.match(/^Golpe (.*)$/))) return `Move ${cmdEn(m[1])}`;
   if ((m = nome.match(/^(.*) \((fraco|médio|forte)\)$/))) return `${nameEn(m[1])} (${STRENGTH[m[2]]})`;
   if ((m = nome.match(/^(.*) \((socos|chutes)\)$/))) return `${nameEn(m[1])} (${m[2] === "socos" ? "punches" : "kicks"})`;
-  if ((m = nome.match(/^(.*) \((com continuação|pegando um golpe)\)$/)))
-    return `${nameEn(m[1])} (${m[2] === "com continuação" ? "with follow-ups" : "catching an attack"})`;
+  if ((m = nome.match(/^(.*) \((com continuação|pegando um golpe|acertando)\)$/)))
+    return `${nameEn(m[1])} (${{ "com continuação": "with follow-ups", "pegando um golpe": "catching an attack", "acertando": "connecting" }[m[2]]})`;
   return nome;
 }
 

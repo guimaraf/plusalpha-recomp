@@ -191,16 +191,17 @@ def cloth_meshes(lib, char_id):
     return {}
 
 
-def as_skin(polys):
+def as_skin(polys, origins):
     """Poligonos de cloth_meshes no formato da pele das juntas: (paleta, uvs, [(osso, x, y, z, nx, ny, nz)]).
 
-    A normal e a da face (4096 = 1), calculada com os vertices em repouso; o desenho dos dois lados dispensa a ordem."""
+    A normal e a da face (4096 = 1), calculada com os vertices em repouso, cada um somado a origem do osso dele
+    (`origins`, de rest_origins), e aponta para fora: na ordem dos vertices do jogo, e o contrario do produto vetorial."""
     out = []
     for pal, uvs, verts in polys:
-        a, b, c = (v[1:] for v in verts[:3])
+        a, b, c = ([p + o for p, o in zip(v[1:], origins[v[0]])] for v in verts[:3])
         u = [b[i] - a[i] for i in range(3)]
         w = [c[i] - a[i] for i in range(3)]
-        n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+        n = [u[2] * w[1] - u[1] * w[2], u[0] * w[2] - u[2] * w[0], u[1] * w[0] - u[0] * w[1]]
         size = math.sqrt(sum(x * x for x in n)) or 1.0
         n = [round(4096 * x / size) for x in n]
         out.append((pal, [tuple(t) for t in uvs], [(v[0], *v[1:], *n) for v in verts]))

@@ -127,7 +127,8 @@ This package contains no game file: everything is read from your discs.
 NAME2 = "ModelView Ex2 Plus"
 PROGRAM2 = [
     "extract_psx_exe.py",
-    "model_view2/model_view2.py", "model_view2/ex2_formats.py", "model_view2/ex2_cloth.py", "model_view2/formats.py",
+    "model_view2/model_view2.py", "model_view2/ex2_formats.py", "model_view2/ex2_cloth.py",
+    "model_view2/ex2_extra_cloth.py", "model_view2/formats.py",
 ]
 WEB2 = ["index.html", "app.js", "view3d.js", "style.css", "setup.html", "setup.js", "i18n2.js"]
 
@@ -204,7 +205,7 @@ COMMON_NAMES = ["HERE", "TOOLS", "WEB", "DISC_SPECS", "LANGS", "MVError", "verif
                 "open_window"]
 COMMON_DROP_TEXT = re.compile(r'"(?:apply\.evil|evil\.\w+|err\.evil_\w+|err\.no_mod_in_pack|set\.intro\.again|set\.ex2|'
                               r'set\.no\.ex2|set\.done\.no\.ex2)": "(?:[^"\\]|\\.)*",?[ ]?')
-PRIVATE = re.compile(rb"evil.{0,3}sakura|sakura.{0,3}evil|apply.evil|err\.evil|sagat|[a-z]:[\\/]+(?:users|gitrevised)|gamesrecomps", re.I)
+PRIVATE = re.compile(rb"evil.{0,3}sakura|sakura.{0,3}evil|apply.evil|err\.evil|sagat|extra.characters|[a-z]:[\\/]+(?:users|gitrevised)|gamesrecomps", re.I)
 
 
 def common_module(source):

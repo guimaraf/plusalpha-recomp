@@ -1,4 +1,4 @@
-"""Pecas que o overlay do lutador do EX2 monta por codigo e que o conversor leva para a malha do alpha como pele.
+"""Pecas que o overlay do lutador do EX2 monta por codigo, desenhadas como pele (cada vertice num osso).
 
 Hayate (EX2 1E): saia de 4 abas na cintura (8 quadrilateros, 0x80032470) e rabo de cavalo (12, 0x8003390C e 0x80034310).
 UV e paleta vem dos moldes de pacote da parte 24 do PAC; pontos e ligacoes, das tabelas do OVL/PL1E_1.OVL.
@@ -7,10 +7,11 @@ UV e paleta vem dos moldes de pacote da parte 24 do PAC; pontos e ligacoes, das 
   sao empurrados pelas coxas e o resto balanca; assim a saia fica fechada sem fisica.
 - Rabo: o primeiro anel fica na cabeca (osso 3); os dois seguintes ficam em dois elos proprios, os "ossos" virtuais 24 e
   25 (VIRTUAL), que nao existem no esqueleto do jogo. TAIL_REST e a posicao de repouso deles no espaco da cabeca (o
-  equilibrio da corrente do EX2 na postura); o plugin calcula a matriz deles a cada quadro.
+  equilibrio da corrente do EX2 na postura). O Model View 2 os deixa parados nessa posicao (viewer_pieces).
 
-O C (extra_mods/extra_characters/ex2/ex2_fighter.c, hayate_cloth) faz o mesmo, conferido em test_ex2_pair_parity.
+A versao em C (hayate_cloth) e conferida contra esta em test_ex2_pair_parity.
 """
+import math
 import struct
 
 import ex2_cloth as EC
@@ -65,3 +66,26 @@ def hayate(pac, ovl, bones):
 
 CLOTH = {HAYATE: hayate}
 VIRTUAL = {HAYATE: {b: (HEAD, rest) for b, rest in zip(TAIL_LINKS, TAIL_REST)}}
+
+
+def _rest_point(rest, p):
+    """Ponto do elo no espaco do osso pai: Rz * Ry * Rx (4096 por volta) e a posicao do elo."""
+    x, y, z = p
+    (cx, sx), (cy, sy), (cz, sz) = ((math.cos(a * math.pi / 2048), math.sin(a * math.pi / 2048)) for a in rest[:3])
+    y, z = cx * y - sx * z, sx * y + cx * z
+    x, z = cy * x + sy * z, cy * z - sy * x
+    x, y = cz * x - sz * y, sz * x + cz * y
+    return [round(a + b) for a, b in zip((x, y, z), rest[3:])]
+
+
+def viewer_pieces(lib, char_id, bones):
+    """{nome: [(paleta, uvs, [(osso, x, y, z)])]}, como ex2_cloth.cloth_meshes: so ossos do esqueleto do jogo, com o
+    rabo de cavalo inteiro preso a cabeca na posicao de repouso."""
+    if char_id != HAYATE:
+        return {}
+    out = {"saia": [], "rabo": []}
+    for pal, uvs, owner, verts in hayate(lib.read(X.pac_path(char_id)), lib.read(f"OVL/PL{char_id:02X}_1.OVL"), bones):
+        fixed = [(VIRTUAL[char_id][b][0], *_rest_point(VIRTUAL[char_id][b][1], p)) if b in VIRTUAL[char_id] else (b, *p)
+                 for b, *p in verts]
+        out["saia" if owner == PELVIS else "rabo"].append((pal, uvs, fixed))
+    return out

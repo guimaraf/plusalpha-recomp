@@ -185,7 +185,12 @@ class RealDisc(unittest.TestCase):
         self.assertTrue({"Pulo vertical", "Hado-Ken (fraco)", "Shoryu-Ken (forte)", "Shinku-Hado-Ken (fraco)",
                          "Sempu-Kyaku"} <= names)
         evil = RM.evil_actions(exe)
-        self.assertEqual([a["nome"] for a in evil][::3],
+        links = {a["chave"]: a for a in evil if a["chave"].startswith("evil_link")}            # combos de docs/LINKS.md
+        self.assertEqual({k: (a["nome"], a["grupo"], a["olhar"]) for k, a in links.items()},
+                         {"evil_link": ("LP, LK, Shouou-Ken", "Especiais", ["p1", "p2"]),
+                          "evil_link_haru": ("LP, LK, Shouou-Ken, Haru-Ichiban", "Supers", ["p1", "p2"])})
+        self.assertEqual([b for _d, b, _n in links["evil_link_haru"]["passos"] if b], [["LP"], ["LK"], ["HP"], ["HK"]])
+        self.assertEqual([a["nome"] for a in evil if a["chave"] not in links][::3],
                          ["Asyura-Senku(forwards) (socos)", "Asyura-Senku(backwards) (chutes)", "Zankuu-Hado-Ken (forte)",
                           "Shakunetsu-Hado-Ken (forte)"])
         shk = [a for a in evil if a["nome"].startswith("Shakunetsu")]
@@ -473,6 +478,11 @@ class SagatInModelView(ImportedFighter, unittest.TestCase):
         self.assertEqual([(b["parent"], b["part"]) for b in self.p["bones"]], [(b["parent"], b["part"]) for b in ryu])
         self.assertIn(0x317, [a["id"] for a in self.p["anims"]])                                # Tiger Shot
 
+    def test_tiger_storm_is_also_recorded_connecting(self):
+        storm = [a for a in RM.import_actions(self.lib, self.KEY) if a["nome"].startswith("Tiger Storm")]
+        self.assertEqual([(a["nome"], a["olhar"]) for a in storm],
+                         [("Tiger Storm", ["p1"]), ("Tiger Storm (acertando)", ["p1", "p2"])])
+
 
 @unittest.skipUnless(IMPORTS_READY, "discos do alpha e do EX2 ausentes")
 class HayateInModelView(ImportedFighter, unittest.TestCase):
@@ -657,6 +667,7 @@ SAMPLE_CLIPS = [   # amostra para quando as gravacoes reais (local/model_view/cl
     {"chave": "arremesso6_MP_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Arremesso para a frente (MP)"},
     {"chave": "cmd99", "grupo": "Supers", "nome": "Golpe LK LK 4 LP HP"},
     {"chave": "hayate_oborozuki", "grupo": "Especiais", "nome": "Oborozuki (com continua\u00e7\u00e3o)"},
+    {"chave": "sagat_storm", "grupo": "Supers", "nome": "Tiger Storm (acertando)"},
     {"chave": "hayate_orochi_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Orochi-Fujin (pegando um golpe)"},
 ]
 
@@ -706,6 +717,7 @@ class Languages(unittest.TestCase):
         self.assertEqual(by[("perto_LP_p2", "Recebendo: Soco fraco em p\u00e9 (perto)")], "Hit by: Standing light punch (close)")
         self.assertEqual(by[("cmd51", "Golpe 2626 + soco (m\u00e9dio)")], "Move 2626 + punch (medium)")
         self.assertEqual(by[("cmd52", "Golpe segure 4, 646 + chute (forte)")], "Move hold 4, 646 + kick (heavy)")
+        self.assertEqual(by[("sagat_storm", "Tiger Storm (acertando)")], "Tiger Storm (connecting)")
         self.assertEqual(by[("hayate_oborozuki", "Oborozuki (com continua\u00e7\u00e3o)")], "Oborozuki (with follow-ups)")
         self.assertEqual(by[("hayate_orochi_p2", "Recebendo: Orochi-Fujin (pegando um golpe)")], "Hit by: Orochi-Fujin (catching an attack)")
         self.assertEqual(by[("cmd1", "Tiger Shot (fraco)")], "Tiger Shot (light)")

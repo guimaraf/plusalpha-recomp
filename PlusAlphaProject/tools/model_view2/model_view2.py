@@ -38,6 +38,7 @@ EXE = "SLUS_011.05"
 sys.path[:0] = [str(HERE), str(TOOLS), str(TOOLS / "model_view")]
 
 import ex2_cloth as C  # noqa: E402
+import ex2_extra_cloth as XC  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import extract_psx_exe as disc_reader  # noqa: E402
 import formats as F  # noqa: E402
@@ -52,7 +53,7 @@ APP_NAME = "Model View 2"
 PORTABLE_NAME = "ModelView Ex2 Plus"              # nome da ferramenta no pacote portatil
 PORTABLE_MARK = "portable2.json"                  # marcador na raiz do programa dentro do pacote
 HTML_TITLE = "<title>Model View 2 — EX2 Plus</title>"
-CACHE_VERSION = 1                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
+CACHE_VERSION = 2                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
 STATIC = {"/": (WEB / "index.html", "text/html"), "/app.js": (WEB / "app.js", "text/javascript"),
           "/i18n.js": (MV.WEB / "i18n.js", "text/javascript"),      # textos comuns
           "/i18n2.js": (WEB / "i18n2.js", "text/javascript"),       # textos que so existem aqui ou que mudam
@@ -104,12 +105,14 @@ class Library:
                 t = X.decode_texture(kao, n)
                 textures[sec] = {**t, "texels": base64.b64encode(t["texels"]).decode()}
             parts, skin = X.decode_mesh(pac)
-            # pecas montadas pelo codigo do lutador (calca da Hokuto, nuca do Vega): entram como pele, osso por vertice
-            pieces = C.cloth_meshes(self, char_id)
+            bones = X.decode_skeleton(exe, char_id)
+            # pecas montadas pelo codigo do lutador (calca da Hokuto, nuca do Vega, saia e rabo de cavalo do Hayate):
+            # entram como pele, osso por vertice
+            pieces = {**C.cloth_meshes(self, char_id), **XC.viewer_pieces(self, char_id, bones)}
             for polys in pieces.values():
-                skin = skin + C.as_skin(polys)
+                skin = skin + C.as_skin(polys, C.rest_origins(exe, char_id))
             out = {"key": key, "id": char_id, "name": self.names()[char_id],
-                   "bones": X.decode_skeleton(exe, char_id), "parts": parts, "skin": skin,
+                   "bones": bones, "parts": parts, "skin": skin,
                    "anims": X.decode_anims(pac) + X.decode_common(self.read("PL2/BAS.PAC")),
                    "textures": textures, "edits": {}, "cloth": None,
                    "pieces": {name: len(polys) for name, polys in pieces.items()}}

@@ -352,7 +352,8 @@ function frame(now) {
   }
   const n = Math.floor(tick), travel = $("travel").checked, t = clip ? clipPose(clip, n) : timeline[n];
   $("scrub").value = n; $("frame").textContent = `${n + 1} / ${total}`;
-  const pose = { pos: t.pos, root: travel || clip ? t.root : [0, 0, 0], rot: t.rot };
+  // na acao gravada, a posicao ja traz o deslocamento da animacao (medido no EX2): soma-lo de novo dobraria o avanco
+  const pose = { pos: t.pos, root: travel && !clip ? t.root : [0, 0, 0], rot: t.rot };
   const place = clip ? clipPlace(clip, n, travel) : null;
   const aim = place && $("follow").checked ? [place[12], place[13] * .6, place[14]] : [0, 0, 0];
   viewer.follow = viewer.follow.map((v, i) => v + (aim[i] - v) * Math.min(1, dt * 8));

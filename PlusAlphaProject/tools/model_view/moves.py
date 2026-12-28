@@ -155,7 +155,7 @@ def base_actions():
         for b in ("MP", "HP", "MK", "HK"):
             lado = "para a frente" if d == 6 else "para trás"
             a(action(f"arremesso{d}_{b}", f"Arremesso {lado} ({b})", "Arremessos",
-                     NEAR + [(6, [], 30), (d, [], 2), (d, [b], 4), (5, [], 2)], 150, watch=("p1", "p2")))
+                     NEAR + [(6, [], 30), (d, [], 2), (d, [b], 4), (5, [], 2)], 320, watch=("p1", "p2")))
     a(action("defesa_pe", "Defesa em pé", "Defesa e dano", NEAR + [(5, ["MK"], 4), (5, [], 2)], 60,
              watch=("p2",), p2=[(4, [], 140)]))
     a(action("defesa_agachado", "Defesa agachado", "Defesa e dano", NEAR + [(2, ["MK"], 4), (5, [], 2)], 60,
@@ -272,6 +272,13 @@ def import_moves(key, ex2_moves):
             for n, icons in IMPORT_MOVES[key].items()]
 
 
+def sagat_extras():
+    """O Tiger Storm encostado: os chutes, a bola que sobe nas maos puxando o adversario e o arremesso dela."""
+    return [action("sagat_storm", "Tiger Storm (acertando)", "Supers",
+                   NEAR + motion_steps((2, 3, 6, 2, 3, 6), ["LP", "MP", "HP"], 2), 420, slot="barra", watch=("p1", "p2"),
+                   command="236236 + 3 socos (nível 3)")]
+
+
 def hayate_extras():
     """O que a lista nao diz: a sequencia do Oborozuki, os dois golpes que mudam quando pegam um ataque e o arremesso
     aereo, que pede o adversario no ar e perto."""
@@ -299,7 +306,7 @@ def blanka_extras():
                    command="soco repetido")]
 
 
-IMPORT_EXTRAS = {"01h": hayate_extras, "08b": blanka_extras}
+IMPORT_EXTRAS = {"0cs": sagat_extras, "01h": hayate_extras, "08b": blanka_extras}
 
 
 def import_plan(key, ex2_moves):
@@ -308,6 +315,9 @@ def import_plan(key, ex2_moves):
     sys.path.append(str(HERE.parent / "model_view2"))
     import ex2_moves as EM
     acts, _skipped = EM.plan(import_moves(key, ex2_moves))
+    for a in acts:                                      # a espera do EX2 corta o Tiger Storm antes de a bola sair
+        if a["grupo"] in ("Especiais", "Supers"):
+            a["espera"] = max(a["espera"], 400 if a["grupo"] == "Supers" else 200)
     throws = IMPORT_THROWS.get(key)
     if throws:
         acts = [a for a in acts if a["grupo"] != "Arremessos" or a["chave"].rsplit("_", 1)[1] in throws]
