@@ -85,6 +85,7 @@ O AppImage é somente leitura, e o jogo grava tudo ao lado do programa. Por isso
 - [ ] Abrir numa distro limpa, sem os pacotes de desenvolvimento. A `plusalpha-build` tem um Debian 13 em `/root/debian13` para isso (como recriar: abaixo).
       Foi assim que apareceu a falta da `libOpenGL.so.0`, que a distro de build escondia.
 - [ ] Launcher: disco verificado, BIOS aceita, abas Settings e Mods.
+- [ ] Mudar uma tecla e um botão do controle no launcher, clicar em PLAY e conferir no jogo; fechar, abrir e conferir de novo.
 - [ ] Abrir por cima de uma versão anterior: saves e configurações continuam.
 - [ ] Num Linux de verdade: placa de vídeo em OpenGL, som, controle, salvar e carregar, tela cheia, tempo de jogo.
 - [ ] Online entre Windows e Linux, com uma partida inteira, antes de anunciar que funciona.
@@ -95,6 +96,11 @@ O AppImage é somente leitura, e o jogo grava tudo ao lado do programa. Por isso
   `-DOpenGL_GL_PREFERENCE=LEGACY`, que liga na `libGL.so.1`.
 - **linuxdeploy aborta com "Permission denied" em `/mnt/c`:** o WSL põe as pastas do Windows no PATH. O `package_linux.sh` usa um PATH só do Linux.
 - **Pasta temporária some no meio:** o systemd limpa `/tmp` quando o WSL liga a distro. O empacotamento usa `/root/plusalpha/`.
+- **Teclas mudadas no launcher não valiam no jogo:** o runtime procurava o `keybinds.ini` ao lado do programa, e não na pasta do jogador.
+  Corrigido no `psxrecomp` (`init_keybinds` em `main.cpp`).
+- **Aviso `pw.conf ... can't load config client.conf`:** inofensivo. Aparece onde há a biblioteca do PipeWire, mas não a configuração
+  dele, como na distro de build. No teste pelo WSL o jogo teve som mesmo assim.
+- **Pelo WSL, abertura lenta (cerca de 30 s):** só com o disco do EX2 ligado e lido de `/mnt`. Num disco Linux o jogo abre em 2 a 3 s.
 - **`libgpg-error.so.0` ausente:** só em sistemas mínimos. Ela fica fora do AppImage de propósito, porque a cópia conflita com a do sistema;
   no Debian e no Ubuntu, o pacote é `libgpg-error0`.
 
