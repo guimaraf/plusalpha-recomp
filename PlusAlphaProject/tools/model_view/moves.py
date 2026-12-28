@@ -245,34 +245,75 @@ def plan(exe, ovl, char_id):
     return out
 
 
-# Golpes do Sagat que o alpha tem (docs/IMPORTAR_LUTADOR_EX2.md): nome na Command List do EX2 -> icones do comando
-# no alpha (None = o mesmo da lista). O Tiger Cyclone e 236236 + chute no alpha (214214 + soco no EX2); o
-# Ground Tiger Cannon foi retirado, e o Tiger Raid (214214 + chute) e o Tiger Storm (236236 + 3 socos) ficam como no EX2.
-SAGAT_MOVES = {"Tiger Fake": None, "Tiger Shot": None, "Ground Tiger Shot": None, "Tiger Blow": None,
-               "Tiger Crush": None, "Tiger Cannon": None, "Tiger Raid": None, "Tiger Cyclone": [7, 7, 5, 1],
-               "Tiger Storm": None}
-SAGAT_NO_COMMAND = ("Ground Tiger Cannon",)             # na lista do EX2, mas fora do alpha
+# Golpes dos lutadores do EX2 que o alpha tem (docs/IMPORTAR_LUTADOR_EX2.md, HAYATE.md, BLANKA.md), pela chave do Model
+# View: nome na Command List do EX2 -> icones do comando no alpha (None = o mesmo da lista). O Tiger Cyclone e
+# 236236 + chute no alpha (214214 + soco no EX2); o Ground Tiger Cannon foi retirado.
+IMPORT_MOVES = {
+    "0cs": {"Tiger Fake": None, "Tiger Shot": None, "Ground Tiger Shot": None, "Tiger Blow": None,
+            "Tiger Crush": None, "Tiger Cannon": None, "Tiger Raid": None, "Tiger Cyclone": [7, 7, 5, 1],
+            "Tiger Storm": None},
+    "01h": {"Enrakushishou": None, "Kamaitachi": None, "Oborozuki": None, "Hisen-Zan": None, "Shiraha-Tenjin": None,
+            "Resshin-Kamaitachi": None, "Raizan-Sho": None, "Tsumujikagero-Kyoku": None, "Orochi-Fujin": None},
+    "08b": {"Rock Rush": None, "Amazon River Run": None, "Surprise Forward": None, "Surprise Back": None,
+            "Rolling Attack": None, "Vertical Rolling Attack": None, "Back Step Rolling": None,
+            "Ground Shave Rolling": None, "Beast Hurricane": None, "Jungle Beat": None, "Super Electricity": None},
+}
+# Botoes que arremessam, quando nao sao os quatro do alpha: no Blanka o MP com direcao e o Rock Rush.
+IMPORT_THROWS = {"08b": ("HP", "HK")}
 
 
-def sagat_moves(ex2_moves):
-    """Lista de golpes do Sagat do EX2 (ex2_moves.decode_movelists()[0x16]) so com o que o alpha tem."""
+def import_moves(key, ex2_moves):
+    """Lista de golpes do lutador no EX2 (ex2_moves.decode_movelists()[id]) so com o que o alpha tem."""
     by_name = {m["nome"]: m for m in ex2_moves}
-    missing = [n for n in SAGAT_MOVES if n not in by_name]
+    missing = [n for n in IMPORT_MOVES[key] if n not in by_name]
     if missing:
-        raise ValueError(f"golpes do Sagat ausentes da lista do EX2: {missing}")
+        raise ValueError(f"golpes de {key} ausentes da lista do EX2: {missing}")
     return [dict(by_name[n], icones=list(icons) if icons else by_name[n]["icones"])
-            for n, icons in SAGAT_MOVES.items()]
+            for n, icons in IMPORT_MOVES[key].items()]
 
 
-def sagat_plan(ex2_moves):
-    """Acoes do Sagat no alpha: as comuns do alpha mais os golpes dele (nomes e comandos da Command List do EX2) e o
-    Guard Break (P + K da mesma forca, sem entrada na lista). Nada do Ryu: o slot e dele, os especiais nao."""
+def hayate_extras():
+    """O que a lista nao diz: a sequencia do Oborozuki, os dois golpes que mudam quando pegam um ataque e o arremesso
+    aereo, que pede o adversario no ar e perto."""
+    both = ("p1", "p2")
+    out = [action("hayate_oborozuki", "Oborozuki (com continuação)", "Especiais",
+                  NEAR + motion_steps((2, 3, 6), ["HK"]) + [(6, [], 6), (6, ["HK"], 4)] * 8 + [(5, [], 2)], 90,
+                  slot="barra", watch=both, command="236 + chute, 6 + chute")]
+    hit = [(5, [], 58)] + [(5, ["MP"], 4), (5, [], 8)] * 5   # o adversario ataca logo depois do comando (46 de NEAR)
+    out.append(action("hayate_tenjin", "Shiraha-Tenjin (pegando um golpe)", "Especiais",
+                      NEAR + motion_steps((4, 2, 1), ["HP"]), 170, slot="barra", watch=both, p2=hit,
+                      command="421 + soco"))
+    out.append(action("hayate_orochi", "Orochi-Fujin (pegando um golpe)", "Supers",
+                      NEAR + motion_steps((2, 1, 4, 2, 1, 4), ["LP", "MP", "HP"], 2), 420, slot="barra", watch=both, p2=hit,
+                      command="214214 + 3 socos (nível 3)"))
+    # o adversario pula uns 2 quadros depois: junto ou antes, ele e empurrado para fora do alcance e sai o soco comum
+    out.append(action("hayate_kagura", "Kagura-Houzan", "Golpes únicos",
+                      [(6, [], 40), (5, [], 8), (8, [], 5), (5, [], 17), (2, ["MP"], 4), (5, [], 2)], 170, slot="barra",
+                      watch=both, p2=[(5, [], 50), (8, [], 6), (5, [], 2)], command="no ar, 2 + soco médio"))
+    return out
+
+
+def blanka_extras():
+    """A Electricity (soco repetido), que a lista desenha com um icone proprio."""
+    return [action("blanka_electricity", "Electricity", "Especiais", [(5, ["HP"], 3), (5, [], 3)] * 16, 90, slot="barra",
+                   command="soco repetido")]
+
+
+IMPORT_EXTRAS = {"01h": hayate_extras, "08b": blanka_extras}
+
+
+def import_plan(key, ex2_moves):
+    """Acoes de um lutador do EX2 no alpha: as comuns do alpha mais os golpes dele (nomes e comandos da Command List do
+    EX2) e o Guard Break (P + K da mesma forca, sem entrada na lista). Nada do dono do slot."""
     sys.path.append(str(HERE.parent / "model_view2"))
     import ex2_moves as EM
-    acts, _skipped = EM.plan(sagat_moves(ex2_moves))
+    acts, _skipped = EM.plan(import_moves(key, ex2_moves))
+    throws = IMPORT_THROWS.get(key)
+    if throws:
+        acts = [a for a in acts if a["grupo"] != "Arremessos" or a["chave"].rsplit("_", 1)[1] in throws]
     acts.append(action("guard_break", "Guard Break", "Golpes únicos", NEAR + [(6, [], 30), (5, ["MP", "MK"], 4), (5, [], 2)],
                        110, slot="barra", watch=("p1", "p2"), command="soco + chute (mesma força)"))
-    return acts
+    return acts + IMPORT_EXTRAS.get(key, list)()
 
 
 def _near(glyphs):

@@ -32,10 +32,10 @@ ZIP_PREFIX = "ModelView-Ex-Plus"
 # Arquivos do programa (relativos a tools/): so o que o Model View importa de verdade
 PROGRAM = [
     "extract_psx_exe.py", "evil_sakura_recipe.py", "evil_sakura_face_edits.json", "evil_sakura_palette_edits.json",
-    "sagat_texture_edits.json", "model_view2/ex2_texture.py",
+    "sagat_texture_edits.json", "hayate_texture_edits.json", "blanka_texture_edits.json", "model_view2/ex2_texture.py",
     "model_view/model_view.py", "model_view/formats.py",
     "model_view2/ex2_to_alpha.py", "model_view2/ex2_anims.py", "model_view2/ex2_formats.py",
-    "model_view2/ex2_hits.py", "model_view2/formats.py",
+    "model_view2/ex2_hits.py", "model_view2/ex2_cloth.py", "model_view2/ex2_extra_cloth.py", "model_view2/formats.py",
 ]
 WEB = ["index.html", "app.js", "view3d.js", "style.css", "setup.html", "setup.js", "i18n.js"]
 
@@ -69,7 +69,7 @@ Como usar
   2. Dê dois cliques em "{NAME}.bat".
   3. Na primeira vez, o programa pede os discos do jogo:
        - Street Fighter EX Plus Alpha (USA)  - obrigatório;
-       - Street Fighter EX2 Plus (USA)       - opcional, só para o Sagat.
+       - Street Fighter EX2 Plus (USA)       - opcional, para Sagat, Hayate e Blanka.
      Use "Procurar..." (ou cole o caminho do .cue ou .bin). Imagens .bin/.cue com 2352 bytes por setor.
   4. Espere a importação terminar e clique em Start.
   Nas próximas vezes ele abre direto, sem precisar dos discos. O botão "Discos..." (na lista de lutadores)
@@ -102,7 +102,7 @@ How to use
   2. Double-click "{NAME}.bat".
   3. The first time, the program asks for the game discs:
        - Street Fighter EX Plus Alpha (USA)  - required;
-       - Street Fighter EX2 Plus (USA)       - optional, only for Sagat.
+       - Street Fighter EX2 Plus (USA)       - optional, for Sagat, Hayate and Blanka.
      Use "Browse..." (or paste the path of the .cue or .bin). Images must be .bin/.cue with 2352 bytes per sector.
   4. Wait for the import to finish and click Start.
   Next times it opens straight away, without the discs. The "Discs..." button (in the fighter list)

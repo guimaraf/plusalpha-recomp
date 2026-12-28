@@ -63,7 +63,7 @@ function paint(s) {                               // desenha o estado da importa
   } else if (p.state === "done") {
     runText = () => t("set.done", { n: s.count });
     $("start").hidden = false;
-    if (!s.sagat) $("done-note").textContent = t("set.done.no.ex2");
+    if (!s.has_ex2) $("done-note").textContent = t("set.done.no.ex2");
   } else if (p.state === "error") {
     runText = () => t("set.failed");
     $("retry").hidden = false; $("discs-again").hidden = false;

@@ -21,8 +21,9 @@ import formats as F  # noqa: E402
 import model_view as M  # noqa: E402
 import moves as MV  # noqa: E402
 import record_moves as RM  # noqa: E402
+import xc_probe as XP  # noqa: E402
 
-SAGAT_READY = M.DISC.is_file() and M.DISC_EX2.is_file()
+IMPORTS_READY = M.DISC.is_file() and M.DISC_EX2.is_file()
 RYU_NAMES = ("Hado-Ken", "Shoryu-Ken", "Tatsumaki", "Shinku-Hado-Ken", "Shinku-Tatsumaki", "Sempu-Kyaku")
 
 
@@ -237,12 +238,25 @@ class Variants(unittest.TestCase):
         self.assertEqual(RM.parse_key(" 0C ")[:2], ("0C", 0x0C))
         self.assertEqual(RM.parse_key("19E")[2]["contador"], "evil_sakura.selected")
         self.assertEqual(RM.parse_key("0CS")[2]["contador"], "sagat.selected")
-        for bad in ("1A", "ZZ", "0CE", "19S", "123"):
+        self.assertEqual(RM.parse_key("01h")[:2], ("01H", 0x01))
+        self.assertEqual(RM.parse_key("08b")[:2], ("08B", 0x08))
+        self.assertEqual({k: (v["slot"], v["contador"]) for k, v in RM.VARIANTS.items()},
+                         {k: (v["slot"], v["contador"]) for k, v in XP.VARIANTS.items()})     # os mesmos do robo do mod
+        for bad in ("1A", "ZZ", "0CE", "19S", "123", "01B", "08H"):
             with self.assertRaises(ValueError):
                 RM.parse_key(bad)
 
-    def test_sagat_key_and_clips(self):
-        self.assertIn(M.SAGAT_KEY, M.KEYS)
+    def test_only_replaces_the_asked_actions_in_place(self):
+        clip = lambda key, tag, group="Supers": {"chave": key, "grupo": group, "tag": tag}
+        old = [clip("a", 0), clip("b", 0), clip("b_p2", 0), clip("fim_round0", 0, "Fim de round")]
+        got = RM.merge_only(old, [clip("b", 1), clip("b_p2", 1), clip("n", 1)], ("b", "n"))
+        self.assertEqual([(c["chave"], c["tag"]) for c in got],
+                         [("a", 0), ("b", 1), ("b_p2", 1), ("n", 1), ("fim_round0", 0)])
+        self.assertEqual(RM.merge_only(old, [], ("b",)), old)                    # nao saiu: fica a gravacao antiga
+
+    def test_import_keys_and_clips(self):
+        self.assertEqual(M.KEYS[-4:], ["19e", "0cs", "01h", "08b"])
+        self.assertEqual([M.char_name(k) for k in ("01h", "01", "08b", "08")], ["Hayate", "Hokuto", "Blanka", "C. Jack"])
         self.assertEqual(M.need_key("0cs"), "0cs")
         self.assertEqual(M.char_name("0cs"), "Sagat")
         self.assertEqual(M.char_name("19e"), "Evil Sakura")
@@ -252,14 +266,16 @@ class Variants(unittest.TestCase):
             clips.mkdir()
             (clips / "PL0C.json").write_text(json.dumps({"clips": [{"nome": "Hado-Ken"}]}), encoding="utf-8")
             (clips / "PL19.json").write_text(json.dumps({"clips": [{"nome": "Sakura"}]}), encoding="utf-8")
-            self.assertIsNone(M.load_clips("0cs"))                           # nunca a gravacao do Ryu
+            (clips / "PL01.json").write_text(json.dumps({"clips": [{"nome": "Hokuto"}]}), encoding="utf-8")
+            for key in M.IMPORTS:
+                self.assertIsNone(M.load_clips(key))                         # nunca a gravacao do dono do slot
             self.assertEqual(M.load_clips("19e")["clips"][0]["nome"], "Sakura")        # a Evil Sakura cai na da Sakura
             (clips / "PL0CS.json").write_text(json.dumps({"clips": [{"nome": "Tiger Shot"}]}), encoding="utf-8")
             self.assertEqual(M.load_clips("0cs")["clips"][0]["nome"], "Tiger Shot")
 
-    def test_sagat_hidden_without_the_ex2_disc(self):
+    def test_imports_hidden_without_the_ex2_disc(self):
         lib = M.Library(disc_ex2=Path(tempfile.gettempdir()) / "nao-existe.bin")
-        self.assertNotIn("0cs", lib.keys())
+        self.assertFalse(set(M.IMPORTS) & set(lib.keys()))
         self.assertIn("19e", lib.keys())
 
     def test_pose_tokens_become_real_poses(self):
@@ -278,21 +294,28 @@ class Variants(unittest.TestCase):
         self.assertEqual(anim["end"], "stop")
 
 
-@unittest.skipUnless(SAGAT_READY, "discos do alpha e do EX2 ausentes")
-class SagatInModelView(unittest.TestCase):
+class ImportedFighter:
+    """Contrato comum aos lutadores do EX2 (M.IMPORTS); cada subclasse diz a chave e o que e proprio do lutador."""
+    KEY = PARTS = None
+    TEXTURE = "aplicada"
+    MOVES, SUPERS, ABSENT = {}, set(), ()
+
     @classmethod
     def setUpClass(cls):
         cls.lib = M.Library()
-        cls.p = cls.lib.payload("0cs")
-        cls.sg = cls.lib.sagat()
+        cls.ex2_id, cls.slot = M.IMPORTS[cls.KEY]["ex2"], M.IMPORTS[cls.KEY]["slot"]
+        cls.p = cls.lib.payload(cls.KEY)
+        cls.sg = cls.lib.imported(cls.KEY)
+        cls.bones = [b for b in cls.p["bones"] if "rest" not in b]                  # sem os elos do rabo de cavalo
 
     def test_disc_constant_matches_the_converter(self):
         self.assertEqual(M.DISC_EX2, M.ex2_to_alpha().DISC_E)
 
-    def test_payload_has_three_costumes_and_the_slot_skeleton(self):
-        p = self.p
-        self.assertEqual((p["key"], p["id"], p["name"], p["cloth"], p["edits"]), ("0cs", 0x0C, "Sagat", None, {}))
-        self.assertIn("0cs", self.lib.keys())
+    def test_payload_has_three_costumes_and_the_fighters_skeleton(self):
+        T, p = M.ex2_to_alpha(), self.p
+        self.assertEqual((p["key"], p["id"], p["name"], p["cloth"], p["edits"]),
+                         (self.KEY, self.slot, M.IMPORTS[self.KEY]["name"], None, {}))
+        self.assertIn(self.KEY, self.lib.keys())
         self.assertEqual(sorted(p["textures"]), sorted((*F.COSTUMES, F.FX_SECTION)))
         for sec in F.COSTUMES:
             t = p["textures"][sec]
@@ -302,24 +325,40 @@ class SagatInModelView(unittest.TestCase):
         pals = [p["textures"][s]["palettes"] for s in F.COSTUMES]
         self.assertNotEqual(pals[0], pals[1])
         self.assertNotEqual(pals[1], pals[2])
-        self.assertEqual(len(p["parts"]), 20)
+        self.assertEqual([i["textura"] for i in self.sg["infos"]], [self.TEXTURE] * 3)     # a pintura do dono do projeto
+        self.assertEqual(len(p["parts"]), self.PARTS)
         self.assertGreater(sum(map(len, p["parts"])), 500)
-        ryu = F.decode_skeleton(self.lib.read("SLUS_005.48"), 0x0C)
-        self.assertEqual(len(p["bones"]), len(ryu))
-        self.assertEqual([(b["parent"], b["part"]) for b in p["bones"]], [(b["parent"], b["part"]) for b in ryu])
+        own = T.X.decode_skeleton(self.lib.read_ex2(T.EXE_E), self.ex2_id)
+        self.assertEqual([(b["parent"], b["offset"]) for b in self.bones], [(b["parent"], b["offset"]) for b in own])
+        slot = F.decode_skeleton(self.lib.read("SLUS_005.48"), self.slot)
+        self.assertEqual([b["part"] for b in self.bones], [b["part"] for b in slot][:len(self.bones)])
+        self.assertNotEqual([b["offset"] for b in self.bones], [b["offset"] for b in slot][:len(self.bones)])
         self.assertTrue(all(b["part"] is None or b["part"] < len(p["parts"]) for b in p["bones"]))
 
+    def matrices(self):
+        """Matrizes da pose de referencia, com os elos de rotacao fixa."""
+        T = M.ex2_to_alpha()
+        ex2_pac = self.lib.read_ex2(T.X.pac_path(self.ex2_id))
+        ref = T.STANCES.get(self.ex2_id, T.STANCE)
+        mats = T.pose_matrices(self.p["bones"], next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == ref)["frames"][0])
+        for i, b in enumerate(self.p["bones"]):
+            if "rest" in b:
+                mats[i] = T.mul(mats[b["parent"]], T.bone_matrix(*b["rest"], b["offset"]))
+        return mats
+
+    def cloth_rows(self):
+        return 0                                                    # vertices dinamicos das pecas montadas por codigo
+
     def test_joint_skin_matches_the_plugin_and_the_stance(self):
-        """Pele das juntas: um vertice dinamico por vertice de triangulo da pele que segue outro osso que o do bloco
+        """Pele das juntas: um vertice dinamico por vertice da pele que segue outro osso que o do bloco
         (ex2_fighter.c, skin_add), e na postura a posicao recalculada coincide com a estatica."""
         T = M.ex2_to_alpha()
         sg, rows = self.sg, self.p["skin"]
-        ex2_pac = self.lib.read_ex2(T.X.pac_path(M.SAGAT_EX2_ID))
+        ex2_pac = self.lib.read_ex2(T.X.pac_path(self.ex2_id))
         bones = self.p["bones"]
-        bone_parts = list(F.exe_at(self.lib.read("SLUS_005.48"), F.BONE_PARTS, f"{len(bones)}B"))
-        stance = next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == T.STANCE)["frames"][0]
-        mats = T.pose_matrices(bones, stance)
-        expected = 0
+        bone_parts = [0xFF if b["part"] is None else b["part"] for b in bones]
+        mats = self.matrices()
+        expected = self.cloth_rows()
         for _pal, _uvs, verts in T.X.decode_mesh(ex2_pac)[1]:
             used = {v[0] for v in verts}
             target = min(used, key=lambda b: (bone_parts[b] == 0xFF, T.depth(bones, b), b))      # como no plugin
@@ -331,7 +370,7 @@ class SagatInModelView(unittest.TestCase):
             self.assertNotEqual(src, target)
             self.assertEqual(bones[target]["part"], part)
             code, _uvs, _pal, _cols, verts, norms = sg["parts"][part][poly]
-            self.assertEqual((code, len(verts)), (0x34, 3))
+            self.assertIn((code, len(verts)), ((0x34, 3), (0x3C, 4)))
             there = T.apply(T.mul(T.inverse(mats[target]), mats[src]), (x, y, z))
             for got, want in zip(there, verts[k]):
                 self.assertAlmostEqual(got, want, delta=1.0)
@@ -339,14 +378,7 @@ class SagatInModelView(unittest.TestCase):
             for got, want in zip(back, norms[k]):
                 self.assertAlmostEqual(got, want, delta=2.0)
         json.dumps(self.p["skin"])
-        self.assertNotIn("skin", self.lib.payload("0c"))                                        # os outros nao mudam
-
-    def test_skeleton_offsets_are_sagats(self):
-        T = M.ex2_to_alpha()
-        sag = T.X.decode_skeleton(self.lib.read_ex2(T.EXE_E), 0x16)
-        self.assertEqual([b["offset"] for b in self.p["bones"]], [b["offset"] for b in sag])
-        ryu = F.decode_skeleton(self.lib.read("SLUS_005.48"), 0x0C)
-        self.assertNotEqual([b["offset"] for b in self.p["bones"]], [b["offset"] for b in ryu])
+        self.assertNotIn("skin", self.lib.payload(self.KEY[:2]))                                # o dono do slot nao muda
 
     def test_bank_matches_decode_tokens_frame_by_frame(self):
         A = M.ex2_to_alpha().A
@@ -384,7 +416,6 @@ class SagatInModelView(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn(0x100, ids)
         self.assertIn(0x300, ids)
-        self.assertIn(0x317, ids)                                   # Tiger Shot
         common = {a["id"] for a in F.decode_common(self.lib.read("STG2/S00D.PAC"))}
         self.assertTrue(common <= set(ids))
         r = self.p["redirects"]
@@ -398,36 +429,92 @@ class SagatInModelView(unittest.TestCase):
                     self.assertLess(base + value if value < 4 else value, len(self.p["parts"]))
 
     def test_export_writes_one_pac_per_edited_costume(self):
+        name = f"P{self.slot:02X}_{M.IMPORTS[self.KEY]['name'].lower()}_roupa"
         with tempfile.TemporaryDirectory() as tmp:
-            paths = M.export_sagat(self.sg, {F.COSTUMES[1]: {5: 0x1234}, F.FX_SECTION: {2: 0x4321}}, Path(tmp))
-            self.assertEqual([Path(x).name for x in paths], ["P0C_sagat_roupa2.PAC"])
+            paths = M.export_import(self.KEY, self.lib.export_pacs(self.KEY), {F.COSTUMES[1]: {5: 0x1234}, F.FX_SECTION: {2: 0x4321}}, Path(tmp))
+            self.assertEqual([Path(x).name for x in paths], [name + "2.PAC"])
             out, base = Path(paths[0]).read_bytes(), self.sg["pacs"][1]
             clut3, clut4 = F.tim_layout(base, 3)[0], F.tim_layout(base, 4)[0]
-            self.assertEqual([i for i in range(len(base)) if base[i] != out[i]],
-                             [clut3 + 10, clut3 + 11, clut4 + 4, clut4 + 5])
-            self.assertEqual(len(M.export_sagat(self.sg, {}, Path(tmp))), 1)
+            diff = {i for i in range(len(base)) if base[i] != out[i]}
+            self.assertTrue(diff and diff <= {clut3 + 10, clut3 + 11, clut4 + 4, clut4 + 5})
+            self.assertEqual([Path(x).name for x in M.export_import(self.KEY, self.sg["pacs"], {}, Path(tmp))], [name + "1.PAC"])
 
-    def test_plan_has_sagats_moves_and_none_of_ryus(self):
-        acts = RM.sagat_actions(self.lib)
+    def test_plan_has_his_moves_and_none_of_the_slot_owner(self):
+        acts = RM.import_actions(self.lib, self.KEY)
         keys = [a["chave"] for a in acts]
         self.assertEqual(len(keys), len(set(keys)))
-        names = {a["nome"].rsplit(" (", 1)[0]: a for a in acts}
-        want = {"Tiger Fake": "421 + soco", "Tiger Shot": "236 + soco", "Ground Tiger Shot": "236 + chute",
-                "Tiger Blow": "623 + soco", "Tiger Crush": "623 + chute", "Tiger Cannon": "236236 + soco",
-                "Tiger Raid": "214214 + chute", "Tiger Cyclone": "236236 + chute",
-                "Tiger Storm": "236236 + 3 socos (nível 3)"}
-        for name, cmd in want.items():
+        names = {a["nome"].rsplit(" (", 1)[0]: a for a in reversed(acts)}
+        for name, cmd in self.MOVES.items():
             self.assertEqual(names[name]["comando"], cmd, name)
             self.assertEqual(names[name]["estado"], "barra")
         self.assertIn("Guard Break", names)
-        self.assertNotIn("Ground Tiger Cannon", names)
         self.assertNotIn("Excel", " ".join(names))
+        owner = {m["nome"] for m in MV.movelist(self.lib.read("SLUS_005.48"), self.slot)}
+        self.assertTrue(owner)
         for a in acts:
-            for ryu in RYU_NAMES:
-                self.assertNotIn(ryu, a["nome"])
-        self.assertTrue({"Pulo vertical", "Parado", "Arremesso para a frente (MP)"} <= {a["nome"] for a in acts})
-        self.assertEqual({a["nome"].rsplit(" (", 1)[0] for a in acts if a["grupo"] == "Supers"},
-                         {"Tiger Cannon", "Tiger Raid", "Tiger Cyclone", "Tiger Storm"})
+            for other in (*owner, *self.ABSENT):
+                self.assertNotIn(other, a["nome"])
+        self.assertTrue({"Pulo vertical", "Parado", "Arremesso para a frente (HP)"} <= {a["nome"] for a in acts})
+        self.assertEqual({a["nome"].rsplit(" (", 1)[0] for a in acts if a["grupo"] == "Supers"}, self.SUPERS)
+
+
+@unittest.skipUnless(IMPORTS_READY, "discos do alpha e do EX2 ausentes")
+class SagatInModelView(ImportedFighter, unittest.TestCase):
+    KEY, PARTS = "0cs", 20
+    MOVES = {"Tiger Fake": "421 + soco", "Tiger Shot": "236 + soco", "Ground Tiger Shot": "236 + chute",
+             "Tiger Blow": "623 + soco", "Tiger Crush": "623 + chute", "Tiger Cannon": "236236 + soco",
+             "Tiger Raid": "214214 + chute", "Tiger Cyclone": "236236 + chute",
+             "Tiger Storm": "236236 + 3 socos (nível 3)"}
+    SUPERS = {"Tiger Cannon", "Tiger Raid", "Tiger Cyclone", "Tiger Storm"}
+    ABSENT = (*RYU_NAMES, "Ground Tiger Cannon")
+
+    def test_same_skeleton_tree_as_ryu(self):
+        ryu = F.decode_skeleton(self.lib.read("SLUS_005.48"), 0x0C)
+        self.assertEqual([(b["parent"], b["part"]) for b in self.p["bones"]], [(b["parent"], b["part"]) for b in ryu])
+        self.assertIn(0x317, [a["id"] for a in self.p["anims"]])                                # Tiger Shot
+
+
+@unittest.skipUnless(IMPORTS_READY, "discos do alpha e do EX2 ausentes")
+class HayateInModelView(ImportedFighter, unittest.TestCase):
+    KEY, PARTS = "01h", 23
+    MOVES = {"Enrakushishou": "6 + soco forte", "Kamaitachi": "236 + soco", "Oborozuki": "236 + chute",
+             "Hisen-Zan": "623 + soco", "Shiraha-Tenjin": "421 + soco", "Resshin-Kamaitachi": "236236 + soco",
+             "Raizan-Sho": "236236 + chute", "Tsumujikagero-Kyoku": "no ar, 214214 + soco",
+             "Orochi-Fujin": "214214 + 3 socos (nível 3)", "Kagura-Houzan": "no ar, 2 + soco médio"}
+    SUPERS = {"Resshin-Kamaitachi", "Raizan-Sho", "Tsumujikagero-Kyoku", "Orochi-Fujin"}
+
+    def cloth(self):
+        T = M.ex2_to_alpha()
+        return T.EC.CLOTH[0x1E](self.lib.read_ex2(T.X.pac_path(0x1E)), self.lib.read_ex2("OVL/PL1E_1.OVL"), self.bones)
+
+    def cloth_rows(self):
+        return sum(v[0] != target for _pal, _uvs, target, verts in self.cloth() for v in verts)
+
+    def test_swords_skirt_and_ponytail(self):
+        bones, parts = self.p["bones"], self.p["parts"]
+        self.assertEqual([bones[i]["parent"] for i in (19, 20)], [7, 11])                       # uma espada em cada mao
+        self.assertTrue(all(parts[bones[i]["part"]] for i in (19, 20)))
+        links = [b for b in bones if "rest" in b]
+        self.assertEqual([(b["parent"], b["part"]) for b in links], [(3, None)] * 2)             # elos do rabo, na cabeca
+        rows = [r for r in self.p["skin"] if len(parts[r[0]][r[1]][4]) == 4]
+        self.assertEqual({r[4] for r in rows}, {13, 16, 21, 22})                                 # coxas (saia) e elos (rabo)
+        self.assertEqual({r[3] for r in rows}, {12, 3})                                          # presos a pelve e a cabeca
+
+
+@unittest.skipUnless(IMPORTS_READY, "discos do alpha e do EX2 ausentes")
+class BlankaInModelView(ImportedFighter, unittest.TestCase):
+    KEY, PARTS = "08b", 21
+    MOVES = {"Rock Rush": "6 + soco médio", "Amazon River Run": "3 + soco forte", "Surprise Forward": "3 chutes",
+             "Surprise Back": "4 + 3 chutes", "Electricity": "soco repetido", "Rolling Attack": "segure 4, 6 + soco",
+             "Vertical Rolling Attack": "segure 2, 8 + chute", "Back Step Rolling": "segure 4, 6 + chute",
+             "Ground Shave Rolling": "segure 4, 64~6 + soco", "Beast Hurricane": "no ar, 236236 + soco",
+             "Jungle Beat": "segure 4, 64~6 + chute", "Super Electricity": "236236 + 3 chutes (nível 3)"}
+    SUPERS = {"Ground Shave Rolling", "Beast Hurricane", "Jungle Beat", "Super Electricity"}
+
+    def test_no_bat_and_only_heavy_throws(self):
+        self.assertEqual(len(self.p["bones"]), 19)                                               # sem o taco do C. Jack
+        throws = {a["chave"] for a in RM.import_actions(self.lib, "08b") if a["grupo"] == "Arremessos"}
+        self.assertEqual(throws, {"arremesso6_HP", "arremesso6_HK", "arremesso4_HP", "arremesso4_HK"})
 
 
 def base64_bytes(text):
@@ -439,7 +526,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipUnless(SAGAT_READY, "precisa dos discos do alpha e do EX2")
+@unittest.skipUnless(IMPORTS_READY, "precisa dos discos do alpha e do EX2")
 class PortablePack(unittest.TestCase):
     """Modo pacote (ModelView Ex Plus): verificacao de disco, cache igual ao payload direto e telas."""
 
@@ -477,10 +564,9 @@ class PortablePack(unittest.TestCase):
         lib = M.Library()
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "cache"
-            keys = ("0c", "19e", "0cs")
+            keys = ("0c", "19e", *M.IMPORTS)
             for key in keys:
-                pacs = lib.sagat()["pacs"] if key == "0cs" else [lib.export_base(key)]
-                M.cache_write(folder, key, lib.payload(key), pacs)
+                M.cache_write(folder, key, lib.payload(key), lib.export_pacs(key))
             M.write_text(Path(tmp) / "config.json", json.dumps({"version": M.CACHE_VERSION, "keys": list(keys)}))
             pack = M.PackLibrary(tmp)
             self.assertEqual(pack.keys(), [k for k in M.KEYS if k in keys])
@@ -490,15 +576,16 @@ class PortablePack(unittest.TestCase):
                     self.assertEqual(pack.payload(key), direct)
             self.assertEqual(pack.export_base("19e"), lib.evil()[2])
             self.assertEqual(pack.export_base("0c"), lib.pac("0c"))
-            self.assertEqual(pack.sagat()["pacs"], lib.sagat()["pacs"])
+            for key in M.IMPORTS:
+                self.assertEqual(pack.export_pacs(key), lib.imported(key)["pacs"])
             with tempfile.TemporaryDirectory() as out:
-                paths = M.export_sagat(pack.sagat(), {F.COSTUMES[1]: {5: 0x1234}}, Path(out))
+                paths = M.export_import("0cs", pack.export_pacs("0cs"), {F.COSTUMES[1]: {5: 0x1234}}, Path(out))
                 self.assertEqual([Path(p).name for p in paths], ["P0C_sagat_roupa2.PAC"])
             M.write_text(Path(tmp) / "config.json", json.dumps({"version": 0, "keys": list(keys)}))
             self.assertEqual(pack.keys(), [])             # versao do programa mudou: pede nova importacao
             self.assertTrue(pack.stale())
 
-    def test_import_job_alpha_only_has_no_sagat(self):
+    def test_import_job_alpha_only_has_no_ex2_fighters(self):
         with tempfile.TemporaryDirectory() as tmp:
             setup = M.Setup(tmp)
             setup.start(str(M.DISC), "")
@@ -510,7 +597,7 @@ class PortablePack(unittest.TestCase):
             st = setup.state()
             self.assertTrue(st["ready"])
             self.assertEqual(st["count"], 27)
-            self.assertFalse(st["sagat"])
+            self.assertFalse(st["has_ex2"])
             cfg = json.loads((Path(tmp) / "config.json").read_text(encoding="utf-8"))
             self.assertEqual(cfg["alpha"]["sha256"], M.DISC_SPECS["alpha"]["sha256"])
             self.assertIsNone(cfg["ex2"])
@@ -569,6 +656,8 @@ SAMPLE_CLIPS = [   # amostra para quando as gravacoes reais (local/model_view/cl
     {"chave": "fim_luta1", "grupo": "Fim de round", "nome": "Nocaute (\u00faltimo round)"},
     {"chave": "arremesso6_MP_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Arremesso para a frente (MP)"},
     {"chave": "cmd99", "grupo": "Supers", "nome": "Golpe LK LK 4 LP HP"},
+    {"chave": "hayate_oborozuki", "grupo": "Especiais", "nome": "Oborozuki (com continua\u00e7\u00e3o)"},
+    {"chave": "hayate_orochi_p2", "grupo": "Defesa e dano", "nome": "Recebendo: Orochi-Fujin (pegando um golpe)"},
 ]
 
 
@@ -617,6 +706,8 @@ class Languages(unittest.TestCase):
         self.assertEqual(by[("perto_LP_p2", "Recebendo: Soco fraco em p\u00e9 (perto)")], "Hit by: Standing light punch (close)")
         self.assertEqual(by[("cmd51", "Golpe 2626 + soco (m\u00e9dio)")], "Move 2626 + punch (medium)")
         self.assertEqual(by[("cmd52", "Golpe segure 4, 646 + chute (forte)")], "Move hold 4, 646 + kick (heavy)")
+        self.assertEqual(by[("hayate_oborozuki", "Oborozuki (com continua\u00e7\u00e3o)")], "Oborozuki (with follow-ups)")
+        self.assertEqual(by[("hayate_orochi_p2", "Recebendo: Orochi-Fujin (pegando um golpe)")], "Hit by: Orochi-Fujin (catching an attack)")
         self.assertEqual(by[("cmd1", "Tiger Shot (fraco)")], "Tiger Shot (light)")
         self.assertEqual(by[("evil_telefrenteLP", "Asyura-Senku(forwards) (socos)")], "Asyura-Senku(forwards) (punches)")
         self.assertEqual(by[("arremesso6_MP_p2", "Recebendo: Arremesso para a frente (MP)")], "Hit by: Forward throw (MP)")

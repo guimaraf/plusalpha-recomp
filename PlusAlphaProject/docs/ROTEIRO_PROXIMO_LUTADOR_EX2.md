@@ -185,6 +185,10 @@ Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as
 - **Arte:** o dono do projeto entrega o PNG de 48x30, que parece esticado no arquivo e aparece quadrado (30x30) no jogo.
 - **Atenção:** a fonte da tela não tem `Q V W X`, que já estão cadastradas como desenho; o nome cabe em 128 pixels.
 
+### 15. Model View (no fim)
+
+Depois de aprovado no jogo, inclua o lutador no Model View 1: [MODEL_VIEW.md](MODEL_VIEW.md#acrescentar-um-lutador-do-ex2).
+
 ### Ritmo de cada etapa
 
 1. Implementar, rodar `check` e os testes, `python aot/gen_profile.py` quando um `*_recipe.h` mudar (o código do lutador roda nativo por variantes geradas: [NATIVO_VARIANTES.md](NATIVO_VARIANTES.md); lutador novo precisa entrar no `tools/xc_variant_images.py`), e a build incremental (`python tools/auto_session.py build --reuse-build`; uma build pesada por vez).

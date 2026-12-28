@@ -7,11 +7,11 @@ Nada do jogo e gravado no repositorio: predefinicoes e exportacoes ficam em Plus
 Uso:
   python model_view.py                 abre o programa
   python model_view.py --no-window     so o servidor (mostra o endereco)
-  python model_view.py --check         decodifica os 26 lutadores, a Evil Sakura e o Sagat e sai
+  python model_view.py --check         decodifica os 26 lutadores, a Evil Sakura e os do EX2 e sai
   python model_view.py --portable      modo pacote (ModelView Ex Plus): discos pedidos na primeira vez, cache em dados/
 
-O Sagat (chave 0cs) vem do disco do EX2 Plus (PlusAlphaProject/disc-ex2), convertido para o PAC do slot do Ryu
-por tools/model_view2/ex2_to_alpha.py; sem esse disco ele nao aparece.
+Sagat (0cs), Hayate (01h) e Blanka (08b) vem do disco do EX2 Plus (PlusAlphaProject/disc-ex2), convertidos para o
+PAC do slot de cada um por tools/model_view2/ex2_to_alpha.py; sem esse disco eles nao aparecem.
 """
 import argparse
 import base64
@@ -52,16 +52,21 @@ NAMES = {
     0x16: "Cycloid-γ", 0x17: "Cycloid-β", 0x18: "Dhalsim", 0x19: "Sakura",
 }
 EVIL_KEY = "19e"                                  # Evil Sakura: PAC da Sakura com a receita do mod
-SAGAT_KEY = "0cs"                                 # Sagat do EX2 Plus convertido para o slot do Ryu (0x0C)
-SAGAT_EX2_ID, SAGAT_SLOT = 0x16, 0x0C
-KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY, SAGAT_KEY]
-EXTRA_NAMES = {EVIL_KEY: "Evil Sakura", SAGAT_KEY: "Sagat"}
+# Lutadores do EX2 Plus convertidos para um slot do alpha, como no mod Extra Characters: chave -> nome, id no EX2, slot.
+# Lutador novo: uma linha aqui, os golpes em moves.IMPORT_MOVES e a entrada em record_moves.VARIANTS.
+IMPORTS = {
+    "0cs": {"name": "Sagat", "ex2": 0x16, "slot": 0x0C},      # Ryu
+    "01h": {"name": "Hayate", "ex2": 0x1E, "slot": 0x01},     # Hokuto
+    "08b": {"name": "Blanka", "ex2": 0x10, "slot": 0x08},     # C. Jack
+}
+KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY, *IMPORTS]
+EXTRA_NAMES = {EVIL_KEY: "Evil Sakura", **{k: v["name"] for k, v in IMPORTS.items()}}
 EVIL_EDITS = TOOLS / "evil_sakura_palette_edits.json"
 CLIPS = None                                      # pasta das acoes gravadas; sem ela, DATA/clips (no pacote: programa/clips)
 APP_NAME = "Model View"
 PORTABLE_NAME = "ModelView Ex Plus"               # nome da ferramenta no pacote portatil
 PORTABLE_MARK = "portable.json"                   # marcador na raiz do programa dentro do pacote
-CACHE_VERSION = 2                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
+CACHE_VERSION = 3                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
 # Executavel de cada disco e o SHA-256 dele (qualquer dump do mesmo jogo serve; nada do disco e gravado aqui)
 DISC_SPECS = {
     "alpha": {"exe": "SLUS_005.48", "title": "Street Fighter EX Plus Alpha",
@@ -96,14 +101,14 @@ class Library:
         self.lock = threading.RLock()
         self.files, self.payloads = {}, {}
         self.recipe_files = None
-        self._sagat = None
+        self._imported = {}
 
     def has_ex2(self):
         return self.disc_ex2.is_file()
 
     def keys(self):
-        """Chaves disponiveis: o Sagat so aparece com o disco do EX2."""
-        return [k for k in KEYS if k != SAGAT_KEY or self.has_ex2()]
+        """Chaves disponiveis: os lutadores do EX2 so aparecem com o disco dele."""
+        return [k for k in KEYS if k not in IMPORTS or self.has_ex2()]
 
     def read_ex2(self, path):
         """Arquivo do disco do EX2 (com cache)."""
@@ -114,12 +119,12 @@ class Library:
             self.files[key] = ex2_to_alpha().read_disc(self.disc_ex2, path)
         return self.files[key]
 
-    def sagat(self):
-        """Sagat convertido: {pacs: [PAC das roupas 0, 1 e 2], infos, anims, bones} (com cache)."""
+    def imported(self, key):
+        """Lutador do EX2 convertido: {pacs: [PAC das roupas 0, 1 e 2], infos, anims, bones...} (com cache)."""
         with self.lock:
-            if self._sagat is None:
-                self._sagat = build_sagat(self)
-            return self._sagat
+            if key not in self._imported:
+                self._imported[key] = build_import(self, key)
+            return self._imported[key]
 
     def read(self, path):
         if path not in self.files:
@@ -147,6 +152,10 @@ class Library:
         base = R.apply_pac_ops(files, files["sak_pac"], use_edits=False)
         return buf, R.OVL_WINDOW, base, R.palette_edits()
 
+    def export_pacs(self, key):
+        """PACs de partida da exportacao: os tres (um por roupa) de um lutador do EX2, ou so o do proprio lutador."""
+        return self.imported(key)["pacs"] if key in IMPORTS else [self.export_base(key)]
+
     def export_base(self, key):
         """PAC de partida da exportacao: o da Evil Sakura com a receita, ou o do disco."""
         return self.evil()[2] if key == EVIL_KEY else self.pac(key)
@@ -155,8 +164,8 @@ class Library:
         with self.lock:
             if key != EVIL_KEY and key in self.payloads:
                 return self.payloads[key]
-            if key == SAGAT_KEY:
-                self.payloads[key] = out = sagat_payload(self.sagat())
+            if key in IMPORTS:
+                self.payloads[key] = out = import_payload(key, self.imported(key))
                 return out
             edits = {}
             if key == EVIL_KEY:
@@ -173,20 +182,20 @@ class Library:
                 textures[sec] = {**t, "texels": base64.b64encode(t["texels"]).decode()}
             out = {"key": key, "id": char_id, "name": char_name(key), "redirects": [],
                    "bones": F.decode_skeleton(self.read("SLUS_005.48"), char_id),
-                   "parts": F.decode_parts(pac), 
+                   "parts": F.decode_parts(pac),
                    "anims": F.decode_anims(anim_mem, anim_base) + F.decode_common(self.read("STG2/S00D.PAC")),
                    "textures": textures, "edits": edits,
                    "cloth": F.decode_cloth(self.read("SLUS_005.48"), char_id)}
             self.payloads[key] = out
             return out
 
-# ------------------------------------------------------------------ Sagat do EX2 (slot do Ryu)
+# ------------------------------------------------------------------ lutadores do EX2 (IMPORTS)
 
 _EX2 = None
 
 
 def ex2_to_alpha():
-    """Modulo tools/model_view2/ex2_to_alpha.py (importado so quando o Sagat e pedido)."""
+    """Modulo tools/model_view2/ex2_to_alpha.py (importado so quando um lutador do EX2 e pedido)."""
     global _EX2
     if _EX2 is None:
         sys.path.append(str(TOOLS / "model_view2"))
@@ -267,33 +276,53 @@ def materialize_bank(sec0, poses):
             p += 8
 
 
-def sagat_bones(exe_a, pac, info):
-    """Ossos do alpha (hierarquia e partes do slot) com os deslocamentos do esqueleto do Sagat gravado no PAC."""
-    bones = F.decode_skeleton(exe_a, SAGAT_SLOT)
-    for b, bone in enumerate(bones):
-        raw = struct.unpack_from("<3h", pac, info["esqueleto"] + 6 * b)
-        bone["offset"] = [v * 15 >> 7 for v in raw]
-    return bones
+def import_bones(exe_a, exe_e, pac, info, ex2_id):
+    """Ossos do lutador: hierarquia do EX2, partes da tabela do alpha e os deslocamentos gravados no PAC convertido."""
+    bones = ex2_to_alpha().X.decode_skeleton(exe_e, ex2_id)
+    parts = F.exe_at(exe_a, F.BONE_PARTS, f"{len(bones)}B")
+    return [{"parent": b["parent"], "part": None if part == 0xFF else part,
+             "offset": [v * 15 >> 7 for v in struct.unpack_from("<3h", pac, info["esqueleto"] + 6 * i)]}
+            for i, (b, part) in enumerate(zip(bones, parts))]
 
 
-def build_skin(ex2_pac, bones, bone_parts, parts):
+def link_bones(ex2_id, bones):
+    """Elos proprios das pecas montadas por codigo (o rabo de cavalo do Hayate), como ossos sem malha no fim da lista:
+    {elo de ex2_extra_cloth.VIRTUAL: indice em `bones`}. `rest` e a rotacao fixa deles em relacao ao pai."""
+    where = {}
+    for link, (head, (rx, ry, rz, *offset)) in ex2_to_alpha().EC.VIRTUAL.get(ex2_id, {}).items():
+        where[link] = len(bones)
+        bones.append({"parent": head, "part": None, "offset": offset, "rest": [rx, ry, rz]})
+    return where
+
+
+def build_skin(ex2_pac, bones, bone_parts, parts, stance_id=None, cloth=(), links=None):
     """Pele das juntas do EX2 como o plugin Extra Characters a registra (ex2_fighter.c, skin_add): cada vertice de
-    um triangulo da pele que segue outro osso que nao o do bloco (`target`) e dinamico, e o jogo o recalcula a cada
+    um poligono da pele que segue outro osso que nao o do bloco (`target`) e dinamico, e o jogo o recalcula a cada
     quadro com a matriz desse osso. Devolve linhas [parte, poligono, vertice, alvo, osso, x, y, z, nx, ny, nz]: o
     poligono e o indice dele em `parts` (a malha estatica convertida), (x, y, z) a posicao no espaco do osso `osso`
-    e (nx, ny, nz) a normal de ligacao, tambem no espaco dele (a normal estatica, levada do alvo para o osso)."""
+    e (nx, ny, nz) a normal de ligacao, tambem no espaco dele (a normal estatica, levada do alvo para o osso).
+
+    cloth: pecas que o EX2 monta por codigo (ex2_extra_cloth: saia e rabo de cavalo do Hayate), quadrilateros com a
+    mesma regra; links: {elo virtual delas: indice em `bones`} (link_bones)."""
     T = ex2_to_alpha()
-    stance = next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == T.STANCE)["frames"][0]
+    stance = next(a for a in T.X.decode_anims(ex2_pac) if a["id"] == (stance_id or T.STANCE))["frames"][0]
     mats = T.pose_matrices(bones, stance)
+    for i, b in enumerate(bones):                 # os elos tem rotacao fixa, que pose_matrices nao conhece
+        if "rest" in b:
+            mats[i] = T.mul(mats[b["parent"]], T.bone_matrix(*b["rest"], b["offset"]))
     where = {}
     for pi, prims in enumerate(parts):
         for i, (code, uvs, pal, _cols, verts, _norms) in enumerate(prims):
-            if code == 0x34:
+            if code in (0x34, 0x3C):
                 where.setdefault((pi, tuple(map(tuple, verts)), tuple(map(tuple, uvs)), pal), []).append(i)
-    rows = []
+    pieces = []
     for pal, uvs, verts in T.X.decode_mesh(ex2_pac)[1]:
         used = sorted({v[0] for v in verts})
         target = sorted(used, key=lambda b: (bone_parts[b] == 0xFF, T.depth(bones, b)))[0]    # igual a alpha_parts
+        pieces.append((pal, uvs, target, [v[:4] for v in verts]))
+    pieces += [(pal, uvs, target, [((links or {}).get(b, b), *p) for b, *p in verts]) for pal, uvs, target, verts in cloth]
+    rows = []
+    for pal, uvs, target, verts in pieces:
         to_t = T.inverse(mats[target])
         pv = [tuple(T.clamp16(c) for c in T.apply(T.mul(to_t, mats[v[0]]), v[1:4])) for v in verts]
         part = bone_parts[target]
@@ -311,37 +340,43 @@ def build_skin(ex2_pac, bones, bone_parts, parts):
     return rows
 
 
-def build_sagat(lib):
-    """Converte o Sagat (EX2 0x16) para o slot do Ryu nas tres roupas, como o plugin Extra Characters faz no jogo."""
+def build_import(lib, key):
+    """Converte um lutador do EX2 para o slot dele nas tres roupas, como o plugin Extra Characters faz no jogo."""
     T = ex2_to_alpha()
+    ex2_id, slot = IMPORTS[key]["ex2"], IMPORTS[key]["slot"]
     exe_a, exe_e = lib.read("SLUS_005.48"), lib.read_ex2(T.EXE_E)
-    slot_pac = lib.read(f"PL/P{SAGAT_SLOT:02X}.PAC")
-    ex2_pac = lib.read_ex2(T.X.pac_path(SAGAT_EX2_ID))
-    kao = lib.read_ex2(T.X.kao_name(exe_e, SAGAT_EX2_ID).replace("\\", "/").lstrip("/").split(";")[0])
-    built = [T.build(slot_pac, exe_a, SAGAT_SLOT, ex2_pac, kao, exe_e, SAGAT_EX2_ID, c) for c in range(3)]
+    slot_pac = lib.read(f"PL/P{slot:02X}.PAC")
+    ex2_pac = lib.read_ex2(T.X.pac_path(ex2_id))
+    kao = lib.read_ex2(T.X.kao_name(exe_e, ex2_id).replace("\\", "/").lstrip("/").split(";")[0])
+    common = lib.read_ex2(T.COMMON_BANK) if (ex2_id, slot) in T.COMMON_PAIRS else None
+    overlay = lib.read_ex2(f"OVL/PL{ex2_id:02X}_1.OVL") if ex2_id in T.EC.CLOTH else None
+    built = [T.build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, c, common=common, overlay=overlay)
+             for c in range(3)]
     pacs, infos = [b[0] for b in built], [b[1] for b in built]
-    sec0 = pacs[0][pac_sections(pacs[0])[0]:pac_sections(pacs[0])[1]]
-    bank = materialize_bank(sec0, infos[0]["poses"])
-    bones, parts = sagat_bones(exe_a, pacs[0], infos[0]), converted_parts(pacs[0])
+    table = pac_sections(pacs[0])
+    bank = materialize_bank(pacs[0][table[0]:table[1]], infos[0]["poses"])
+    bones, parts = import_bones(exe_a, exe_e, pacs[0], infos[0], ex2_id), converted_parts(pacs[0])
     bone_parts = list(F.exe_at(exe_a, F.BONE_PARTS, f"{len(bones)}B"))
+    cloth = T.EC.CLOTH[ex2_id](ex2_pac, overlay, T.X.decode_skeleton(exe_e, ex2_id)) if overlay else ()
+    links = link_bones(ex2_id, bones)
     return {"pacs": pacs, "infos": infos, "bank": bank, "anims": F.decode_bank(bank, 0, 0x300),
             "common": F.decode_common(lib.read("STG2/S00D.PAC")), "bones": bones, "parts": parts,
-            "skin": build_skin(ex2_pac, bones, bone_parts, parts)}
+            "skin": build_skin(ex2_pac, bones, bone_parts, parts, T.STANCES.get(ex2_id), cloth, links)}
 
 
-def sagat_payload(sg):
+def import_payload(key, sg):
     pacs, info = sg["pacs"], sg["infos"][0]
     textures = {}
     for sec, pac, src in ((3, pacs[0], 3), (9, pacs[1], 3), (10, pacs[2], 3), (F.FX_SECTION, pacs[0], F.FX_SECTION)):
         t = F.decode_texture(pac, src)
         textures[sec] = {**t, "texels": base64.b64encode(t["texels"]).decode()}
-    return {"key": SAGAT_KEY, "id": SAGAT_SLOT, "name": "Sagat", "bones": sg["bones"],
+    return {"key": key, "id": IMPORTS[key]["slot"], "name": char_name(key), "bones": sg["bones"],
             "parts": sg["parts"], "anims": sg["anims"] + sg["common"],
             "textures": textures, "edits": {}, "cloth": None, "skin": sg["skin"],
             "redirects": sorted([a, b] for a, b in info["redirects"].items())}
 
 
-def export_sagat(sg, edits, folder):
+def export_import(key, pacs, edits, folder):
     """Um PAC convertido por roupa com cor editada (ou o da roupa 1, sem edicao), cada um com as cores da roupa
     dele e as da magia; as tres secoes de roupa do PAC convertido dividem a mesma TIM."""
     costumes = [c for c in range(3) if edits.get(F.COSTUMES[c])] or [0]
@@ -349,8 +384,8 @@ def export_sagat(sg, edits, folder):
     paths = []
     for c in costumes:
         part = {3: edits.get(F.COSTUMES[c], {}), F.FX_SECTION: edits.get(F.FX_SECTION, {})}
-        out = folder / f"P{SAGAT_SLOT:02X}_sagat_roupa{c + 1}.PAC"
-        out.write_bytes(F.patch_palettes(sg["pacs"][c], {s: e for s, e in part.items() if e}))
+        out = folder / f"P{IMPORTS[key]['slot']:02X}_{IMPORTS[key]['name'].lower()}_roupa{c + 1}.PAC"
+        out.write_bytes(F.patch_palettes(pacs[c], {s: e for s, e in part.items() if e}))
         paths.append(str(out))
     return paths
 
@@ -373,8 +408,8 @@ def clean_edits(raw):
 
 
 def load_clips(key):
-    """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura; o Sagat
-    so tem a propria: PL0CS.json, nunca a do Ryu, que traria os nomes dos especiais dele)."""
+    """Acoes gravadas no jogo por record_moves.py (sem a gravacao propria, a Evil Sakura usa a da Sakura; os do EX2
+    so tem a propria, como PL0CS.json, nunca a do dono do slot, que traria os nomes dos especiais dele)."""
     folder = CLIPS or DATA / "clips"
     path = folder / f"PL{key.upper()}.json"
     if key == EVIL_KEY and not path.is_file():
@@ -436,8 +471,8 @@ def post(lib, route, body):
         return {"presets": list_presets(key)}
     if route == "/api/export-pac":
         edits = clean_edits(body["edits"])
-        if key == SAGAT_KEY:
-            paths = export_sagat(lib.sagat(), edits, DATA / "export")
+        if key in IMPORTS:
+            paths = export_import(key, lib.export_pacs(key), edits, DATA / "export")
             return {"path": paths[0], "paths": paths}
         base = lib.export_base(key)
         out = DATA / "export" / ("P19_evil_sakura.PAC" if key == EVIL_KEY else f"P{key.upper()}.PAC")
@@ -511,7 +546,7 @@ def browse_disc(kind):
 
 
 def pack_pacs(pacs):
-    """PACs de partida da exportacao (um, ou os tres do Sagat) -> bytes comprimidos."""
+    """PACs de partida da exportacao (um, ou os tres de um lutador do EX2) -> bytes comprimidos."""
     raw = struct.pack("<I", len(pacs)) + b"".join(struct.pack("<I", len(p)) + bytes(p) for p in pacs)
     return zlib.compress(raw, 6)
 
@@ -564,9 +599,6 @@ class PackLibrary:
     def export_base(self, key):
         return self.export_pacs(key)[0]
 
-    def sagat(self):
-        return {"pacs": self.export_pacs(SAGAT_KEY)}
-
 
 def cache_write(folder, key, payload, pacs):
     folder.mkdir(parents=True, exist_ok=True)
@@ -588,7 +620,7 @@ class Setup:
         cfg = self.pack.config()
         return {"name": PORTABLE_NAME, "ready": self.pack.ready(), "stale": self.pack.stale(),
                 "alpha": (cfg.get("alpha") or {}).get("path", ""), "ex2": (cfg.get("ex2") or {}).get("path", ""),
-                "sagat": SAGAT_KEY in self.pack.keys(), "count": len(self.pack.keys()),
+                "has_ex2": any(k in IMPORTS for k in self.pack.keys()), "count": len(self.pack.keys()),
                 "progress": dict(self.progress)}
 
     def start(self, alpha, ex2):
@@ -613,8 +645,7 @@ class Setup:
                 self.progress.update(done=i, current=char_name(key))
                 try:
                     payload = lib.payload(key)
-                    pacs = lib.sagat()["pacs"] if key == SAGAT_KEY else [lib.export_base(key)]
-                    cache_write(new, key, payload, pacs)
+                    cache_write(new, key, payload, lib.export_pacs(key))
                     keys.append(key)
                 except Exception as exc:     # um lutador com erro nao derruba os outros
                     errors[char_name(key)] = f"{type(exc).__name__}: {exc}"
@@ -733,7 +764,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/lang":
                 return self.send(200, {"lang": get_lang()})
             if path == "/api/chars":
-                keys = self.lib.keys() if self.lib else [k for k in KEYS if k != SAGAT_KEY]
+                keys = self.lib.keys() if self.lib else [k for k in KEYS if k not in IMPORTS]
                 return self.send(200, [{"key": k, "name": char_name(k)} for k in keys])
             m = re.fullmatch(r"/api/char/(\w+)", path)
             if m:

@@ -69,16 +69,16 @@ export const DICT = {
     "anim.stance": "postura de luta", "anim.crouch": "agachado",
     // ---- tela de discos (setup.html)
     "set.intro": "Para começar, informe os discos do jogo. Eles são lidos só uma vez, neste computador, para montar a biblioteca de lutadores; nada é instalado nem enviado para fora.",
-    "set.intro.again": "Importar de novo, ou acrescentar o disco do EX2 para ter o Sagat. A biblioteca atual continua valendo até a nova importação terminar.",
+    "set.intro.again": "Importar de novo, ou acrescentar o disco do EX2 para ter Sagat, Hayate e Blanka. A biblioteca atual continua valendo até a nova importação terminar.",
     "set.stale": "Esta versão do programa usa um formato novo: importe os discos de novo.",
     "set.alpha": "Disco do Street Fighter EX Plus Alpha (obrigatório)", "set.alpha.aria": "Disco do Street Fighter EX Plus Alpha",
-    "set.ex2": "Disco do Street Fighter EX2 Plus (opcional, para o Sagat)", "set.ex2.aria": "Disco do Street Fighter EX2 Plus",
+    "set.ex2": "Disco do Street Fighter EX2 Plus (opcional, para Sagat, Hayate e Blanka)", "set.ex2.aria": "Disco do Street Fighter EX2 Plus",
     "set.path": "Caminho do .cue ou .bin", "set.browse": "Procurar...", "set.waiting": "Aguardando...",
     "set.import": "Importar", "set.back": "Voltar", "set.start": "Start", "set.retry": "Tentar de novo", "set.discs.again": "Voltar aos discos",
-    "set.checking": "Conferindo...", "set.recognized": "Disco reconhecido.", "set.no.ex2": "Sem este disco, o Sagat não aparece.",
+    "set.checking": "Conferindo...", "set.recognized": "Disco reconhecido.", "set.no.ex2": "Sem este disco, Sagat, Hayate e Blanka não aparecem.",
     "set.preparing": "Preparando...", "set.importing": "Importando {name}... {n}/{total}",
     "set.done": "Pronto: {n} lutadores importados.",
-    "set.done.no.ex2": "Sem o disco do EX2, o Sagat não aparece. Use \"Discos...\" na tela principal para acrescentá-lo depois.",
+    "set.done.no.ex2": "Sem o disco do EX2, Sagat, Hayate e Blanka não aparecem. Use \"Discos...\" na tela principal para acrescentá-lo depois.",
     "set.failed": "A importação falhou em parte dos lutadores.", "set.closed": "O programa foi encerrado. Abra-o de novo.",
     "set.import.error": "Importação",
     // ---- erros do servidor (codigo estavel + variaveis; o texto em portugues vem junto como reserva)
@@ -161,16 +161,16 @@ export const DICT = {
     "cloth.skirt": "skirt", "cloth.pants": "pants",
     "anim.stance": "fighting stance", "anim.crouch": "crouching",
     "set.intro": "To begin, provide the game discs. They are read only once, on this computer, to build the fighter library; nothing is installed or sent out.",
-    "set.intro.again": "Import again, or add the EX2 disc to get Sagat. The current library stays valid until the new import finishes.",
+    "set.intro.again": "Import again, or add the EX2 disc to get Sagat, Hayate and Blanka. The current library stays valid until the new import finishes.",
     "set.stale": "This version of the program uses a new format: import the discs again.",
     "set.alpha": "Street Fighter EX Plus Alpha disc (required)", "set.alpha.aria": "Street Fighter EX Plus Alpha disc",
-    "set.ex2": "Street Fighter EX2 Plus disc (optional, for Sagat)", "set.ex2.aria": "Street Fighter EX2 Plus disc",
+    "set.ex2": "Street Fighter EX2 Plus disc (optional, for Sagat, Hayate and Blanka)", "set.ex2.aria": "Street Fighter EX2 Plus disc",
     "set.path": "Path of the .cue or .bin", "set.browse": "Browse...", "set.waiting": "Waiting...",
     "set.import": "Import", "set.back": "Back", "set.start": "Start", "set.retry": "Try again", "set.discs.again": "Back to the discs",
-    "set.checking": "Checking...", "set.recognized": "Disc recognized.", "set.no.ex2": "Without this disc, Sagat does not appear.",
+    "set.checking": "Checking...", "set.recognized": "Disc recognized.", "set.no.ex2": "Without this disc, Sagat, Hayate and Blanka do not appear.",
     "set.preparing": "Preparing...", "set.importing": "Importing {name}... {n}/{total}",
     "set.done": "Done: {n} fighters imported.",
-    "set.done.no.ex2": "Without the EX2 disc, Sagat does not appear. Use \"Discs...\" on the main screen to add it later.",
+    "set.done.no.ex2": "Without the EX2 disc, Sagat, Hayate and Blanka do not appear. Use \"Discs...\" on the main screen to add it later.",
     "set.failed": "The import failed for some fighters.", "set.closed": "The program was closed. Open it again.",
     "set.import.error": "Import",
     "err.origin_refused": "Origin refused.", "err.not_found": "Not found: {what}", "err.bad_request": "Invalid request.",
@@ -256,6 +256,8 @@ function nameEn(nome) {                            // molde do nome em portugues
   if ((m = nome.match(/^Golpe (.*)$/))) return `Move ${cmdEn(m[1])}`;
   if ((m = nome.match(/^(.*) \((fraco|médio|forte)\)$/))) return `${nameEn(m[1])} (${STRENGTH[m[2]]})`;
   if ((m = nome.match(/^(.*) \((socos|chutes)\)$/))) return `${nameEn(m[1])} (${m[2] === "socos" ? "punches" : "kicks"})`;
+  if ((m = nome.match(/^(.*) \((com continuação|pegando um golpe)\)$/)))
+    return `${nameEn(m[1])} (${m[2] === "com continuação" ? "with follow-ups" : "catching an attack"})`;
   return nome;
 }
 

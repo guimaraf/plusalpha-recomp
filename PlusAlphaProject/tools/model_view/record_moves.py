@@ -9,12 +9,12 @@ uma copia, como em overlay_sweep.py.
 
   python record_moves.py --build-dir <build> --chars 0C
   python record_moves.py --build-dir <build> --chars all      (os 26, a Evil Sakura e, com o
-                                                                                  disco do EX2, o Sagat)
-  python record_moves.py --build-dir <build> --chars "19E,0CS"
-                                                      (19E = Evil Sakura, 0CS = Sagat no slot do Ryu; as duas
-                                                       variantes entram pelo Select e o mod precisa estar ligado)
+                                                                                  disco do EX2, os lutadores dele)
+  python record_moves.py --build-dir <build> --chars "19E,0CS,01H,08B"
+                                                      (19E = Evil Sakura, 0CS = Sagat, 01H = Hayate, 08B = Blanka;
+                                                       entram pelo Select e o mod precisa estar ligado)
 
-Saida: PlusAlphaProject/local/model_view/clips/PLxx.json, PL19E.json e PL0CS.json (lidas pelo Model View); os clips
+Saida: PlusAlphaProject/local/model_view/clips/PLxx.json, com a mesma chave (PL19E.json, PL0CS.json...; lidas pelo Model View); os clips
 crus, sem descarte, ficam em relatorios/model_view/gravacao/<data>/PLxx_bruto.json. No PowerShell, a lista vai entre
 aspas ("19E" vira notacao cientifica sem elas).
 """
@@ -39,6 +39,7 @@ import overlay_sweep as OS  # noqa: E402
 
 FIGHTER = (0x801D4EA0, 0x801D4EA0 + 0x1528)    # estrutura do lutador, lado 1 e lado 2
 BASE_LEN, ANIM_OFF, ANIM_LEN = 0x50, 0x1D0, 0x10
+GAUGE_OFF, GAUGE_FULL = 0x1515, 0x96            # barra de super (150 = tres barras, o que um nivel 3 gasta)
 OUT = M.DATA / "clips"
 EVIDENCE = M.PROJECT.parent.parent / "relatorios" / "model_view" / "gravacao"
 
@@ -176,17 +177,18 @@ def shakunetsu_actions(exe):
             for b in ("LP", "MP", "HP")]
 
 
-def sagat_actions(lib):
-    """Plano do Sagat: comuns do alpha + golpes dele (nomes e comandos da Command List do disco do EX2)."""
+def import_actions(lib, key):
+    """Plano de um lutador do EX2: comuns do alpha + golpes dele (nomes e comandos da Command List do disco do EX2)."""
     M.ex2_to_alpha()                          # poe tools/model_view2 no caminho de importacao
     import ex2_moves as EM
-    return MV.sagat_plan(EM.decode_movelists(lib.read_ex2(EM.OVL_FILE))[M.SAGAT_EX2_ID])
+    return MV.import_plan(key, EM.decode_movelists(lib.read_ex2(EM.OVL_FILE))[M.IMPORTS[key]["ex2"]])
 
 
 # Variantes entradas pelo Select (extra_characters.c, es_picking/confirm): Select segurado na celula do lutador e
 # qualquer botao; o plugin conta a escolha em "<variante>.selected". A celula e a do lutador do slot.
 VARIANTS = {"19E": {"nome": "Evil Sakura", "slot": 0x19, "contador": "evil_sakura.selected", "key": "19E"},
-            "0CS": {"nome": "Sagat", "slot": 0x0C, "contador": "sagat.selected", "key": "0CS"}}
+            **{k.upper(): {"nome": v["name"], "slot": v["slot"], "contador": f"{v['name'].lower()}.selected", "key": k.upper()}
+               for k, v in M.IMPORTS.items()}}
 
 
 def parse_key(text):
@@ -196,7 +198,7 @@ def parse_key(text):
     if key in VARIANTS:
         return key, VARIANTS[key]["slot"], VARIANTS[key]
     if not (len(key) == 2 and all(c in "0123456789ABCDEF" for c in key) and int(key, 16) < len(M.NAMES)):
-        raise ValueError(f"lutador '{text}' desconhecido (use 00 a 19, 19E ou 0CS)")
+        raise ValueError(f"lutador '{text}' desconhecido (use 00 a 19, {', '.join(VARIANTS)})")
     return key, int(key, 16), None
 
 
@@ -263,18 +265,47 @@ def charge_gauge(rec, cid):
             saved += 1
     if not saved:
         raise RuntimeError("barra: nenhum momento com os dois parados na postura")
+    # as trocas nem sempre enchem as tres barras, e sem elas o nivel 3 nao sai (Super Electricity virava Surprise Forward)
+    sw.s.savestate("load", OS.SLOT_GAUGE)
+    sw.wait(6)
+    for addr in FIGHTER:
+        sw.cmd("write_ram", addr=f"0x{addr + GAUGE_OFF:08X}", val=f"0x{GAUGE_FULL:02X}")
+    sw.wait(4)
+    got = [sw.u8(addr + GAUGE_OFF) for addr in FIGHTER]
+    if got != [GAUGE_FULL] * 2:
+        raise RuntimeError(f"barra: o valor escrito nao se manteve ({got})")
+    sw.s.savestate("save", OS.SLOT_GAUGE)
     return saved
 
 
-def record_char(rec, cid, deadline, variant=None):
-    """Grava um lutador; `variant` e uma entrada de VARIANTS (Evil Sakura, Sagat) ou None."""
+def merge_only(previous, clips, only):
+    """Gravacao anterior com as acoes `only` (chaves) trocadas pelas de `clips`, no mesmo lugar; as novas vao antes do
+    fim de round. Uma acao que nao saiu desta vez mantem a gravacao antiga."""
+    new = {}
+    for clip in clips:
+        new.setdefault(clip["chave"].removesuffix("_p2"), []).append(clip)
+    out = []
+    for clip in previous:
+        key = clip["chave"].removesuffix("_p2")
+        if key in only and key in new:
+            out += new.pop(key)
+        elif not (key in only and any(c["chave"] == clip["chave"] for c in out)):
+            out.append(clip)
+    at = next((i for i, clip in enumerate(out) if clip["grupo"] == "Fim de round"), len(out))
+    return out[:at] + [clip for got in new.values() for clip in got] + out[at:]
+
+
+def record_char(rec, cid, deadline, variant=None, only=(), previous=None):
+    """Grava um lutador; `variant` e uma entrada de VARIANTS (Evil Sakura, Sagat...) ou None. `only`: so as acoes com
+    essas chaves, trocadas em `previous` (o JSON ja gravado)."""
     sw = rec.sw
     lib = M.Library()
     exe, ovl = lib.read("SLUS_005.48"), lib.read(f"OVL/PL{cid:02X}_1.OVL")
-    evil, sagat = variant is VARIANTS["19E"], variant is VARIANTS["0CS"]
-    if sagat:
-        acts = sagat_actions(lib)             # os golpes do Ryu ficam de fora: o slot e dele, os especiais nao
-        sg = lib.sagat()
+    evil = variant is VARIANTS["19E"]
+    imported = variant["key"].lower() if variant and not evil else None
+    if imported:
+        acts = import_actions(lib, imported)  # os golpes do dono do slot ficam de fora
+        sg = lib.imported(imported)
         anims = sg["anims"] + sg["common"]
     else:
         acts = MV.plan(exe, ovl, cid) + (evil_actions(exe) if evil else [])
@@ -285,6 +316,10 @@ def record_char(rec, cid, deadline, variant=None):
             anims = F.decode_anims(lib.pac(f"{cid:02x}"))
         anims += F.decode_common(lib.read("STG2/S00D.PAC"))
     valid = {a["id"] for a in anims}
+    if only:
+        acts = [a for a in acts if a["chave"] in only]
+        if {a["chave"] for a in acts} != set(only):
+            raise ValueError(f"acoes desconhecidas: {sorted(set(only) - {a['chave'] for a in acts})}")
     clips = []
     t0 = time.time()
     rec.watch_all()
@@ -296,6 +331,9 @@ def record_char(rec, cid, deadline, variant=None):
     print(f"  barra: {charge_gauge(rec, cid)} estados com os dois parados", flush=True)
     slots = {"luta": OS.SLOT_FIGHT, "barra": OS.SLOT_GAUGE}
     rest, base = set(), set()
+    if only:
+        rest = set(previous["postura"])
+        base = {a for c in previous["clips"] if c["grupo"] in NAMED_BASE for a in c["anim"]} - rest
     for i, act in enumerate(acts):
         if time.time() > deadline:
             print("  tempo esgotado", flush=True)
@@ -334,6 +372,9 @@ def record_char(rec, cid, deadline, variant=None):
                 base |= set(c["anim"]) - rest
         if i % 10 == 9:
             print(f"  {i + 1}/{len(acts)} ações, {time.time() - t0:.0f} s", flush=True)
+    if only:
+        sw.cmd("turbo", enabled=0)
+        return merge_only(previous["clips"], clips, only), sorted(rest), previous["descartados"]
     # a postura e a volta a ela (a animacao entre o fim de um golpe e a postura) nao contam como golpe
     back = [c["anim"] for c in clips if c["chave"] == "longe_LP"]
     if back:
@@ -373,18 +414,28 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--chars", default="0C", help="ids em hexadecimal separados por virgula (19E = Evil Sakura, "
-                    "0CS = Sagat), ou all; no PowerShell, entre aspas")
+                    "0CS = Sagat, 01H = Hayate, 08B = Blanka), ou all; no PowerShell, entre aspas")
+    ap.add_argument("--only", default="", help="chaves de acoes separadas por virgula (ex.: cmd16): regrava so elas e as "
+                    "troca no JSON que ja existe; um lutador por vez")
     ap.add_argument("--minutes", type=float, default=25, help="limite por lutador")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     lib = M.Library()
-    chars = ([f"{i:02X}" for i in range(26)] + ["19E"] + (["0CS"] if lib.has_ex2() else [])
+    chars = ([f"{i:02X}" for i in range(26)] + ["19E"] + ([k.upper() for k in M.IMPORTS] if lib.has_ex2() else [])
              if args.chars == "all" else [c for c in args.chars.split(",") if c.strip()])
     parsed = [parse_key(c) for c in chars]
-    if any(v is VARIANTS["0CS"] for _k, _c, v in parsed) and not lib.has_ex2():
-        print(f"Sagat precisa do disco do EX2: {lib.disc_ex2}")
+    if any(k.lower() in M.IMPORTS for k, _c, _v in parsed) and not lib.has_ex2():
+        print(f"estes lutadores precisam do disco do EX2: {lib.disc_ex2}")
         return 1
+    only = tuple(k.strip() for k in args.only.split(",") if k.strip())
+    previous = None
+    if only:
+        old = OUT / f"PL{parsed[0][0]}.json"
+        if len(parsed) != 1 or not old.is_file():
+            print("--only pede um lutador só, já gravado")
+            return 1
+        previous = json.loads(old.read_text(encoding="utf-8"))
     build = AS.resolve_build_dir(args.build_dir)
     evidence = EVIDENCE / time.strftime("%Y%m%d-%H%M%S")
     evidence.mkdir(parents=True, exist_ok=True)
@@ -401,7 +452,7 @@ def main(argv=None):
             print(f"{name} {variant['nome'] if variant else M.NAMES[cid]}", flush=True)
             t = time.time()
             try:
-                clips, rest, gone = record_char(rec, cid, t + args.minutes * 60, variant)
+                clips, rest, gone = record_char(rec, cid, t + args.minutes * 60, variant, only, previous)
             except Exception as exc:  # noqa: BLE001 - registra e segue para o proximo lutador
                 print(f"  FALHOU: {exc!r}", flush=True)
                 print(traceback.format_exc(), flush=True)

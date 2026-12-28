@@ -52,7 +52,7 @@ export function skin(bones, pose, place = null) {   // pose: {pos, root, rot}; p
   const out = [];
   bones.forEach((b, i) => {
     const r = i * 3, t = i ? b.offset : pose.pos.map((v, k) => v + pose.root[k]);
-    const m = i < 19 ? boneMatrix(pose.rot[r], pose.rot[r + 1], pose.rot[r + 2], t) : boneMatrix(0, 0, 0, t);
+    const m = i < 19 ? boneMatrix(pose.rot[r], pose.rot[r + 1], pose.rot[r + 2], t) : boneMatrix(...(b.rest || [0, 0, 0]), t);
     out.push(i ? mul(out[b.parent], m) : place ? mul(place, m) : m);
   });
   return out;
@@ -69,7 +69,7 @@ function rigidInverse(m) {
   return o;
 }
 
-// Pele das juntas (so lutadores do EX2): vertices que seguem outro osso que o do bloco, recalculados a cada quadro
+// Pele das juntas e pecas montadas por codigo (so lutadores do EX2; a saia e o rabo de cavalo do Hayate): vertices que seguem outro osso que o do bloco, recalculados a cada quadro
 // como o jogo faz. Cada linha de skin: [parte, poligono, vertice, osso-alvo, osso, x, y, z, nx, ny, nz], com a
 // posicao e a normal no espaco do osso de origem; o resultado vai para o espaco do osso-alvo (o da parte).
 function skinVertices(rows, base, data, matrices) {
