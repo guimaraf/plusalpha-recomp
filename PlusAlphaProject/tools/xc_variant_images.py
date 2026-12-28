@@ -77,7 +77,11 @@ REASON_DATA = "plugin-written data table inside the generated block (not code)"
 # desvios win_leg, win_a e win_b do Sagat) entram o comeco e os alvos da tabela de estados (0x8004C594); 0x80045A7C e um ramo do Tiger
 # Storm, depois de outra raiz.
 EXTRA_ENTRIES = {"SAGAT": (0x80045A7C, 0x8004823C, 0x80048280, 0x80048368, 0x800483D4, 0x80048444, 0x80048514, 0x80048590,
-                           0x80048610, 0x80048618)}
+                           0x80048610, 0x80048618),
+                 # links da Evil Sakura (evil_sakura_recipe.py, LINK_LABELS e HARU_START): rotinas novas em cima dos handlers
+                 # de estoque, alcancadas so por `j`, os tres handlers que saltam para elas, o fim do teste do Haru-Ichiban e
+                 # o fim comum da decisao, para onde ele salta
+                 "EVIL_SAKURA": (0x80044618, 0x80044624, 0x8004468C, 0x80044698, 0x80044700, 0x8004470C, 0x80044A84, 0x80044ECC)}
 REASON_RUNTIME = ("depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, "
                   "sagat_voice.c); zero placeholder")
 

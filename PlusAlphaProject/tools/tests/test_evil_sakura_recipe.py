@@ -206,7 +206,8 @@ class Behavior(unittest.TestCase):
 
     def test_standing_light_punch_chains_into_standing_light_kick(self):
         for side in (0, 1):
-            lp = lambda *a, **k: self.chain(side, R.LP_HANDLER, *a, **k)            # noqa: E731,B023
+            def lp(*a, **k):
+                return self.chain(side, R.LINK_LABELS["lp"], *a, **k)               # noqa: B023
             self.assertEqual(lp(R.CHAIN_LK_FRAME, 0x0400), (0x201, 3, 0))
             self.assertIsNone(lp(R.CHAIN_LK_FRAME - 1, 0x0400))
             self.assertIsNone(lp(12, 0x0400, stick=0x4000))                         # para baixo: nao
@@ -214,16 +215,65 @@ class Behavior(unittest.TestCase):
             for other in (0x0100, 0x0200, 0x0080, 0x0040):
                 self.assertIsNone(lp(12, other))
 
-    def test_light_punch_chains_stay_as_in_the_original(self):
+    def test_original_light_chains_stay_as_on_the_disc(self):
+        lp, crouch_lp, crouch_lk = (R.LINK_LABELS[k] for k in ("lp", "crouch_lp", "crouch_lk"))
         for side in (0, 1):
-            for handler in (R.LP_HANDLER, R.LP_HANDLER_END):                        # em pe e agachado
-                for frame in (6, 7, 12):
+            for handler in (lp, crouch_lp, crouch_lk):
+                for frame in (6, 7, 8, 9, 12):
                     for stick in (0, 0x4000, 0x1000, 0x2000):
-                        args = (side, handler, frame, 0x0800, stick)
-                        self.assertEqual(self.chain(*args), self.chain(*args, patched=False), args)
-            self.assertEqual(self.chain(side, R.LP_HANDLER, 7, 0x0800), (0x200, 0, 0))
-            self.assertEqual(self.chain(side, R.LP_HANDLER_END, 7, 0x0800, 0x4000), (0x204, 6, 1))
-            self.assertIsNone(self.chain(side, R.LP_HANDLER_END, 12, 0x0400))       # o soco agachado nao ganha a cadeia
+                        for button in (0x0800, 0x0400):
+                            if (handler, button, stick & 0x5000) == (lp, 0x0400, 0):
+                                continue                                            # a cadeia nova
+                            args = (side, handler, frame, button, stick)
+                            self.assertEqual(self.chain(*args), self.chain(*args, patched=False), args)
+            self.assertEqual(self.chain(side, lp, 7, 0x0800), (0x200, 0, 0))
+            self.assertEqual(self.chain(side, crouch_lp, 7, 0x0800, 0x4000), (0x204, 6, 1))
+            self.assertEqual(self.chain(side, crouch_lk, 9, 0x0400, 0x4000), (0x208, 9, 1))
+
+    def haru(self, side=0, mode=0x13, move=2, strength=2, frame=12, bar=0x32, perm=1, cmd=1):
+        """Roda o teste do atalho a partir da falha do Shakunetsu; devolve ("haru", estado gravado) ou "original"."""
+        rec, sim = self.machine(side)
+        o, seen = self.PLAYER, []
+
+        def f_cmd(s):
+            seen.append((s.r[5] - o, s.r[6]))
+            if s.r[5] - o == R.HARU_SLOT:
+                sim.poke(s.r[7], 1, 1)                                              # forca do chute
+                return cmd
+            return 0
+        sim.stubs[R.F_CMD] = f_cmd
+        sim.stubs[R.F_CAN_SPECIAL] = lambda s: (seen.append(("perm", s.r[5], s.r[6])), perm)[1]
+        sim.hooks[R.HARU_START + rec.d] = lambda s: (sim.calls.append(("haru", s.r[4])), END)[1]
+        for off, n, v in ((0x1512, 1, mode), (0x1517, 1, move), (0x1518, 1, strength), (0x1DA, 2, frame), (0x1515, 1, bar)):
+            sim.poke(o + off, n, v)
+        sim.r[16] = o
+        sim.call(rec.code["shk_block"], ())
+        self.assertIn((R.HARU_SLOT, R.HARU_CMD + rec.d), seen)                      # o comando e lido sempre
+        if sim.calls[-1][0] == "haru":
+            self.assertIn(("perm", 0xF, R.HARU_ID), seen)
+            self.assertEqual(sim.calls[-1][1], o)
+            return "haru"
+        self.assertEqual(sim.calls[-1][0], "resume")
+        self.assertEqual((sim.r[4], sim.rd(0x801FF000 + 0x10, 4)), (o, 2))
+        return "original"
+
+    def test_haru_shortcut_only_during_a_shouoken_that_can_still_combo(self):
+        for side in (0, 1):
+            self.assertEqual(self.haru(side), "haru")
+            self.assertEqual(self.haru(side, frame=19), "haru")
+            self.assertEqual(self.haru(side, frame=20), "original")                 # ultimo acerto do forte
+            self.assertEqual(self.haru(side, strength=1, frame=17), "haru")
+            self.assertEqual(self.haru(side, strength=1, frame=18), "original")     # ultimo acerto do medio
+            self.assertEqual(self.haru(side, strength=0, frame=17), "original")     # o fraco so tem um acerto
+            for miss in ({"mode": 0x12}, {"mode": 0}, {"move": 3}, {"move": 5}, {"bar": 0x31}, {"perm": 0}, {"cmd": 0}):
+                self.assertEqual(self.haru(side, **miss), "original", miss)
+
+    def test_haru_start_is_the_end_of_the_original_test(self):
+        ovl = self.files["sak_ovl"][0]
+        at = lambda a: R.u32(ovl, a - R.OVL_BASE[0])                                # noqa: E731
+        self.assertEqual(at(R.HARU_START), R.j_word(R.F_SET_STATE, link=True))
+        self.assertEqual(at(R.HARU_START + 8), R.ori(R.REGS["v0"], 0, R.HARU_ID))
+        self.assertEqual(ovl[R.HARU_CMD - R.OVL_BASE[0]:][:12], bytes.fromhex("000003000040 00c0 0080 4006".replace(" ", "")))
 
     def test_marked_magic_takes_three_hits_and_each_next_record(self):
         for side in (0, 1):

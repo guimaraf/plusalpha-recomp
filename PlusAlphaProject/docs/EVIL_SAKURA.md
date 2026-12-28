@@ -14,7 +14,8 @@ A Evil Sakura tem:
 - **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
 - **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela. Enquanto concentra, ela rosna, como o Akuma (desde 2026-12-27; antes dizia "Hadouken"). Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
 - **normais trocados**: chute fraco em pé com a `0x201` do banco comum (2026-12-18), chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
-- **soco fraco em pé ligando em chute fraco em pé** (2026-12-27), que por sua vez liga em Shouoken, Shunpukyaku, Hadouken ou super. A Sakura normal não tem esse combo. Como foi feito e medido: [LINKS.md](LINKS.md);
+- **soco fraco em pé ligando em chute fraco em pé** (2026-12-27), que por sua vez liga em Shouoken ou no Shinku-Hadouken. O Shunpukyaku e o Hadouken saem, mas dá para defender. A Sakura normal não tem esse combo;
+- **Shouoken médio ou forte ligando em Haru-Ichiban com `214 + chute`** (2026-12-27); o comando completo continua valendo. Como foi feito e medido: [LINKS.md](LINKS.md);
 - o **fim do especial secreto** (Shungoku-Satsu, `LP LP 6 LK HP`; gasta uma barra) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
@@ -167,7 +168,7 @@ Só na Evil Sakura. A tabela de ids dos normais fica em `0x80043128` (18 halfwor
   - A entrada da `0x308` é zerada (ver "Hadouken no ar").
   - Os registros de dano 4 e 5 continuam os da Sakura.
 - **Chute fraco em pé `0x201` (2026-12-18):** antes a `0x302`, a mesma animação do chute médio antigo, só mais rápida. Nem a Sakura nem as outras lutadoras (Blair, Chun-Li, Pullum, Hokuto) têm entrada de caixas para a `0x201`; os lutadores que têm (Ryu, Ken, Akuma, Kairi e outros) acertam com o osso `0x0E`, do quadro 3, por 6 a 8 quadros. A palavra da `0x201` na tabela de entradas (0 na Sakura) passa a apontar para a entrada da `0x302`, o chute fraco dela: registro de dano 3 e esferas `0x0C..0x0F` no osso `0x0E`, até a ponta do pé. Só a duração da janela muda, de 3 para 7 quadros (`NORMAL_LK_WINDOW`, byte +14 da entrada), a janela da `0x201` do Ryu. A `0x302` não é mais tocada pela Evil Sakura.
-- **Cadeia do soco fraco em pé no chute fraco em pé (2026-12-27, aprovada no teste manual):** a linha de cadeia em `0x80043200`, que era cópia da do soco em pé, virou a do chute; o handler do soco em pé (`0x80044618..0x8004468C`) foi reescrito no mesmo tamanho para percorrer três linhas, e o do soco agachado aponta para as do soco em pé. Não gasta o espaço livre. Medidas, tabela e motivo da escolha em [LINKS.md](LINKS.md).
+- **Links novos (2026-12-27, aprovados no teste manual):** soco fraco em pé em chute fraco em pé, e `214 + chute` como Haru-Ichiban durante o Shouoken médio ou forte que acertou. Os handlers dos três golpes fracos (`0x80044618..0x8004475C`) dividem uma rotina, e o espaço que sobrou guarda o atalho. Medidas, endereços e motivos em [LINKS.md](LINKS.md).
 - **Atenção ao jogar:** o chute médio novo é mais curto que o antigo. O handler em pé termina no fim da animação, então a recuperação encurta junto.
 
 ### Shakunetsu Hadouken (2026-12-17)
@@ -191,17 +192,18 @@ Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id 
 
 | Item | Endereço |
 |---|---|
+| links: golpes fracos e atalho do Haru-Ichiban | `0x80044618..0x8004475C` |
 | tabela de handlers (16 entradas) | `0x8004B000` |
 | `shk_block` | `0x8004CA7C` |
-| `proj_release` | `0x8004CBF8` |
-| `shk_disp2` | `0x8004CD04` |
-| `shk_stage2` | `0x8004CD1C` |
-| handler do Hadouken no ar | `0x8004CF80` |
-| handler do Shakunetsu | `0x8004D260` |
-| registro da `0x337` | `0x8004E140` |
-| registro da `0x304` (Blair) | `0x8004E3D8` |
+| `proj_release` | `0x8004CC00` |
+| `shk_disp2` | `0x8004CD0C` |
+| `shk_stage2` | `0x8004CD24` |
+| handler do Hadouken no ar | `0x8004CF88` |
+| handler do Shakunetsu | `0x8004D268` |
+| registro da `0x337` | `0x8004E148` |
+| registro da `0x304` (Blair) | `0x8004E3E0` |
 
-- **Espaço:** o código vai até `+0x2518` dos `+0x3800` da janela (`check`). Sobram 444 bytes em 9 trechos. O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
+- **Espaço:** o código vai até `+0x2520` dos `+0x3800` da janela (`check`). Sobram 436 bytes em 9 trechos. O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
 
 ### Garantias do plugin
 

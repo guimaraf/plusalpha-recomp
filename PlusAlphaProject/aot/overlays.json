@@ -547,7 +547,7 @@
       "method": "generated_image_files",
       "file": "EVIL_SAKURA_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "f8d95b111f21df6aafbc0259d06beee24ae103baed770d062ae30d30621a212c",
+      "sha256": "213d36fa1278b6b144c88e575171e952460da6e4740f453477457321d25c3f1c",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -559,7 +559,15 @@
         "0x10"
       ],
       "entries": [
+        "0x80044618",
+        "0x80044624",
+        "0x8004468c",
+        "0x80044698",
+        "0x80044700",
+        "0x8004470c",
+        "0x80044a84",
         "0x80044be0",
+        "0x80044ecc",
         "0x8004b0c0",
         "0x8004b26c",
         "0x8004b280",
@@ -568,25 +576,26 @@
         "0x8004c9f4",
         "0x8004ca0c",
         "0x8004ca7c",
-        "0x8004cb40",
-        "0x8004cbf8",
-        "0x8004ccfc",
+        "0x8004cb38",
+        "0x8004cb48",
+        "0x8004cc00",
         "0x8004cd04",
-        "0x8004cd1c",
-        "0x8004ce2c",
+        "0x8004cd0c",
+        "0x8004cd24",
         "0x8004ce34",
-        "0x8004ce44",
-        "0x8004ceb4",
-        "0x8004cef8",
-        "0x8004cf08",
+        "0x8004ce3c",
+        "0x8004ce4c",
+        "0x8004cebc",
+        "0x8004cf00",
         "0x8004cf10",
-        "0x8004cf80",
-        "0x8004d07c",
-        "0x8004d1d8",
-        "0x8004d24c",
-        "0x8004d260",
-        "0x8004d4dc",
-        "0x8004d500"
+        "0x8004cf18",
+        "0x8004cf88",
+        "0x8004d084",
+        "0x8004d1e0",
+        "0x8004d254",
+        "0x8004d268",
+        "0x8004d4e4",
+        "0x8004d508"
       ],
       "excluded_ranges": [
         {
@@ -599,7 +608,7 @@
           "start": "0x8004b000",
           "end": "0x8004b0b8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "21adda4213710f5713a6a5a9bb588a0877a2321f3eb61b798f542ab3fa68e02c"
+          "sha256": "6398f1746e9200e8b364370d2e8b2a0e36660330e7e5b4c180c46f0e592f1cee"
         },
         {
           "start": "0x8004b0b8",
@@ -638,16 +647,16 @@
           "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
         },
         {
-          "start": "0x8004cf1c",
-          "end": "0x8004cf80",
+          "start": "0x8004cf24",
+          "end": "0x8004cf88",
           "reason": "plugin-written data table inside the generated block (not code)",
           "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
         },
         {
-          "start": "0x8004d518",
-          "end": "0x8004e7f0",
+          "start": "0x8004d520",
+          "end": "0x8004e7f8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "ada56877632a1e70ce5ae7bc1b7cfae30826a1ec4c33d22e195535dea1bc23d8"
+          "sha256": "80f7cc2d8e420fdc7b2a4155515c5d3f15c1c190f07d54663f4871f59f2f06dd"
         }
       ]
     },
@@ -655,7 +664,7 @@
       "method": "generated_image_files",
       "file": "EVIL_SAKURA_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "fe8c6755be936b1da75dee05e19bed781015415c513a23b4fb4c0ad540a5f27d",
+      "sha256": "a115835aee15f18ce9093d0f123d4b6c1fbf2d5970126be8e0882288b8c4689e",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -667,7 +676,15 @@
         "0x10"
       ],
       "entries": [
+        "0x8008e018",
+        "0x8008e024",
+        "0x8008e08c",
+        "0x8008e098",
+        "0x8008e100",
+        "0x8008e10c",
+        "0x8008e484",
         "0x8008e5e0",
+        "0x8008e8cc",
         "0x80094ac0",
         "0x80094c6c",
         "0x80094c80",
@@ -676,25 +693,26 @@
         "0x800963f4",
         "0x8009640c",
         "0x8009647c",
-        "0x80096540",
-        "0x800965f8",
-        "0x800966fc",
+        "0x80096538",
+        "0x80096548",
+        "0x80096600",
         "0x80096704",
-        "0x8009671c",
-        "0x8009682c",
+        "0x8009670c",
+        "0x80096724",
         "0x80096834",
-        "0x80096844",
-        "0x800968b4",
-        "0x800968f8",
-        "0x80096908",
+        "0x8009683c",
+        "0x8009684c",
+        "0x800968bc",
+        "0x80096900",
         "0x80096910",
-        "0x80096980",
-        "0x80096a7c",
-        "0x80096bd8",
-        "0x80096c4c",
-        "0x80096c60",
-        "0x80096edc",
-        "0x80096f00"
+        "0x80096918",
+        "0x80096988",
+        "0x80096a84",
+        "0x80096be0",
+        "0x80096c54",
+        "0x80096c68",
+        "0x80096ee4",
+        "0x80096f08"
       ],
       "excluded_ranges": [
         {
@@ -707,7 +725,7 @@
           "start": "0x80094a00",
           "end": "0x80094ab8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "f4a5b1c919cd4e8590436bddaf6574226c2e211acdf956b72e9d1d0bb469da20"
+          "sha256": "ea1de5529d383651029d9570ed93bef42db1b4ab1de336cc36ab89f8ab510d15"
         },
         {
           "start": "0x80094ab8",
@@ -746,16 +764,16 @@
           "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
         },
         {
-          "start": "0x8009691c",
-          "end": "0x80096980",
+          "start": "0x80096924",
+          "end": "0x80096988",
           "reason": "plugin-written data table inside the generated block (not code)",
           "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
         },
         {
-          "start": "0x80096f18",
-          "end": "0x800981f0",
+          "start": "0x80096f20",
+          "end": "0x800981f8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "ada56877632a1e70ce5ae7bc1b7cfae30826a1ec4c33d22e195535dea1bc23d8"
+          "sha256": "80f7cc2d8e420fdc7b2a4155515c5d3f15c1c190f07d54663f4871f59f2f06dd"
         }
       ]
     },

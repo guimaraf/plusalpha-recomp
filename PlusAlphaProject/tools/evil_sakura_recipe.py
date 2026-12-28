@@ -923,8 +923,8 @@ air_block:
     j     HADOUKEN_TAIL             # grava o id, a forca e o ganho de barra como no Hadouken
     ori   v0, zero, AIR_ID
 
-# Teste do comando do Shakunetsu (63214+P no chao), encadeado depois do Hadouken no ar. A falha cai no
-# trecho original da Sakura (air_resume). Mesmo teste do Akuma: nao no ar, permissao de especial, magia
+# Teste do comando do Shakunetsu (63214+P no chao), encadeado depois do Hadouken no ar. A falha passa
+# pelo teste do atalho do Haru-Ichiban (haru_cmd) e cai no trecho original da Sakura (air_resume). Mesmo teste do Akuma: nao no ar, permissao de especial, magia
 # livre; o fim e o do Akuma (ganho de barra 5) e nao gasta barra.
 shk_block:
     ori   v0, zero, SHK_ID          # numero do golpe para a CPU (a da Sakura nunca escolhe 0xF)
@@ -936,20 +936,20 @@ shk_block:
     jal   F_CMD
     addiu a3, sp, 0x18
     andi  v0, v0, 0xFFFF
-    beqz  v0, air_resume
+    beqz  v0, to_haru
     ori   v1, zero, 3
     lbu   v0, 0x1513(s0)            # 3 = no ar: o Shakunetsu e de chao
     nop
-    beq   v0, v1, air_resume
+    beq   v0, v1, to_haru
     move  a0, s0
     ori   a1, zero, 6
     jal   F_CAN_SPECIAL
     ori   a2, zero, SHK_ID
-    beqz  v0, air_resume
+    beqz  v0, to_haru
     nop
     jal   can_fire
     move  a0, s0
-    beqz  v0, air_resume
+    beqz  v0, to_haru
     move  a0, s0
     jal   F_SET_STATE
     ori   a1, zero, 0x13
@@ -972,6 +972,9 @@ shk_block:
     addiu v0, v0, BAR_PLUS
 sk_exit:
     j     DECISION_EXIT
+    nop
+to_haru:
+    j     HARU_TEST                 # links: 214 + chute durante o Shouoken; volta em air_resume
     nop
 air_resume:
     ori   v0, zero, 2               # instrucoes trocadas pelo desvio em 0x80044BD8
@@ -1270,68 +1273,151 @@ w_release:                          # quadro 10: a magia da Sakura sai quando 0x
     j     F_VEL
     sw    t0, 0x13A0(a0)
 """
-# --- cadeia do soco fraco em pe para o chute fraco em pe (2026-12-27) ---------------------------
+# --- links novos (2026-12-27): soco fraco em pe em chute fraco em pe, e Shouoken em Haru-Ichiban ---------------
 # F_CHAIN(lutador, linha) troca o golpe em andamento por outro: a linha de 12 bytes diz o quadro minimo da animacao,
-# o botao com a direcao (0 = nem cima nem baixo), a postura, a animacao e o id do golpe novo. O soco fraco em pe olha
-# duas linhas (ele mesmo e o soco fraco agachado); o agachado tem uma copia identica das duas. Aqui o agachado passa a
-# usar as do em pe, a primeira linha dele vira a do chute fraco, e o handler do soco em pe, reescrito no mesmo lugar e
-# no mesmo tamanho, percorre as tres. Nao gasta o espaco livre.
+# o botao com a direcao (0 = nem cima nem baixo), a postura, a animacao e o id do golpe novo. Os handlers do soco
+# fraco em pe, do soco fraco agachado e do chute fraco agachado (vizinhos, 81 palavras) so mudavam nas linhas; aqui os
+# tres dividem uma rotina (`walk`) e o espaco que sobra recebe o atalho do Haru-Ichiban. Nao gasta o espaco livre.
+#   linhas: LK em pe (nova), LP agachado e LP em pe (as originais); o LK agachado muda para CHAIN_CROUCH_LK.
+#   `walk` para na linha cujo endereco termina em 0 (mascara 0xC): vale para os dois lados, `link_words` confere.
 F_CHAIN = 0x8015D584
 F_ANIM_STEP, F_MOVE_END = 0x8011618C, 0x80159E44
-CHAIN_ROWS = 0x800431E8         # 5 linhas: LP e LP agachado (do LP em pe), as mesmas duas (do agachado), LK agachado
+CHAIN_ROWS = 0x800431E8         # 5 linhas no disco: LP, LP agachado, as mesmas duas de novo, LK agachado
 CHAIN_LEN = 12
-CHAIN_LK = CHAIN_ROWS + 2 * CHAIN_LEN
+CHAIN_CROUCH_LK = 0x80043210
 CHAIN_LK_FRAME = 5              # quadro minimo do soco (o acerto dele e no 2; a cadeia em soco usa 7)
 CHAIN_LK_ROW = struct.pack("<hHBxhhBx", CHAIN_LK_FRAME, 0x0400, 0, NORMAL_LK, 0, 3)
-LP_HANDLER, LP_HANDLER_END = 0x80044618, 0x8004468C
-# lo dos `addiu a1` do handler do soco fraco agachado: linha dele -> a igual do soco em pe
-CROUCH_LP_ROWS = ((0x800446A4, 3, 1), (0x800446BC, 2, 0))
-LP_CHAIN_ASM = """
+LINK_CODE, LINK_CODE_END = 0x80044618, 0x8004475C
+LINK_LABELS = {"lp": 0x80044618, "walk": 0x80044624, "crouch_lp": 0x8004468C, "haru_go": 0x80044698,
+               "crouch_lk": 0x80044700, "haru_cmd": 0x8004470C}
+# Atalho do Haru-Ichiban: 214 + chute (a tabela do Shunpukyaku) durante o Shouoken medio ou forte que ja acertou, antes
+# do ultimo acerto, que joga o adversario para cima. O comando completo (214214 + chute) continua o original.
+HARU_ID, SHOUOKEN_ID = 5, 2
+HARU_SLOT = 0x136C              # registro de comando livre
+HARU_BAR = 0x32
+HARU_CMD = 0x8004307C           # 214 + chute
+HARU_START = 0x80044A84         # fim do teste original do Haru: estado 0x13, id 5, forca e zera o comando
+SHOUOKEN_LAST_HIT = 0x10        # + 2 x forca (0..2): quadro do ultimo acerto (18 no medio e 20 no forte)
+LINK_ASM = """
+lp:
+    lui   a1, %hi(ROWS)
+    j     walk
+    addiu a1, a1, %lo(ROWS)
+walk:                               # a0 = lutador, a1 = primeira linha
     addiu sp, sp, -0x20
     sw    s0, 0x10(sp)
     sw    s1, 0x14(sp)
     sw    ra, 0x18(sp)
+    move  s1, a1
     jal   F_ANIM_STEP
     move  s0, a0
-    lui   s1, %hi(CHAIN_ROWS)
-    addiu s1, s1, %lo(CHAIN_ROWS)
+wk_row:
     move  a0, s0
-next_row:
     jal   F_CHAIN
     move  a1, s1
-    bnez  v0, out
+    bnez  v0, wk_out
+    andi  v0, s1, 0xC
+    bnez  v0, wk_row
     addiu s1, s1, 12
-    andi  v0, s1, 8                 # so o fim da 3a linha (0x..0C) tem o bit 3 ligado
-    beqz  v0, next_row
-    move  a0, s0
     lbu   v0, 0x1D5(s0)
     nop
     andi  v0, v0, 2
-    beqz  v0, out
+    beqz  v0, wk_out
     nop
     jal   F_MOVE_END
-    nop
-out:
+    move  a0, s0
+wk_out:
     lw    ra, 0x18(sp)
     lw    s1, 0x14(sp)
     lw    s0, 0x10(sp)
     jr    ra
     addiu sp, sp, 0x20
+crouch_lp:
+    lui   a1, %hi(ROWS+12)
+    j     walk
+    addiu a1, a1, %lo(ROWS+12)
+haru_go:                            # Shouoken com o comando feito: ainda antes do ultimo acerto, acertou e ha barra?
+    lbu   v1, 0x1518(s0)
+    lh    v0, 0x1DA(s0)
+    sll   v1, v1, 1
+    addiu v1, v1, LAST_HIT
+    slt   v0, v0, v1
+    beqz  v0, hg_out
+    ori   a1, zero, 0xF
+    jal   F_CAN_SPECIAL
+    ori   a2, zero, HARU_ID
+    beqz  v0, hg_out
+    lbu   v0, 0x1515(s0)
+    move  a0, s0
+    sltiu v0, v0, HARU_BAR
+    bnez  v0, hg_out
+    nop
+    j     HARU_START
+    nop
+hg_out:
+    j     RESUME
+    nop
+    @crouch_lk
+crouch_lk:
+    lui   a1, %hi(ROW_CLK)
+    j     walk
+    addiu a1, a1, %lo(ROW_CLK)
+haru_cmd:                           # encadeado depois do teste do Shakunetsu; le o comando em todos os quadros
+    move  a0, s0
+    addiu a1, s0, HARU_SLOT
+    lui   a2, %hi(HARU_CMD)
+    addiu a2, a2, %lo(HARU_CMD)
+    jal   F_CMD
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xFFFF
+    beqz  v0, hc_out
+    lbu   v0, 0x1512(s0)
+    ori   v1, zero, 0x13
+    bne   v0, v1, hc_out
+    lbu   v0, 0x1517(s0)
+    ori   v1, zero, SHOUOKEN_ID
+    bne   v0, v1, hc_out
+    nop
+    j     haru_go
+    move  a0, s0
+hc_out:
+    j     RESUME
+    nop
+    @end
 """
 
 
-def lp_chain_words(side):
-    """O handler do soco fraco em pe de um lado, completado com nop ate o tamanho do original."""
-    rows = CHAIN_ROWS + SIDE_DELTA * side
-    ends = [(rows + CHAIN_LEN * (k + 1)) & 8 for k in range(3)]
-    if ends != [0, 0, 8]:
-        raise ValueError("fim das linhas da cadeia: o teste do bit 3 nao serve")
-    words, _ = asm(LP_CHAIN_ASM, LP_HANDLER + SIDE_DELTA * side,
-                   {"F_CHAIN": F_CHAIN, "F_ANIM_STEP": F_ANIM_STEP, "F_MOVE_END": F_MOVE_END, "CHAIN_ROWS": rows})
-    room = (LP_HANDLER_END - LP_HANDLER) // 4
-    if len(words) > room:
-        raise ValueError("handler do soco fraco em pe maior que o original")
-    return words + [0] * (room - len(words))
+def link_words(side, resume):
+    """As 81 palavras dos tres handlers de golpe fraco de um lado, com a rotina comum e o atalho do Haru-Ichiban.
+    `resume`: para onde o teste do atalho volta (air_resume)."""
+    d = SIDE_DELTA * side
+    rows = [CHAIN_ROWS + d + CHAIN_LEN * k for k in range(3)]
+    if [bool(r & 0xC) for r in rows] != [True, True, False] or (CHAIN_CROUCH_LK + d) & 0xC:
+        raise ValueError("linhas da cadeia: a mascara 0xC nao marca a ultima")
+    syms = {"F_CHAIN": F_CHAIN, "F_ANIM_STEP": F_ANIM_STEP, "F_MOVE_END": F_MOVE_END, "F_CMD": F_CMD,
+            "F_CAN_SPECIAL": F_CAN_SPECIAL, "ROWS": rows[0], "ROW_CLK": CHAIN_CROUCH_LK + d, "RESUME": resume,
+            "HARU_ID": HARU_ID, "HARU_SLOT": HARU_SLOT, "HARU_BAR": HARU_BAR, "HARU_CMD": HARU_CMD + d,
+            "HARU_START": HARU_START + d, "SHOUOKEN_ID": SHOUOKEN_ID, "LAST_HIT": SHOUOKEN_LAST_HIT}
+    # @rotulo = completa com nop ate o endereco fixo da entrada seguinte
+    src, count = [], 0
+    for line in LINK_ASM.strip().splitlines():
+        text = line.split("#")[0].strip()
+        if text.startswith("@"):
+            room = (LINK_LABELS.get(text[1:], LINK_CODE_END) - LINK_CODE) // 4 - count
+            if room < 0:
+                raise ValueError(f"links: sem espaco antes de {text[1:]}")
+            src += ["nop"] * room
+            count += room
+        elif text:
+            src.append(text)
+            count += not text.endswith(":")
+    words, labels = asm("\n".join(src), LINK_CODE + d, syms)
+    for name, addr in LINK_LABELS.items():
+        if labels[name] != addr + d:
+            raise ValueError(f"links: rotulo {name} em 0x{labels[name]:08X}")
+    if len(words) != (LINK_CODE_END - LINK_CODE) // 4:
+        raise ValueError("links: tamanho diferente do original")
+    return words
 
 
 # (endereco no Akuma, palavra original, palavra nova ou simbolo) para o handler copiado.
@@ -1389,9 +1475,9 @@ CODE_SYMS = ("AIR_ID", "AIR_SLOT", "CMD", "HADOUKEN_TAIL", "HOOK_RESUME", "PROJ_
              "F_INIT_SPRITE", "F_CMD", "F_CAN_SPECIAL", "F_SET_STATE", "F_PROJ_SLOT", "F_SPAWN", "F_SET_ANIM",
              "F_VEL", "F_MOVE", "SHK_ID", "SHK_SLOT", "SHK_CMD", "SHK_PROJ", "SHK_HITS", "SHK_LIFE", "SHK_RADIUS",
              "SHK_SPRITE", "SHK_REC", "BAR_GAIN", "BAR_PLUS", "DECISION_EXIT", "ORIG_STAGE2", "EXPLODE",
-             "F_HIT_CONFIRM")
+             "F_HIT_CONFIRM", "HARU_TEST")
 # rotulos do montador que ficam locais (nao entram em `code`)
-LOCAL_LABELS = ("cf_", "pr_", "pm_", "pt_", "air_resume", "sk_", "ss_")
+LOCAL_LABELS = ("cf_", "pr_", "pm_", "pt_", "to_haru", "sk_", "ss_")
 
 
 def code_layout(files):
@@ -1513,7 +1599,8 @@ class Recipe:
                 "SHK_HITS": SHK_HITS, "SHK_LIFE": SHK_LIFE, "SHK_RADIUS": SHK_RADIUS,
                 "SHK_SPRITE": SHK_RADIUS + 0x2C, "SHK_REC": SHK_REC, "BAR_GAIN": S_BAR_GAIN + d,
                 "BAR_PLUS": BAR_GAIN, "DECISION_EXIT": S_EXIT + d, "ORIG_STAGE2": S_ORIG_STAGE2 + d,
-                "EXPLODE": S_EXPLODE + d, "F_HIT_CONFIRM": F_HIT_CONFIRM}
+                "EXPLODE": S_EXPLODE + d, "F_HIT_CONFIRM": F_HIT_CONFIRM,
+                "HARU_TEST": LINK_LABELS["haru_cmd"] + d}
 
     def copy_handler(self, ranges, patches, dest, symtab):
         """Copia um handler do overlay do Akuma para `dest` (palavras do overlay do Akuma sem ajuste
@@ -1742,18 +1829,17 @@ class Recipe:
             if u32(sak, addr - OVL_BASE[0]) != old:
                 raise ValueError(f"Sakura: palavra inesperada da tabela de normais em 0x{addr:08X}")
             self.w32(addr + self.d, new, old)
-        # Cadeia do soco fraco em pe para o chute fraco em pe (guarda: todas as palavras originais)
-        rows = [sak[CHAIN_ROWS - OVL_BASE[0] + CHAIN_LEN * k:][:CHAIN_LEN] for k in range(4)]
+        # Links novos: linhas da cadeia e os tres handlers de golpe fraco (guarda: cada palavra que muda)
+        rows = [sak[CHAIN_ROWS - OVL_BASE[0] + CHAIN_LEN * k:][:CHAIN_LEN] for k in range(5)]
         if rows[0:2] != rows[2:4]:
             raise ValueError("Sakura: as linhas de cadeia dos dois socos fracos deixaram de ser iguais")
-        for addr, words in ((CHAIN_LK, struct.unpack("<3I", CHAIN_LK_ROW)), (LP_HANDLER, lp_chain_words(self.side))):
+        for addr, words in ((CHAIN_ROWS, struct.unpack("<3I", CHAIN_LK_ROW)),
+                            (CHAIN_CROUCH_LK, struct.unpack("<3I", rows[4])),
+                            (LINK_CODE, link_words(self.side, self.code["air_resume"]))):
             for k, new in enumerate(words):
                 old = u32(sak, addr - OVL_BASE[0] + 4 * k)
                 if new != old:
                     self.w32(addr + self.d + 4 * k, new, old)
-        for addr, was, now in CROUCH_LP_ROWS:
-            lo = [hi_lo(CHAIN_ROWS + self.d + CHAIN_LEN * k)[1] for k in (was, now)]
-            self.w32(addr + self.d, addiu(A1, A1, lo[1]), addiu(A1, A1, lo[0]))
         # Vida do Akuma: a tabela de reducao de dano dele no lugar da da Sakura (guarda: palavra da Sakura)
         aku = self.files["aku_ovl"]
         if u32(sak, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != S_DEFENSE + self.d or u32(aku, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != A_DEFENSE:
@@ -1904,7 +1990,7 @@ def check_air(rec, mem, files, md, need, side):
             op = w >> 26
             if op in (2, 3):
                 tgt = (ins.address & 0xF0000000) | ((w & 0x03FFFFFF) << 2)
-                ok = EXE_BASE <= tgt < 0x801C0000 or tgt in known or tgt in own or (op == 2 and start <= tgt < end)
+                ok = EXE_BASE <= tgt < 0x801C0000 or tgt in known or tgt in own or tgt == LINK_LABELS["haru_cmd"] + d or (op == 2 and start <= tgt < end)
                 need(ok, f"{tag} {name}: salto para 0x{tgt:08X} em 0x{ins.address:08X}")
             elif op in (1, 4, 5, 6, 7):
                 off = w & 0xFFFF
@@ -1926,7 +2012,7 @@ def check_air(rec, mem, files, md, need, side):
         if op in (0x28, 0x29, 0x2B, 4, 5):
             return {(w >> 21) & 31, (w >> 16) & 31}
         return {(w >> 21) & 31}
-    for start, end in ((c["win_stub"], c["air_proj"]), (c["air_handler"], c["air_handler"] + A_HANDLER_LEN),
+    for start, end in ((LINK_CODE + d, LINK_CODE_END + d), (c["win_stub"], c["air_proj"]), (c["air_handler"], c["air_handler"] + A_HANDLER_LEN),
                        (c["shk_handler"], c["shk_handler"] + SHK_HANDLER_LEN)):
         for a in range(start, end - 4, 4):
             w = mem.r32(a)
@@ -1943,13 +2029,14 @@ def check_air(rec, mem, files, md, need, side):
                     changed += 1
         need(changed <= len(patches) + 12, f"{tag}: handler {label} do Akuma com {changed} palavras trocadas")
 
-    # Encadeamento dos testes de comando: air_block cai em shk_block, que cai no trecho original (air_resume).
+    # Encadeamento dos testes de comando: air_block cai em shk_block, que passa pelo teste do
+    # atalho do Haru-Ichiban (haru_cmd) e volta ao trecho original (air_resume).
     words, labels = asm(AIR_ASM, c["air_asm"], rec.air_syms())
     base = c["air_asm"]
     wd = lambda lab: words[(labels[lab] - base) // 4]                      # noqa: E731
     first = {n: labels[n] for n in ("air_block", "shk_block", "air_resume", "sk_exit")}
     for lo_l, hi_l, goal, what in (("air_block", "shk_block", {labels["shk_block"]}, "air_block"),
-                                   ("shk_block", "air_resume", {labels["air_resume"], labels["sk_exit"]}, "shk_block")):
+                                   ("shk_block", "air_resume", {labels["to_haru"], labels["sk_exit"]}, "shk_block")):
         for a in range(first[lo_l], first[hi_l], 4):
             w = mem.r32(a)
             if w >> 26 in (4, 5, 6, 7):
@@ -2021,17 +2108,14 @@ def check_extra(rec, mem, stock, files, md, need, side):
          f"{tag}: tabela de defesa original da Sakura difere da do Ryu")
     need(mem.read(S_DEFENSE + d + DEFENSE_LEN, 16) == stock.read(S_DEFENSE + d + DEFENSE_LEN, 16), f"{tag}: bytes depois da tabela de defesa")
     need(list(new_ids) == want, f"{tag}: tabela de ids dos normais {[hex(x) for x in new_ids]}")
-    # cadeia do soco fraco em pe: linhas, handler e o soco agachado nas linhas do soco em pe; em volta nada muda
-    rows = mem.read(CHAIN_ROWS + d, 5 * CHAIN_LEN)
+    # links novos: linhas e handlers dos golpes fracos; em volta nada muda
     was = stock.read(CHAIN_ROWS + d, 5 * CHAIN_LEN)
-    need(rows == was[:2 * CHAIN_LEN] + CHAIN_LK_ROW + was[3 * CHAIN_LEN:], f"{tag}: linhas de cadeia dos golpes fracos")
-    need([mem.r32(LP_HANDLER + d + 4 * k) for k in range((LP_HANDLER_END - LP_HANDLER) // 4)] == lp_chain_words(side),
-         f"{tag}: handler do soco fraco em pe")
-    for addr, _was, now in CROUCH_LP_ROWS:
-        need(mem.r32(addr + d - 4) == lui(A1, hi_lo(CHAIN_ROWS + d)[0])
-             and mem.r32(addr + d) == addiu(A1, A1, hi_lo(CHAIN_ROWS + d + CHAIN_LEN * now)[1]), f"{tag}: soco fraco agachado em 0x{addr:08X}")
-    crouch = [k for k in range(LP_HANDLER_END, 0x80044700, 4) if mem.r32(k + d) != stock.r32(k + d)]
-    need(crouch == [a for a, _w, _n in CROUCH_LP_ROWS], f"{tag}: handler do soco fraco agachado mudou em {[hex(k) for k in crouch]}")
+    need(mem.read(CHAIN_ROWS + d, 3 * CHAIN_LEN) == CHAIN_LK_ROW + was[CHAIN_LEN:3 * CHAIN_LEN]
+         and mem.read(CHAIN_CROUCH_LK + d, CHAIN_LEN) == was[4 * CHAIN_LEN:], f"{tag}: linhas de cadeia dos golpes fracos")
+    need([mem.r32(LINK_CODE + d + 4 * k) for k in range((LINK_CODE_END - LINK_CODE) // 4)] == link_words(side, rec.code["air_resume"]),
+         f"{tag}: handlers dos golpes fracos")
+    need(all(mem.r32(a + d) == stock.r32(a + d) for a in (LINK_CODE - 4, LINK_CODE_END, CHAIN_ROWS - 4, CHAIN_ROWS + 5 * CHAIN_LEN)),
+         f"{tag}: vizinhos dos handlers dos golpes fracos")
     # 0x304: o indice 4 aponta para a copia da Blair; o 0x22 (0x322, mesmo registro 0x5AC) continua
     need(stock.r32(bank + 4 * 4) == stock.r32(bank + 4 * 0x22) == 0x5AC, f"{tag}: indices 4 e 0x22 da Sakura nao dividem o registro 0x5AC")
     need(mem.r32(bank + 4 * 0x22) == 0x5AC and mem.r32(bank + 4 * 4) != 0x5AC, f"{tag}: indice 4 / indice 0x22 do banco")

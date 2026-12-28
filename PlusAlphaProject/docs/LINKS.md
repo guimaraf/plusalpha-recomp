@@ -1,6 +1,6 @@
 # Links de golpes: como medir, como mudar
 
-Guia para melhorar o jogo de um lutador ligando um golpe normal em outro. O primeiro caso foi a Evil Sakura (soco fraco em pé, chute fraco em pé e especial), aprovado no teste manual em 2026-12-27. A conferência dos links de um lutador importado do EX2 continua na etapa 9 do [ROTEIRO_PROXIMO_LUTADOR_EX2.md](ROTEIRO_PROXIMO_LUTADOR_EX2.md).
+Guia para melhorar o jogo de um lutador ligando um golpe normal em outro. Os primeiros casos são da Evil Sakura, aprovados no teste manual em 2026-12-27: soco fraco em pé, chute fraco em pé e Shouoken; e Shouoken em Haru-Ichiban. A conferência dos links de um lutador importado do EX2 continua na etapa 9 do [ROTEIRO_PROXIMO_LUTADOR_EX2.md](ROTEIRO_PROXIMO_LUTADOR_EX2.md).
 
 ## Os três jeitos de ligar dois golpes
 
@@ -61,9 +61,9 @@ Use o jogo oculto, com o lutador contra o Ryu, e leia os dois lados quadro a qua
 
 1. Abra o par com `tools/xc_probe.py` e `--keep-open`. Só comece quando o script disser que o jogo foi mantido aberto. Mandar comandos antes disso estraga a abertura.
 2. Marque as janelas com `set_snapshot` e leia com `read_frame_ram_range`. **São só 4 janelas de 128 bytes.** As que bastam: `+0x14C0` e `+0x1D0` de cada lutador (`0x801D4EA0`; o lado 2 soma `0x1528`).
-3. Campos: modo `+0x1512` (`0x12` normal, `0x13` especial ou super, `0x1C` tomando dano), golpe `+0x1517`, vida `+0x1514`, contador `+0x1521`, animação `+0x1D6` e quadro `+0x1DA`.
+3. Campos: modo `+0x1512` (`0x12` normal, `0x13` especial ou super, `0x1C` tomando dano, `0x14` e `0x16` **defendendo**), golpe `+0x1517`, vida `+0x1514`, contador `+0x1521`, animação `+0x1D6` e quadro `+0x1DA`.
 4. Meça cada golpe sozinho: quando encosta, quando o atacante se solta e quando o adversário sai do modo `0x1C`.
-5. Meça a sequência com **o adversário defendendo logo depois do primeiro acerto**. Se o segundo golpe tira vida mesmo assim, o combo é verdadeiro. Sem a defesa, um buraco de poucos quadros passa por combo.
+5. Meça a sequência com **o adversário defendendo logo depois do primeiro acerto**. Se o segundo golpe tira vida mesmo assim, o combo é verdadeiro. Sem a defesa, um buraco de poucos quadros passa por combo. **Olhe o modo, e não só a vida:** especial defendido também tira vida, pelo desgaste. Só vale como combo o acerto em que o adversário está no modo `0x1C`.
 6. Varie o quadro do aperto, um a um, para saber a folga do jogador.
 7. Varie a distância até o alcance máximo do primeiro golpe.
 8. Teste a continuação (especiais por força, super), o golpe no vazio, o golpe defendido e o adversário agachado.
@@ -88,19 +88,18 @@ O chute precisaria encostar até o 23. Faltavam 4 quadros, o tamanho da partida 
 
 - **Linha nova:** quadro mínimo 5, LK sem segurar para baixo, animação `0x201`, golpe 3. Dano, velocidade e tempo de dano não mudaram.
 - **Quadro mínimo 5, e não 7:** com 7 o aperto tinha 4 quadros de folga; com 5, cerca de 6. O soco acerta no quadro 2, então ele sempre aparece.
-- **Sem gastar espaço:** a rotina extra (72 bytes) não cabia, porque faltava lugar para as poses do chute forte. O overlay tinha duas cópias das mesmas duas linhas, uma para o soco em pé e outra para o agachado. O agachado passou a usar as do soco em pé, e a primeira linha que sobrou virou a do chute.
-- **Handler do soco em pé** (`0x80044618..0x8004468C`), reescrito no mesmo lugar e no mesmo tamanho: em vez de duas chamadas escritas uma a uma, um laço percorre as três linhas seguidas.
+- **Sem gastar espaço:** uma rotina extra não cabia, porque faltava lugar para as poses do chute forte. O overlay tinha duas cópias das mesmas duas linhas, e três handlers vizinhos quase iguais: soco fraco em pé, soco fraco agachado e chute fraco agachado. Agora os três dividem uma rotina (`walk`), que percorre as linhas a partir da que cada um indica. Sobrou lugar para a linha do chute e para o atalho do Haru-Ichiban, abaixo.
 - **Só a Evil Sakura:** a receita é aplicada no lado que confirmou a variante, com guarda da palavra original em cada escrita. A Sakura normal não muda.
 
 | Endereço (lado 1; lado 2 soma `0x49A00`) | Conteúdo |
 |---|---|
-| `0x800431E8` | linha LP em pé (original) |
+| `0x800431E8` | linha LK em pé (nova) |
 | `0x800431F4` | linha LP agachado (original) |
-| `0x80043200` | linha **LK em pé** (nova; era cópia da primeira) |
-| `0x8004320C` | cópia que sobrou, sem uso: 12 bytes livres |
-| `0x800446A4`, `0x800446BC` | o soco agachado passa a apontar para as duas primeiras |
+| `0x80043200` | linha LP em pé (original) |
+| `0x80043210` | linha LK agachado (veio de `0x80043218`) |
+| `0x80044618..0x8004475C` | os três handlers, a rotina comum e o atalho (`LINK_LABELS` na ferramenta) |
 
-O fim do laço é o bit 3 do endereço da linha, que só liga depois da terceira, nos dois lados. `lp_chain_words` confere isso; se as linhas mudarem de lugar, o teste tem de mudar junto.
+A rotina para na linha cujo endereço termina em 0 (máscara `0xC`), nos dois lados. `link_words` confere isso; se as linhas mudarem de lugar, o teste tem de mudar junto.
 
 ### Resultado
 
@@ -110,8 +109,8 @@ Com o Ryu defendendo depois do primeiro acerto, no protótipo:
 |---|---|
 | LP, LK | combo, 13 de 200 de vida, em todas as distâncias medidas |
 | LP, LK, Shouoken fraco, médio e forte | combo |
-| LP, LK, Shunpukyaku fraco e forte | combo |
-| LP, LK, Hadouken | combo |
+| LP, LK, Shunpukyaku, nas três forças | **não é combo**: chega cerca de 3 quadros depois de o adversário se soltar; ele pode defender |
+| LP, LK, Hadouken | **não é combo**: cerca de 8 quadros depois |
 | LP, LK, 236236 + soco | combo |
 | LP, LP, LK, Shouoken forte | combo |
 | LP, LP, LP, LK | o terceiro soco já não alcança |
@@ -124,12 +123,63 @@ Com o Ryu defendendo depois do primeiro acerto, no protótipo:
 |---|---|---|
 | LP, LK | combo | o chute não sai |
 | LP, LK, Shouoken forte | combo, 53 de 200 | o Shouoken sai, sem combo |
-| LP, LK, Shunpukyaku forte | combo, 24 de 200 | o Shunpukyaku sai, sem combo |
+| LP, LK, Shunpukyaku forte | o Shunpukyaku sai e é defendido | o Shunpukyaku sai e é defendido |
 | LP em LP, LP em LP agachado, LP agachado em LP agachado | continuam | continuam |
 
 Uma ou outra repetição do robô no lado 2 perdeu o segundo soco. Num desses casos o botão caiu 13 quadros depois do primeiro, antes do quadro 7 da animação, e a regra original recusa. Não se achou trecho interpretado nos overlays dos dois lutadores.
 
 **No teste manual do usuário:** o combo sai dos dois lados, sem dificuldade, inclusive entrando com chute forte no ar: chute forte no ar, LP, LK, Shouoken.
+
+**Correção de 2026-12-27:** a primeira versão deste documento dava Shunpukyaku e Hadouken como combo. O medidor contava a vida perdida na defesa como acerto.
+
+## Evil Sakura: Shouoken em Haru-Ichiban
+
+Pedido e aprovado no teste manual em 2026-12-27. Aqui o cancelamento **já existia** e parecia impossível.
+
+### Por que parecia impossível
+
+Quadros contados do começo do Shouoken:
+
+| Força | Acertos | Sai do chão | O Haru precisa começar até |
+|---|---|---|---|
+| fraco | 4 | 18 | nunca: o único acerto já joga o adversário para cima |
+| médio | 9, 14, 18, 22, 27 | 32 | antes do 27 |
+| forte | 10, 14, 18, 22, 26, 30 | 34 | antes do 30 |
+
+O último acerto lança o adversário. Se o Haru começa depois dele, ainda no chão, ele sai, gasta a barra e erra. O comando `214214 + chute`, começado logo depois do Shouoken forte, termina assim:
+
+| Quadros por direção | O Haru começa em | Resultado |
+|---|---|---|
+| 2 e 3 | 17 e 21 | combo |
+| 4 | 29 | no limite |
+| 5 | 33 | sai e erra |
+| 6 | não sai | nada |
+
+### O que mudou
+
+Durante o Shouoken médio ou forte, **`214 + chute` vale como o Haru-Ichiban**. O Shunpukyaku já era recusado nesse momento, então o comando estava livre. As condições:
+
+- o Shouoken acertou (a permissão do motor, com limite `0xF`);
+- ainda falta o último acerto: quadro da animação menor que 18 no médio e 20 no forte;
+- há uma barra (`0x32`). O próprio Shouoken dá barra ao sair e ao acertar, e isso conta.
+
+O comando completo continua igual, e fora do Shouoken `214 + chute` é o Shunpukyaku.
+
+O teste (`haru_cmd`) lê o comando em todos os quadros, no registro livre `+0x136C`, depois do teste do Shakunetsu. As condições vêm depois (`haru_go`), e o começo do golpe é o do próprio jogo (`0x80044A84`).
+
+### Resultado, na build compilada
+
+| Sequência | Resultado |
+|---|---|
+| Shouoken médio e forte, `214 + chute` com 3, 5 e 7 quadros por direção | 6 acertos do Haru, em combo |
+| LP, LK, Shouoken forte, `214 + chute` | combo, 71 de 200, também nas distâncias 180 e 240 |
+| LP, LP, LK, Shouoken forte, `214 + chute` | combo, 72 de 200 |
+| Shouoken fraco, `214 + chute` | o Haru não sai e a barra não é gasta |
+| `214 + chute` parado | Shunpukyaku |
+| Evil Sakura no lado 2: LP, LK, Shouoken forte ou só o médio, `214 + chute` | mesmos resultados |
+| Sakura normal: Shouoken forte, `214 + chute` | nada muda: só o Shouoken |
+
+**A lição para os próximos:** antes de criar um cancelamento, veja se ele já existe e se o comando cabe na janela. Compare o quadro em que o comando termina, em velocidade de mão, com o último quadro que ainda combina.
 
 ## Roteiro para o próximo lutador
 
@@ -137,10 +187,10 @@ Uma ou outra repetição do robô no lado 2 perdeu o segundo soco. Num desses ca
 2. Meça os golpes e faça a conta dos quadros que faltam.
 3. Veja se o segundo golpe já cancela em especial. Se não cancela, a cadeia sozinha não completa o combo.
 4. Ache o handler do primeiro golpe na tabela de 18 ponteiros e as chamadas a `0x8015D584`.
-5. Faça o protótipo na RAM e repita as medições da seção "Como medir".
-6. Ache o espaço, nesta ordem: linha repetida, handler reescrito no mesmo tamanho, área livre da receita.
-7. Passe para a receita, com guarda da palavra original. Rode o `header` da ferramenta e `python aot/gen_profile.py`, para o código novo ser compilado. `test_xc_variant_images.py` guarda o número de escritas da Evil Sakura.
-8. Escreva os testes: a cadeia nova sai, as antigas ficam iguais, e o personagem original não muda. Molde: `test_standing_light_punch_chains_into_standing_light_kick` e `test_light_punch_chains_stay_as_in_the_original`, em `tools/tests/test_evil_sakura_recipe.py`, que rodam a `0x8015D584` real do executável.
+5. Faça o protótipo na RAM (linhas e tabelas; instrução trocada na RAM é ignorada, porque roda a versão compilada) e repita as medições da seção "Como medir".
+6. Ache o espaço, nesta ordem: linha repetida, handlers iguais que podem dividir uma rotina, handler reescrito no mesmo tamanho, área livre da receita.
+7. Passe para a receita, com guarda da palavra original. Rode o `header` da ferramenta e `python aot/gen_profile.py`, para o código novo ser compilado. Rotina alcançada só por `j`, e o destino de um salto para o meio de código do jogo, precisam de entrada em `EXTRA_ENTRIES` (`tools/xc_variant_images.py`); senão rodam no interpretador. `test_xc_variant_images.py` guarda o número de escritas da Evil Sakura.
+8. Escreva os testes: a cadeia nova sai, as antigas ficam iguais, e o personagem original não muda. Molde: `test_standing_light_punch_chains_into_standing_light_kick` e `test_original_light_chains_stay_as_on_the_disc`, em `tools/tests/test_evil_sakura_recipe.py`, que rodam a `0x8015D584` real do executável.
 9. Compile, meça de novo nos dois lados e entregue o jogo aberto para o teste manual.
 
 **Lutador original do disco:** ainda não há receita que mude um deles. As variantes só existem no Versus offline. Mudar um personagem original exige decidir antes se vale para Arcade, para a CPU e para o online, em que os dois lados precisam ter a mesma mudança.
