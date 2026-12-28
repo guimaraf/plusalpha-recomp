@@ -5,6 +5,8 @@
 *.md text eol=lf
 *.toml text eol=lf
 *.txt text eol=lf
+AppRun text eol=lf
+*.desktop text eol=lf
 
 # Preserve immutable diagnostic evidence hashes across platforms
 /PlusAlphaProject/captures/input-response-*/capture.json -text

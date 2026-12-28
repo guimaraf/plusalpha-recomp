@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Linux x86_64 do port, dentro da distro WSL dedicada `plusalpha-build` (docs/LINUX.md).
+# Build Linux x86_64 do port, dentro da distro WSL dedicada `plusalpha-build` (docs/LINUX_BUILD.md).
 #
 # Le os fontes direto da pasta do projeto e reaproveita o C ja gerado no Windows (EXE e overlays de
 # uma build aprovada; BIOS de psxrecomp/generated): nada e gerado aqui, e o disco do jogo nao e lido. Os objetos ficam no disco da distro
@@ -46,7 +46,10 @@ mkdir -p "$BUILD"
 echo "Fontes gerados: $FROM"
 echo "Build: $BUILD (diagnostico $TOOLS)"
 
+# LEGACY liga na libGL.so.1, que toda area de trabalho tem. O padrao (GLVND) liga na libOpenGL.so.0, que falta em
+# instalacoes comuns do Debian e do Ubuntu, e o jogo nem abre.
 cmake -S "$PROJECT" -B "$BUILD" -G Ninja \
+    -DOpenGL_GL_PREFERENCE=LEGACY \
     -DCMAKE_BUILD_TYPE=Release -DPSX_DEBUG_TOOLS=$TOOLS -DPSX_SETUP_WIZARD=OFF \
     -DBUILD_DECOUPLED_LAUNCHER=OFF -DPSX_NETPLAY=ON -DPSX_RECOMP_UI=ON -DRNET_ENABLE_ICE=ON \
     -DPSX_SDL_BACKEND=SDL3 -DPSX_GAME_VERSION="$(tr -d '[:space:]' <"$PROJECT/VERSION")" \

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Starts Ex Plus Alpha from the AppImage (built by tools/package_linux.sh; see docs/LINUX_BUILD.md).
+#
+# The AppImage is a read-only mount, and the runtime keeps everything (settings, memory cards, save states,
+# mods, BIOS and disc paths) beside the program. So the game folder is a writable one in the player's home, and the
+# files the package owns are copied there again whenever the package changes. Player files are never touched.
+set -eu
+
+HERE="$(dirname "$(readlink -f "$0")")"
+PAYLOAD="$HERE/usr/share/ex-plus-alpha"
+if [ -n "${EXPLUSALPHA_HOME:-}" ]; then
+    GAME_DIR="$EXPLUSALPHA_HOME"
+    case "$GAME_DIR" in
+        /*) ;;
+        *) echo "Ex Plus Alpha: EXPLUSALPHA_HOME must be an absolute path: $GAME_DIR" >&2; exit 1 ;;
+    esac
+    # Updates replace files here, so never take over a folder that something else filled (a Windows copy of the game, say).
+    if [ ! -e "$GAME_DIR/.ex-plus-alpha-linux" ] && [ -n "$(ls -A "$GAME_DIR" 2>/dev/null || true)" ]; then
+        echo "Ex Plus Alpha: EXPLUSALPHA_HOME must be an empty folder or one this game already uses: $GAME_DIR" >&2
+        exit 1
+    fi
+else
+    case "${XDG_DATA_HOME:-}" in
+        /*) GAME_DIR="$XDG_DATA_HOME/ex-plus-alpha" ;;
+        *) GAME_DIR="${HOME:?}/.local/share/ex-plus-alpha" ;;       # unset or relative: the XDG default
+    esac
+fi
+
+mkdir -p "$GAME_DIR/mods/bundled"
+: >"$GAME_DIR/.ex-plus-alpha-linux"
+if ! cmp -s "$PAYLOAD/package-id.txt" "$GAME_DIR/package-id.txt"; then
+    # First, so that an interrupted copy is repeated on the next start, whatever the version.
+    rm -f "$GAME_DIR/package-id.txt"
+    # Only the catalog that ships with the game; the player's own mods live in the other folders of mods/.
+    find "$GAME_DIR/mods/bundled" -mindepth 1 -delete
+    for item in game.toml sfexp.png psx_game_version.txt assets mods; do
+        cp -R "$PAYLOAD/$item" "$GAME_DIR/"
+    done
+    cp "$PAYLOAD/package-id.txt" "$GAME_DIR/package-id.txt"
+fi
+
+# The runtime takes the folder of $APPIMAGE as the game folder. The launcher's file browser starts beside the
+# real AppImage.
+[ -z "${APPIMAGE:-}" ] || export RECOMP_APPIMAGE_PATH="$APPIMAGE"
+export APPIMAGE="$GAME_DIR/exPlusAlpha.AppImage"
+# The runtime writes its run report to the current folder: keep it out of the player's Downloads. With arguments the
+# folder stays as it was, because a path given there may be relative to it.
+[ $# -gt 0 ] || cd "$GAME_DIR"
+exec "$HERE/usr/bin/exPlusAlpha" "$@"

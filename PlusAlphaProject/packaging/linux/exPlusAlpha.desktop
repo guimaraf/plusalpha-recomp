@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ex Plus Alpha
+Comment=Street Fighter EX Plus Alpha, native PC port
+Exec=exPlusAlpha
+Icon=exPlusAlpha
+Terminal=false
+Categories=Game;ArcadeGame;
