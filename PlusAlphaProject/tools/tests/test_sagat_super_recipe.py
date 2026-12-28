@@ -930,11 +930,13 @@ class StormBehavior(unittest.TestCase):
             self.assertIn(RECS[1], {r for _t, r in held}, order)
             self.assertTrue(eng.dead_at is None or eng.dead_at > eng.released, order)         # a bola nao morreu enquanto segurava
             self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0, order)                        # a soltura nao usa o sinal do dono (teleportaria a bola)
-            # enquanto segura: o handler so desenha a esfera 3D com +7 != 0 e o raio de acerto e o da mao (STORM_HOLD_RADIUS)
-            self.assertTrue(all(s[1] == 1 and s[2] == U.STORM_HOLD_RADIUS for s in eng.hit_state if s[0] < eng.released), (order, eng.hit_state))
-            # no voo: o raio volta ao da linha (0x20), +7 continua 1, a velocidade e a da linha e o quadro do sprite e 0
-            self.assertTrue(all(s[1] == 1 and s[2] == 0x20 for s in eng.hit_state if s[0] >= eng.released), (order, eng.hit_state))
-            self.assertEqual(sim.rd(0x80300000 + 0x40, 4), 0x7A0, order)
+            # enquanto segura: o handler so desenha a esfera 3D com +7 != 0 e a bola cresce de 0x20 ate STORM_HOLD_RADIUS
+            sizes = [s[2] for s in eng.hit_state if s[0] < eng.released]
+            self.assertTrue(all(s[1] == 1 for s in eng.hit_state if s[0] < eng.released), (order, eng.hit_state))
+            self.assertEqual((sizes, set(sizes[3:])), (sorted(sizes), {U.STORM_HOLD_RADIUS}), order)
+            # no voo: o tamanho e a velocidade do EX2, +7 continua 1 e o quadro do sprite e 0
+            self.assertTrue(all(s[1] == 1 and s[2] == U.STORM_FLY_RADIUS for s in eng.hit_state if s[0] >= eng.released), (order, eng.hit_state))
+            self.assertEqual(sim.rd(0x80300000 + 0x40, 4), U.STORM_FLY_SPEED, order)
             self.assertEqual(sim.rd(0x80300000 + 0xB6, 2), 0, order)
             flight = [h for h in eng.hits if h[0] >= eng.released]
             self.assertEqual(flight[0][1], BALL_LINE_REC, order)                           # o voo parte do registro da linha (o do Ryu) ...
@@ -977,23 +979,100 @@ class StormBehavior(unittest.TestCase):
         self.assertEqual(sim.rd(FIGHTER + 0x13A0, 4), 0)                                   # sem o sinal: a soltura e da propria rotina
         self.assertEqual(sim.rb(0x80300000 + 7), 1)
 
-    def test_the_release_keeps_the_balls_position_and_does_not_teleport_it_to_the_rys_muzzle(self):
-        """O ramo de soltura do handler (0x8004BF6C) poria a bola 0x170 a frente do dono e em y = dono - 0x130; a rotina do Storm solta
-        a bola de onde ela esta (a mao, onde segurava o adversario): nao grava x, y nem z do objeto, so +7, +5, +0x40 e o raio."""
-        for order in ("obj_then_hit", "hit_then_obj"):
-            eng = BallEngine(0x80300000, order=order)
-            mark = {}
+    BONES = {U.BONE_HAND_A: (100, -300, -40), U.BONE_HAND_B: (141, -340, 20), U.BONE_CHEST: (90, -420, 6)}
 
-            def hand(t, sim, state, mark=mark, eng=eng):
-                if sim.rb(0x80300000 + 4) and not mark.get("p"):
-                    for off, v in ((0x12, 0x9A3), (0x16, (-0x1A5) & 0xFFFF), (0x1A, 0x31)):          # a "mao" (o motor do jogo a poria aqui)
-                        sim.poke(0x80300000 + off, 2, v)
-                    mark["p"] = True
-            sim, _log, _bars = self.storm_run(engine=eng, on_tick=hand)
-            self.assertIsNotNone(eng.released, order)
-            self.assertEqual([sim.rd(0x80300000 + o, 2) for o in (0x12, 0x16, 0x1A)], [0x9A3, (-0x1A5) & 0xFFFF, 0x31], order)
-        stores = {e[1] for e in sim.events if e[0] == "st"}
-        self.assertTrue({0x80300000 + o for o in (0x12, 0x16, 0x1A, 0x10, 0x18)}.isdisjoint(stores))
+    def bones(self, sim, t=0):
+        """Os ossos 7, 11 e 3 do Sagat (s32 x, y, z), andando com o tempo para que uma bola parada apareca."""
+        for off, p in self.BONES.items():
+            for k, v in enumerate(p):
+                sim.poke(FIGHTER + off + 4 * k, 4, (v + t * (k + 1)) & 0xFFFFFFFF)
+
+    def test_the_held_ball_is_between_the_hands_in_every_frame_even_during_the_hit_pause(self):
+        """O defeito de 2026-12-27: a cada acerto a bola parava e a mao subia sem ela (uma magia no chao e outra no alto)."""
+        eng = BallEngine(0x80300000)
+        seen, prev = [], {}
+
+        def tick(t, sim, state):
+            o = 0x80300000
+            if prev and sim.rb(FIGHTER + 5) == 6 and eng.released is None and prev["live"]:
+                got = [sim.rd(o + k, 2) for k in (0x12, 0x16, 0x1A)]
+                seen.append((prev["stage"], got == [v & 0xFFFF for v in prev["mid"]]))
+            self.bones(sim, t)
+            a, b = self.BONES[U.BONE_HAND_A], self.BONES[U.BONE_HAND_B]
+            prev.update(mid=[(x + y + 2 * t * (k + 1)) >> 1 for k, (x, y) in enumerate(zip(a, b))], stage=sim.rb(o + 4),
+                        live=sim.rb(o + 4) in (1, 2, 3, 4))
+        self.storm_run(engine=eng, on_tick=tick)
+        self.assertTrue(seen and all(ok for _s, ok in seen), seen)
+        self.assertEqual({s for s, _ok in seen}, {1, 4})                                  # nos voos parados e nas pausas de acerto
+
+    def test_the_release_starts_the_flight_ahead_of_the_chest_at_the_hands_height_like_the_ex2(self):
+        for vx, vz in ((-0x1A0000, 0), (0x1A0000, 0), (-0x120000, 0x90000)):
+            eng = BallEngine(0x80300000)
+            snap = {}
+
+            def tick(t, sim, state, snap=snap, eng=eng):
+                self.bones(sim)
+                sim.poke(0x80300000 + 0x28, 4, vx & 0xFFFFFFFF)                             # o que o F_VEL (stub) deixaria
+                sim.poke(0x80300000 + 0x30, 4, vz & 0xFFFFFFFF)
+                if eng.released is not None and not snap:
+                    snap.update({k: sim.rd(0x80300000 + o, n) for k, (o, n) in
+                                 {"x": (0x10, 4), "y": (0x16, 2), "z": (0x18, 4), "speed": (0x40, 4), "r": (0x10C0, 1)}.items()})
+            self.storm_run(engine=eng, on_tick=tick)
+            cx, _cy, cz = self.BONES[U.BONE_CHEST]
+            self.assertEqual(snap["x"], ((cx << 16) - 11 * vx) & 0xFFFFFFFF)                 # a posicao anda contra o sinal de +0x28
+            self.assertEqual(snap["z"], ((cz << 16) - 11 * vz) & 0xFFFFFFFF)
+            self.assertEqual(snap["y"], self.BONES[U.BONE_HAND_A][1] & 0xFFFF)
+            self.assertEqual((snap["speed"], snap["r"]), (U.STORM_FLY_SPEED, U.STORM_FLY_RADIUS))
+
+    def held_opponent(self, x, y=-200, mode=0x1C, react=0x18):
+        """[(quadro, x, y, vy)] do adversario, que so a rotina do Storm move aqui; a bola fica em x = 120."""
+        rows = []
+
+        def tick(t, sim, state):
+            self.bones(sim)
+            sim.poke(FIGHTER + 0x68, 4, OTHER)
+            sim.poke(OTHER + 0x1512, 1, mode)
+            sim.poke(OTHER + 0x1517, 1, react)
+            if sim.rb(FIGHTER + 5) != 6:
+                sim.poke(OTHER + 0x12, 2, x & 0xFFFF)
+                sim.poke(OTHER + 0x16, 2, y & 0xFFFF)
+                sim.poke(OTHER + 0x2C, 4, 0x180000)
+            else:
+                s = lambda v: v - 0x10000 if v & 0x8000 else v
+                rows.append((state["frame"], s(sim.rd(OTHER + 0x12, 2)), s(sim.rd(OTHER + 0x16, 2)), sim.rd(OTHER + 0x2C, 4)))
+        self.storm_run(ticks=300, engine=BallEngine(0x80300000), on_tick=tick)
+        return rows
+
+    def test_the_held_opponent_stays_within_reach_and_then_waits_at_the_height_of_the_flying_ball(self):
+        for x, want in ((900, 120 + U.STORM_HOLD_DIST), (-900, 120 - U.STORM_HOLD_DIST), (300, 300), (-60, -60)):
+            rows = self.held_opponent(x)
+            self.assertEqual({r[1] for r in rows if 12 < r[0] < U.STORM_HOLD_END}, {want}, x)
+            self.assertEqual({r[2] for r in rows if r[0] < U.STORM_HOLD_END}, {-200})       # a altura e a dos acertos ate o fim deles
+            ys = [r[2] for r in rows if r[0] > U.STORM_HOLD_END + 2]
+            self.assertEqual(ys, sorted(ys))                                               # so desce, sem saltos
+            self.assertTrue(U.STORM_FLY_Y - 40 <= ys[-1] <= U.STORM_FLY_Y, ys)
+            self.assertLessEqual(max(b - a for a, b in zip(ys, ys[1:])), 16)
+            self.assertEqual(rows[-1][3], 0)
+
+    def test_an_opponent_that_is_not_held_is_never_moved(self):
+        for kw in (dict(mode=0x1B), dict(mode=0), dict(react=0x0A, x=300), dict(y=0, x=300)):
+            rows = self.held_opponent(**{"x": 900, **kw})
+            self.assertEqual({(r[1], r[2]) for r in rows}, {(kw.get("x", 900), kw.get("y", -200))}, kw)
+
+    def test_the_charge_runs_slower_until_the_last_hit_and_then_at_full_speed(self):
+        frames = []
+        self.storm_run(on_tick=lambda t, sim, state: frames.append(state["frame"]) if sim.rb(FIGHTER + 5) == 6 else None)
+        slow = [f for f in frames if f < U.STORM_SLOW_END]
+        self.assertAlmostEqual(len(slow), U.STORM_SLOW_END * 8 / U.STORM_SLOW, delta=2)
+        fast = [f for f in frames if f >= U.STORM_SLOW_END]
+        self.assertEqual(fast, list(range(fast[0], fast[0] + len(fast))))
+
+    def test_the_hand_does_not_hit_while_it_winds_up_behind_the_body(self):
+        eng = BallEngine(0x80300000)
+        marks = {}
+        self.storm_run(engine=eng, on_tick=lambda t, sim, state: marks.setdefault(eng.tick, (state["frame"], sim.rb(FIGHTER + 5))))
+        late = [t for t, _r in eng.hits if t < eng.released and marks[t][1] == 6 and marks[t][0] > U.STORM_HOLD_END + 1]
+        self.assertEqual(late, [])
 
     def test_a_ball_in_the_fade_or_end_stage_is_left_alone_by_the_hold(self):
         for stage in (5, 6):
@@ -1135,7 +1214,7 @@ class StormPure(unittest.TestCase):
             self.assertEqual(rec.ranges["storm"][0], b)
             self.assertEqual(rec.ranges["storm"][1], rec.end3)
             self.assertLessEqual(rec.end3, U.AREA3_END + d)
-            self.assertGreater(U.AREA3_END + d - rec.end3, 0x1000)                         # sobra o grosso da faixa
+            self.assertGreater(U.AREA3_END + d - rec.end3, 0xC00)                         # sobra o grosso da faixa
             self.assertEqual(U.static_problems(rec), [])
         self.assertEqual(U.AREA3_END, U.DEAD_LO)                                           # a faixa termina onde comeca a area morta do Evil
 

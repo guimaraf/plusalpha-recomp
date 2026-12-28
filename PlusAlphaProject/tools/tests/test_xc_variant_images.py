@@ -25,7 +25,7 @@ class HeaderParsing(unittest.TestCase):
         self.assertEqual(H["throw"]["sg_patches_side1"][0], [0x80043408, 0x8004C860, 0x800479B0])
         self.assertEqual(len(H["special"]["sp_block_side2"]), 910)
         self.assertEqual(H["super"]["su_area2_side1"][:3], [0x80046C20, 588, 0x80047970])
-        self.assertEqual(len(H["super"]["su_block3_side2"]), 449)
+        self.assertEqual(len(H["super"]["su_block3_side2"]), 556)
         self.assertEqual(len(H["voice"]["sv_block_side1"]), 70)
         self.assertEqual(H["voice"]["SV_DATA_OFF"], 0x120)
         self.assertEqual(len(H["es"]["es_ops_side1"]), 540)

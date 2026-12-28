@@ -65,6 +65,7 @@ Regras da conversao:
    da reacao 0x58. Os chutes 1 (0x4B/0x4E, reacao 0x0A, b3 0x96, b5 6; o b3 muda depois na regra 14) e 3 (0x4D/0x50, reacao 0x0E, b3 0xF6, b5 8) saem so
    com as regras 4 e 11 (as tabelas de chao sao identicas e a de ar tem o mesmo valor por indice; 0x96 e 0xF6 nao casam com a
    regra 11). Espelhada em ex2_fighter.c.
+15. Tiger Storm, voo da bola (FLIGHT_SLOTS/FLIGHT_RECORDS): os slots 29..34 recebem o 0x0C do EX2 (cinco vezes) e o 0x0D, com o b1 do slot.
 13. Tiger Storm, bola na mao (HOLD_RECORDS: o 0x0B do EX2, o registro que o objeto final do EX2 usa enquanto segura o adversario:
    reacao 0x0E, flags 0x3815). Citado por indice pelo codigo do Storm (sagat_super_recipe.py, HOLD_REC) e por nenhuma entrada da
    secao 7. Recebe DOIS slots livres consecutivos (o primeiro par livre em ordem crescente, depois de tudo o que as regras 3, 6, 7, 8,
@@ -117,6 +118,11 @@ THROW_REACTIONS = {0x56: 0x45}
 # roteiro ficam de fora (nao implementados).
 # Tiger Storm, bola na mao (regra 13): o registro 0x0B do EX2 (o objeto final o usa enquanto segura; o 0x0C e o 0x0D sao o voo e o fim).
 HOLD_RECORDS = (0x0B,)
+# Tiger Storm, voo da bola (regra 15): o projetil tipo 6 usa seis registros seguidos do slot, um por acerto (29..34, os do Shinku-Hado do
+# Ryu; so as animacoes 0x307 e 0x313 dele, que o Sagat nao usa, tambem os citam). Recebem os do EX2: o 0x0C nos cinco primeiros (reacao 0x0E: leva o adversario junto, e o bit 0x1000
+# das flags o acerta em qualquer altura do lancamento) e o 0x0D no ultimo (reacao 0x15: arremessa longe). O dano (b1) continua o do slot.
+FLIGHT_SLOTS = (29, 30, 31, 32, 33, 34)
+FLIGHT_RECORDS = (0x0C, 0x0C, 0x0C, 0x0C, 0x0C, 0x0D)
 STORM_RECORDS = (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 STORM_K2_RECORDS = (0x4C, 0x4F)
 STORM_K2_REACTION, STORM_K2_HI, STORM_K2_B5 = 0x0E, 0x4, 0x08
@@ -129,7 +135,7 @@ STORM_K1_LO = 0x0
 class Rules:
     """O que e proprio de um par (lutador do EX2, slot): os registros que o codigo dos golpes cita por indice e os ajustes.
 
-    throw: regra 7 (com `throw_reactions`); cannon: regra 9; hold: regra 13; k2 e k1: regras 12 e 14.
+    throw: regra 7 (com `throw_reactions`); cannon: regra 9; hold: regras 13 e 15; k2 e k1: regras 12 e 14.
     own: o lutador troca todos os golpes do slot; as secoes 6 e 7 sao as dele (build_own_hits), sem alocar vagas."""
 
     def __init__(self, throw=(), throw_reactions=None, cannon=(), hold=(), k2=(), k1=(), own=False):
@@ -448,6 +454,15 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
             sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = translate_record(rec)
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
+    if rules.hold:                                                        # regra 15: os seis do voo, com o dano que o slot ja tinha
+        given = set(rec_map.values()) | set(throw_extra.values()) | set(cannon_extra.values()) | {i + k for i in hold_map.values() for k in (0, 1)}
+        if given & set(FLIGHT_SLOTS):
+            raise HitError(f"regra 15: slots {sorted(given & set(FLIGHT_SLOTS))} do voo ja distribuidos")
+        for src, dst in zip(FLIGHT_RECORDS, FLIGHT_SLOTS):
+            o = REC_OFF + REC_SIZE * dst
+            rec = bytearray(translate_record(e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]))
+            rec[1] = s6[o + 1]
+            sec6[o:o + REC_SIZE] = rec
     for src, dst in atk_map.items():
         sec6[ATK_OFF + SPHERE_SIZE * dst:ATK_OFF + SPHERE_SIZE * (dst + 1)] = \
             e6[ATK_OFF + SPHERE_SIZE * src:ATK_OFF + SPHERE_SIZE * (src + 1)]

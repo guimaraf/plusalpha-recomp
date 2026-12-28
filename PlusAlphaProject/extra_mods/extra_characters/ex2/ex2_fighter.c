@@ -1116,6 +1116,13 @@ static uint8_t* ball_sprite_section(const uint8_t* sec, uint32_t n, const uint8_
 #define H_STORM_K1_A          0x4Bu
 #define H_STORM_K1_B          0x4Eu
 #define H_STORM_K1_LO         0x0u
+/* the Tiger Storm's flying ball (ex2_hits rule 15): the type 6 projectile takes six consecutive records, one per hit (Ryu's Shinku-Hadou-Ken
+ * ones; only his animations 0x307 and 0x313, unused by Sagat, also cite them). They get the EX2's: 0x0C five times (carries the opponent along and hits him at any height)
+ * and 0x0D last (throws him far). The damage level stays the slot's. */
+#define H_FLIGHT_SLOT         29u
+#define H_FLIGHT_HITS         6u
+#define H_FLIGHT_REC          0x0Cu
+#define H_FLIGHT_LAST         0x0Du
 
 /* EX2 damage level 0x20..0x3F -> alpha damage row (see B1_MAP in ex2_hits.py) */
 static const uint8_t k_b1_map[32] = {
@@ -1385,6 +1392,14 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
             memcpy(d, e6 + H_REC_OFF + hold_recs[k] * H_REC_SIZE, H_REC_SIZE);
             if (!hit_translate(d, 0, 0, 0)) bad = 1;
         }
+    }
+    for (uint32_t k = 0; hold_recs && k < H_FLIGHT_HITS; ++k) {                      /* rule 15 */
+        const uint32_t slot = H_FLIGHT_SLOT + k, src = k + 1u < H_FLIGHT_HITS ? H_FLIGHT_REC : H_FLIGHT_LAST;
+        uint8_t* d = sec6->p + H_REC_OFF + slot * H_REC_SIZE;
+        if (taken[slot]) bad = 1;
+        memcpy(d, e6 + H_REC_OFF + src * H_REC_SIZE, H_REC_SIZE);
+        if (!hit_translate(d, 0, 0, 0)) bad = 1;
+        d[1] = s6[H_REC_OFF + slot * H_REC_SIZE + 1u];
     }
 
     if (bad) { free(te); return 0; }

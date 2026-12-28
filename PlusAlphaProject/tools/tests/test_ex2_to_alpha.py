@@ -413,7 +413,7 @@ class RealSagat(unittest.TestCase):
                 ur |= a
                 ua |= b
                 ub |= c
-            for i in ur:
+            for i in ur - set(H.FLIGHT_SLOTS):                                    # os do voo do Tiger Storm: regra 15
                 self.assertEqual(n6[0xA0 + 32 * i:0xA0 + 32 * i + 32], r6[0xA0 + 32 * i:0xA0 + 32 * i + 32], i)
             for i in ua:
                 self.assertEqual(n6[0x20A0 + 8 * i:0x20A0 + 8 * i + 8], r6[0x20A0 + 8 * i:0x20A0 + 8 * i + 8], i)
@@ -702,7 +702,7 @@ class RealSagat(unittest.TestCase):
         self.assertGreater(113, max(g1["registros_arremesso"].values()))
         self.assertGreater(113, g1["registros_cannon"][9])
         diff = [i for i in range(256) if s6_with[0xA0 + 32 * i:0xA0 + 32 * i + 32] != s6_without[0xA0 + 32 * i:0xA0 + 32 * i + 32]]
-        self.assertEqual(diff, [113, 114])                                         # so os dois slots do par mudam
+        self.assertEqual(diff, [*H.FLIGHT_SLOTS, 113, 114])                        # so o par e os seis do voo (regra 15)
         e6 = X.split_sections(self.sag)[0]
         raw = self.sag[e6[0] + 0xA0 + 32 * 0x0B:e6[0] + 0xA0 + 32 * 0x0C]
         want = H.translate_record(raw)
@@ -710,6 +710,20 @@ class RealSagat(unittest.TestCase):
             self.assertEqual(s6_with[0xA0 + 32 * k:0xA0 + 32 * k + 32], want)
         self.assertEqual((want[0], struct.unpack_from("<H", want, 0xC)[0]), (0x0E, 0x3815))   # reacao 0x0E, flags do EX2 (bit 0x800 ligado)
         self.assertEqual(want[3], raw[3])                                          # a forca e a do EX2 (o motor de reacao e o mesmo)
+
+    def test_rule_15_the_flying_ball_uses_the_ex2_records_with_the_slots_damage(self):
+        key = (0x16, 0x0C)
+        _s0, _p, red, info = A.build_bank(self.ryu, self.sag, A.MAPPINGS[key], A.SPLITS.get(key), A.EXTRA_ALIASES.get(key))
+        s6, _s7, _g = H.build_hits(self.ryu, self.sag, A.MAPPINGS[key], info, red)
+        old = F.sections(self.ryu)[6] + 0xA0
+        e6 = X.split_sections(self.sag)[0][0] + 0xA0
+        self.assertEqual((H.FLIGHT_SLOTS, H.FLIGHT_RECORDS), (tuple(range(29, 35)), (0x0C,) * 5 + (0x0D,)))
+        for slot, src in zip(H.FLIGHT_SLOTS, H.FLIGHT_RECORDS):
+            got = s6[0xA0 + 32 * slot:0xA0 + 32 * slot + 32]
+            want = H.translate_record(self.sag[e6 + 32 * src:e6 + 32 * src + 32])
+            self.assertEqual((got[0], got[2:]), (want[0], want[2:]), slot)
+            self.assertEqual(got[1], self.ryu[old + 32 * slot + 1], slot)                 # o dano continua o do slot
+            self.assertTrue(got[0xD] & 0x10, slot)                                        # acerta o adversario em qualquer altura
 
     def test_translated_reactions_and_damage_exist_in_alpha(self):
         pac, info = self.built[0]

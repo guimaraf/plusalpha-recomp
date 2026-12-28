@@ -79,21 +79,20 @@ por lado do overlay (um Sagat por lado). +0x17B2/+0x17B4 (Raid: 1, a cada quadro
     resto. Animacoes 0x332 (id servido 0x34F: tres chutes, 3 acertos de juggle) e 0x336 (0x352: o final); vozes 3, 0xA, 9, 0xB,
     8 nos mesmos quadros do EX2. Barra: no quadro 5, `gb_pay` duas vezes (-100 com piso, so fora do modo 5) e o flash tipo 8
     (debita os 50 finais: 150 -> 0, como o EX2). O FINAL e o projetil tipo 6 do Shinku-Hado do Ryu (handler 0x8004BB38, com o
-    sprite e os 8 registros do Ryu), criado no INICIO da 0x352 (subestado 5) com `+0x13A0 = 0` (o estagio 1 segue a mao: ponto
-    medio dos ossos em dono+0x784/+0xA84) e ligado a acertar enquanto segura (`+0x10C1 |= 2`): o adversario que cai sobre a bola
+    sprite do Ryu), criado no INICIO da 0x352 (subestado 5) com `+0x13A0 = 0`, posto pela rotina entre as maos (ossos 7 e 11) em
+    todo quadro, tambem na pausa dos acertos, e ligado a acertar enquanto segura (`+0x10C1 |= 2`): o adversario que cai sobre a bola
     leva varios acertos com o registro de SEGURAR (HOLD_REC = o 0x0B do EX2, regra 13 de ex2_hits.py; reacao 0x0E, flags 0x3815).
     A cada quadro ate STORM_FIRE (`sm_hold`, objeto nos estagios 1..4) a rotina grava `+7 = 1` (SO com `+7 != 0` o handler,
     0x8004BCDC..0x8004BD04, desenha a esfera 3D e as fagulhas: 0x8014F518/0x8014FE30; o init deixa `+7 = 0` e so o brilho 2D
-    aparecia na mao) e o raio `+0x10C0 = STORM_HOLD_RADIUS` (raio de acerto e, +0x34, meia largura do brilho 2D), devolve `+5 = 0`
-    ao objeto que saiu da pausa de acerto (o estagio 1 com `+5 = 1` o poria a voar), mantem `+0xA` em HOLD_LIFE (o acerto o
+    aparecia na mao) e o raio `+0x10C0`, que cresce ate STORM_HOLD_RADIUS (raio de acerto e, +0x34, meia largura do brilho 2D), deixa
+    o estagio 1 em `+5 = 1` com velocidade zero (com `+5 = 0` o handler o poria na ponta da mao do Ryu), mantem `+0xA` em HOLD_LIFE (o acerto o
     desconta e, a zero, o objeto acabaria) e regrava `+0x72` com o registro de segurar (o fim da pausa soma 1; o par de slots tem
     o mesmo registro). No quadro 0x39 (`sm_fix`) o objeto e solto SEM o sinal `+0x13A0` do dono: o ramo de soltura do handler
-    (0x8004BF6C..0x8004BFF8) teleportaria a bola para a boca do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos) e ela passaria por
-    cima do adversario suspenso a frente da mao. `sm_fix` faz o resto do ramo no lugar: `+4 = 1`, `+5 = 1`, `+7 = 1`, bits 1 e 2 de
+    (0x8004BF6C..0x8004BFF8) poria a bola na boca do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos). `sm_fix` faz o resto do ramo no lugar: `+4 = 1`, `+5 = 1`, `+7 = 1`, bits 1 e 2 de
     +0x10C1, 6 acertos fixos (`+0xA = 6`), `+0x72` = registro inicial do voo (o da linha do tipo 6: o do Ryu), `+8` = vida da linha,
-    `+0x10C0` = raio da linha, F_ZERO, `+0xB6 = 0`, `+0x40` = velocidade da linha e F_VEL (rumo `+0x52` herdado do dono): a bola parte da
-    mao, na altura dela, e voa na horizontal; ninguem cria um segundo objeto. Se o Sagat e interrompido, o proprio objeto acaba (o
-    estagio 1 confere `+0x1512 == 0x13` do dono); se o golpe termina sem soltar, a rotina o encerra. SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
+    `+0x10C0` = STORM_FLY_RADIUS, F_ZERO, `+0xB6 = 0`, `+0x40` = STORM_FLY_SPEED e F_VEL (rumo `+0x52` herdado do dono): a bola parte a
+    frente do peito, na altura da mao, como no EX2, e voa na horizontal; ninguem cria um segundo objeto. Se o Sagat e interrompido, o proprio objeto acaba (a vida
+    `+8` e curta e so a rotina a regrava); se o golpe termina sem soltar, a rotina o encerra. SEM o mini-jogo de timing (decisao do usuario): a contagem de acertos "no
     tempo" e 0 (EX2: +0x16F8 = 0 -> 6 acertos, +0x1708 = 0x5C); o ponto unico onde ela entraria depois e `STORM_HITS` /
     `sm_fix`. Os tres chutes (registros 0x4B/0x4C/0x4D e 0x4E..0x50 da
     variante 0x333) usam os do EX2 traduzidos pelas regras gerais; o 1o (0x4B/0x4E) so encurta o empurrao de chao (regra 14 de ex2_hits.py:
@@ -245,8 +244,16 @@ STORM_VOICES = {"VOICE_ST_START": 3, "VOICE_ST_Q12": 0xA, "VOICE_ST_Q40": 9, "VO
 STORM_LEVEL = 7                            # +0x151A/+0x151C: o EX2 grava 0x13; aqui a constante do Shinku-Hado do alpha (como o Cannon)
 STORM_HITS = 6                             # acertos do final (EX2: 5 + 0 acertos "no tempo" * ... = 6; ver `sm_fix`)
 STORM_HOLD_LIFE = 2                        # `+0xA` enquanto a bola segura: cada acerto o desconta 1 e o codigo o regrava a cada quadro (nunca chega a 0)
-STORM_HOLD_RADIUS = 0x68                   # `+0x10C0` enquanto a bola segura: o raio de acerto (e, +0x34, o tamanho do brilho 2D); a soltura devolve o da linha (0x20)
+STORM_HOLD_RADIUS = 0x68                   # `+0x10C0` enquanto a bola segura: o raio de acerto (e, +0x34, o tamanho do brilho 2D)
                                            # (5a rodada, 2026-12-18: 0x50 -> 0x68, pedido do usuario: a bola ainda falhava a pegada as vezes)
+STORM_GROW = 8                             # quanto o raio cresce por quadro ate STORM_HOLD_RADIUS (cheio em 9 quadros, antes de o adversario cair)
+# Medido no EX2 (2026-12-27): a camera lenta da carga atrasa os DOIS lutadores; a bola da 10 acertos, o ultimo no quadro 37, e solta com o
+# adversario a 19 quadros de voo dele. Aqui so o Sagat atrasa: 6 de cada 8 tiques ate o fim dos acertos e depois 1 por tique dao o mesmo.
+STORM_SLOW, STORM_SLOW_END = 6, 39
+STORM_HOLD_DIST, STORM_HOLD_END = 280, 38  # distancia maxima (x) do adversario preso ate a bola, ate este quadro (EX2: 300 nos ultimos acertos)
+STORM_FLY_Y = -90                          # y (pes) em que o corpo do adversario lancado (~360 acima dos pes) fica na altura da bola que sai (-391)
+STORM_FLY_SPEED, STORM_FLY_RADIUS = 0x1A0, 0x5C   # voo do EX2: +0x40 = 0x1A0 (0x800341F8) e +0xC2 = 0x20 + 3 * 20 (0x8003098C)
+BONE_CHEST, BONE_HAND_A, BONE_HAND_B = (0x1FC + 0x5C + 0xC0 * n for n in (3, 7, 11))   # x, y, z (s32) dos ossos (EX2: +0x4E8/+0x848/+0xBA8)
 # Aproximacao do adversario lancado (5a rodada, 2026-12-18, ideia do usuario): entre o 2o chute (quadro 46, que o lanca para o alto, fora
 # da tela) e o 3o (quadro 79), a cada quadro em que o adversario esta acima de STORM_PULL_Y, o x dele e regravado a STORM_PULL_DIST do x
 # do Sagat, do lado em que ja esta (so +0x10/+0x12; y, z, velocidades e estado intactos; a reacao do 2o chute e vertical pura). Assim a
@@ -266,7 +273,10 @@ SUPER_CALLS = {"CANNON_LEVEL": CANNON_LEVEL, "FLASH_BONE": FLASH_BONE, "FOOT_OFF
                "STORM_LEVEL": STORM_LEVEL, "STORM_HITS": STORM_HITS, "STORM_S4_END": STORM_S4_END, "STORM_FIRE": STORM_FIRE,
                "STORM_FIRE1": STORM_FIRE + 1, "STORM_FLASH_BONE": STORM_FLASH_BONE, "STORM_HOLD_LIFE": STORM_HOLD_LIFE,
                "STORM_HOLD_RADIUS": STORM_HOLD_RADIUS, "STORM_PULL_FROM": STORM_PULL_FROM, "STORM_PULL_TO": STORM_PULL_TO,
-               "STORM_PULL_Y": STORM_PULL_Y, "STORM_PULL_DIST": STORM_PULL_DIST}
+               "STORM_PULL_Y": STORM_PULL_Y, "STORM_PULL_DIST": STORM_PULL_DIST, "STORM_GROW": STORM_GROW, "STORM_FLY_Y": STORM_FLY_Y,
+               "STORM_HOLD_DIST": STORM_HOLD_DIST, "STORM_HOLD_BACK": -STORM_HOLD_DIST, "STORM_HOLD_END": STORM_HOLD_END,
+               "STORM_SLOW": STORM_SLOW, "STORM_SLOW_END": STORM_SLOW_END, "STORM_FLY_SPEED": STORM_FLY_SPEED,
+               "STORM_FLY_RADIUS": STORM_FLY_RADIUS, "BONE_CHEST": BONE_CHEST, "BONE_HAND_A": BONE_HAND_A, "BONE_HAND_B": BONE_HAND_B}
 
 # --- Dados do Raid e do Cyclone, copiados do overlay do EX2 (o check compara cada tabela com o disco) -----------------
 RAID_X = ((15, 224), (24, 0), (34, 240), (38, 0), (54, 210), (64, 0), (77, 406), (86, 533), (94, 360), (99, 96), (200, 0))
@@ -323,7 +333,8 @@ OFF3 = {"SCRATCH3": 0x00}
 DATA3_BYTES = 0x10
 # rascunho 3: S3_CMD = contador do combinador (4 bytes: o `jal 0x8015830C` recebe um ponteiro; tem de ser o offset 0),
 # S3_OBJ = o objeto do final (a bola na mao: criado no inicio da 0x352, mantido ate STORM_FIRE e solto ali; 0 = nenhum)
-SCRATCH3_FIELDS = {"S3_CMD": 0x00, "S3_OBJ": 0x04}
+# S3_TICK = o resto da camera lenta da carga (subestado 6, em oitavos de quadro)
+SCRATCH3_FIELDS = {"S3_CMD": 0x00, "S3_OBJ": 0x04, "S3_TICK": 0x08}
 SCRATCH3_BYTES = 0x10
 
 # ordem das rotinas no bloco de codigo 1 e no bloco 2
@@ -1675,6 +1686,7 @@ sm_s5:                              # subestado 5 (EX2 0x80030798): o final; sem
     jal   F_ANIM                    # 0x336 do EX2 (id servido 0x352)
     addiu a1, zero, ANIM_STORM_END
     sw    zero, S3_OBJ(s1)
+    sw    zero, S3_TICK(s1)
     lhu   a0, 0x70(s0)              # (EX2: o objeto final nasce aqui, na mao) o tipo 6 do Shinku-Hado do Ryu, cedo
     jal   F_SLOT
     andi  a0, a0, 1
@@ -1698,8 +1710,20 @@ sm_5v:
     j     sm_end
     nop
 sm_s6:                              # subestado 6 (EX2 0x80030950): avanca; a bola na mao ate o quadro 0x39 (solta), 0x3C +5
+    lh    v1, 0x1da(s0)             # a camera lenta da carga (EX2: +0x15C2): ate STORM_SLOW_END so anda STORM_SLOW de cada 8 tiques
+    lw    v0, S3_TICK(s1)
+    slti  v1, v1, STORM_SLOW_END
+    beqz  v1, sm_6a
+    addiu v0, v0, STORM_SLOW
+    sltiu v1, v0, 8
+    bnez  v1, sm_6b
+    sw    v0, S3_TICK(s1)
+    addiu v0, v0, -8
+sm_6a:
+    sw    v0, S3_TICK(s1)
     jal   F_ADV
     move  a0, s0
+sm_6b:
     lw    s2, S3_OBJ(s1)
     lh    v1, 0x1da(s0)
     beqz  s2, sm_6c                 # sem bola (nao havia objeto livre, ou ja solta)
@@ -1711,7 +1735,9 @@ sm_s6:                              # subestado 6 (EX2 0x80030950): avanca; a bo
     bne   a0, s0, sm_6k
     nop
     slti  v0, v1, STORM_FIRE
-    beqz  v0, sm_fix                # quadro >= STORM_FIRE (EX2: 0x39): solta
+    bnez  v0, sm_hold
+    nop
+    j     sm_fix                    # quadro >= STORM_FIRE (EX2: 0x39): solta (`j`: o gerador das variantes nativas declara o alvo)
     nop
 sm_hold:                            # antes do quadro STORM_FIRE: a bola fica na mao e segura o adversario com acertos
     lbu   v0, 4(s2)
@@ -1722,15 +1748,98 @@ sm_hold:                            # antes do quadro STORM_FIRE: a bola fica na
     beqz  v1, sm_6c                 # estagio 5/6 (esmaecer/fim): nao mexe
     nop
     sb    a1, 7(s2)                 # +7 = 1: o handler (0x8004BCDC) so desenha a esfera 3D e as fagulhas (0x8014F518/0x8014FE30) com +7 != 0
-    addiu v1, zero, STORM_HOLD_RADIUS
-    sb    v1, 0x10c0(s2)            # raio de acerto da bola na mao (o init gravou o da linha, 0x20)
-    bne   v0, a1, sm_hr             # nao e o estagio 1 (o acerto em curso: +4 = 4/3): so mantem
+    lbu   v1, 0x10c0(s2)            # raio de acerto e tamanho: nasce com o da linha (0x20) e cresce ate STORM_HOLD_RADIUS (EX2: +0x1708)
+    addiu a0, zero, STORM_HOLD_RADIUS
+    addiu v1, v1, STORM_GROW
+    slt   a2, a0, v1
+    beqz  a2, sm_hg
     nop
-    sb    zero, 5(s2)               # estagio 1: modo mao (+5 = 0); o fim da pausa de acerto deixa +5 = 1 (voaria)
+    move  v1, a0
+sm_hg:
+    sb    v1, 0x10c0(s2)
+    # A bola fica ENTRE AS MAOS em todo quadro, tambem na pausa de cada acerto, como no EX2 (0x800348FC chama 0x80034428 na pausa).
+    # O handler do Ryu so segue a mao no estagio 1 com +5 = 0: a cada acerto a bola parava no lugar e a mao subia sem ela.
+    lw    a0, BONE_HAND_A(s0)       # ossos 7 e 11 (EX2 +0x848 e +0xBA8)
+    lw    a2, BONE_HAND_B(s0)
+    lw    a3, BONE_HAND_A+4(s0)
+    addu  a0, a0, a2
+    sra   a0, a0, 1
+    sh    a0, 0x12(s2)
+    lw    a2, BONE_HAND_B+4(s0)
+    lw    a0, BONE_HAND_A+8(s0)
+    addu  a3, a3, a2
+    sra   a3, a3, 1
+    sh    a3, 0x16(s2)
+    lw    a2, BONE_HAND_B+8(s0)
+    nop
+    addu  a0, a0, a2
+    sra   a0, a0, 1
+    bne   v0, a1, sm_hp             # nao e o estagio 1 (o acerto em curso: +4 = 4/3)
+    sh    a0, 0x1a(s2)
+sm_h1:
+    sb    a1, 5(s2)                 # estagio 1: "voo" parado (+5 = 1, +0x40 = 0), que nao reposiciona a bola na ponta da mao do Ryu
+    addiu v0, zero, STORM_HOLD_LIFE
+    sh    v0, 8(s2)                 # vida curta, regravada a cada quadro: se o Sagat e interrompido, a bola acaba sozinha
+    jal   F_ZERO
+    move  a0, s2
+    sw    zero, 0x40(s2)
+    lh    v1, 0x1da(s0)
     lbu   v0, 0x10c1(s2)
+    slti  v1, v1, STORM_HOLD_END
+    andi  v0, v0, 0xfd              # a partir de STORM_HOLD_END a bola nao acerta: a mao passa por tras do Sagat antes de soltar
+    beqz  v1, sm_he
     nop
-    ori   v0, v0, 2
-    sb    v0, 0x10c1(s2)            # liga o teste de acerto (o acerto o desliga; o fim da pausa o religa)
+    ori   v0, v0, 2                 # liga o teste de acerto (o acerto o desliga; o fim da pausa o religa)
+    j     sm_hr
+    sb    v0, 0x10c1(s2)
+sm_he:                              # a mao vai buscar a bola atras: o adversario lancado pela bola fica suspenso (no EX2, a camera lenta) e
+    sb    v0, 0x10c1(s2)            # desce ate STORM_FLY_Y, onde o corpo dele esta na altura da bola que vai sair
+    lw    a0, 0x68(s0)
+    addiu v0, zero, 0x1c
+    beqz  a0, sm_hr
+    nop
+    lbu   v1, 0x1512(a0)
+    lbu   a2, 0x1517(a0)
+    bne   v1, v0, sm_hr
+    addiu v0, zero, 0x18            # a reacao 0x0E (lancado), a dos acertos da bola
+    bne   a2, v0, sm_hr
+    lh    a1, 0x16(a0)
+    addiu v0, zero, STORM_FLY_Y
+    slt   v1, a1, zero
+    beqz  v1, sm_hr                 # ja no chao
+    subu  v0, v0, a1
+    sw    zero, 0x2c(a0)            # sem velocidade vertical
+    slt   v1, zero, v0
+    beqz  v1, sm_hr
+    sra   v0, v0, 3
+    addu  a1, a1, v0
+    j     sm_hr
+    sh    a1, 0x16(a0)
+sm_hp:                              # na pausa do acerto: o adversario preso nao se afasta da bola mais que STORM_HOLD_DIST em x
+    lh    v1, 0x1da(s0)             # (cada acerto o empurra 10 e a mao recua: ele escapava antes de a bola subir)
+    lw    a0, 0x68(s0)              # adversario
+    slti  v1, v1, STORM_HOLD_END    # depois disso a bola passa por tras do Sagat: nao o arrasta, e a pausa em curso acaba aqui (o fim
+    bnez  v1, sm_h2                 # dela, no handler, religaria o teste de acerto no mesmo quadro)
+    nop
+    j     sm_h1
+    sb    a1, 4(s2)
+sm_h2:
+    beqz  a0, sm_hr
+    addiu a1, zero, 0x1c
+    lbu   v1, 0x1512(a0)            # so em reacao de golpe (nao na defesa)
+    lh    a2, 0x12(s2)
+    bne   v1, a1, sm_hr
+    lh    a3, 0x12(a0)
+    nop
+    subu  v1, a3, a2
+    slti  a1, v1, STORM_HOLD_DIST
+    beqz  a1, sm_hx
+    addiu a3, a2, STORM_HOLD_DIST
+    slti  a1, v1, STORM_HOLD_BACK
+    beqz  a1, sm_hr
+    addiu a3, a2, STORM_HOLD_BACK
+sm_hx:
+    sh    a3, 0x12(a0)
 sm_hr:
     addiu v0, zero, STORM_HOLD_LIFE
     sh    v0, 0xa(s2)               # +0xA nunca chega a 0 (o acerto desconta 1)
@@ -1754,10 +1863,10 @@ sm_fix:                             # PONTO UNICO da contagem de acertos: solta 
     sltiu a0, v0, 5
     beqz  a0, sm_6k                 # ja esmaecendo/terminada (estagio 5/6): nao ressuscita, esquece
     nop
-    # A soltura e feita aqui, SEM o sinal +0x13A0 do dono: o ramo de soltura do handler (0x8004BF6C..0x8004BFF8) teleporta o objeto
-    # para a boca do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos) e a bola passaria por cima do adversario suspenso a frente
-    # da mao. Aqui o objeto parte de ONDE ESTA (a mao, onde segurava o adversario) e so recebe o que o ramo faz de resto:
-    # +7 = 1, +5 = 1 (o handler segue o ramo de voo, 0x8004BF30), bits 1 e 2 de +0x10C1, velocidade da linha (+0x40) e +0xB6 = 0.
+    # A soltura e feita aqui, SEM o sinal +0x13A0 do dono: o ramo de soltura do handler (0x8004BF6C..0x8004BFF8) poria o objeto na boca
+    # do Ryu (dono + 0x170 a frente, y = dono - 0x130, fixos). Como no EX2 (0x8003453C..0x80034604): x e z = osso 3 + 10 passos de voo
+    # (11 aqui: os ossos lidos sao os do tique anterior, ~60 unidades atras, e o handler ja anda 1), y = o da mao, velocidade STORM_FLY_SPEED e o tamanho cheio (STORM_FLY_RADIUS). O resto
+    # e o do ramo do Ryu: +7 = 1, +5 = 1 (o handler segue o ramo de voo, 0x8004BF30), bits 1 e 2 de +0x10C1 e +0xB6 = 0.
     sb    v1, 4(s2)                 # estagio 1, +5 = 1: voo
     sb    v1, 5(s2)
     sb    v1, 7(s2)
@@ -1771,19 +1880,38 @@ sm_fix:                             # PONTO UNICO da contagem de acertos: solta 
     nop
     lbu   v1, 6(v0)
     lhu   a1, 4(v0)
-    lbu   a2, 7(v0)
+    addiu a2, zero, STORM_FLY_RADIUS
     sb    v1, 0x72(s2)              # registro inicial do voo (o do Ryu); sobe a cada acerto, como no Shinku-Hado
     sh    a1, 8(s2)                 # a vida da linha (os acertos de segurar nao a gastam, mas por garantia)
-    sb    a2, 0x10c0(s2)            # o raio da linha (0x20): o do voo, como o do Ryu
+    sb    a2, 0x10c0(s2)            # raio de acerto e tamanho do voo (EX2: +0xC2 = 0x5C; o da linha do Ryu e 0x20)
     jal   F_ZERO                    # zera as velocidades (o ramo de soltura faz o mesmo antes de gravar a velocidade da linha)
     move  a0, s2
-    lw    v0, 0x10b8(s2)
-    nop
-    lw    v0, 0(v0)
+    addiu v0, zero, STORM_FLY_SPEED
     sh    zero, 0xb6(s2)            # quadro do sprite 0, como a soltura do Ryu
-    sw    v0, 0x40(s2)              # velocidade da linha (0x140: 20 px/quadro)
+    sw    v0, 0x40(s2)              # velocidade do EX2 (0x1A0: 26 px/quadro)
     jal   F_VEL                     # +0x28/+0x30 a partir de +0x40 e do rumo +0x52 (o rumo do dono na criacao)
     move  a0, s2
+    lw    v0, 0x28(s2)              # x = osso 3 + 11 passos (a posicao anda contra o sinal de +0x28)
+    lw    a0, BONE_CHEST(s0)
+    sll   v1, v0, 3
+    sll   a1, v0, 1
+    addu  v0, v0, v1
+    addu  v0, v0, a1
+    sll   a0, a0, 16
+    subu  v0, a0, v0
+    sw    v0, 0x10(s2)
+    lw    v0, 0x30(s2)              # z idem
+    lw    a0, BONE_CHEST+8(s0)
+    sll   v1, v0, 3
+    sll   a1, v0, 1
+    addu  v0, v0, v1
+    addu  v0, v0, a1
+    sll   a0, a0, 16
+    subu  v0, a0, v0
+    sw    v0, 0x18(s2)
+    lw    v0, BONE_HAND_A+4(s0)     # y = a mao
+    nop
+    sh    v0, 0x16(s2)
     j     sm_6c
     sw    zero, S3_OBJ(s1)
 sm_def:                             # subestado 7 em diante (EX2 0x80030B00): termina a animacao e volta a postura
