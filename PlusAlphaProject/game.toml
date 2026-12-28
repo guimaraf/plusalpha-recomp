@@ -34,7 +34,8 @@ discovery = "reachable"
 # the pain function's table base (0x80168A4C), which move to Sagat's lines only on his side.
 # Hokuto slot (extra_mods/extra_characters): the packet area constants of the fighter setup (0x801640AC, 0x801640B8,
 # 0x80164184) grow on his side, and the call that draws Hokuto's trousers (0x80165038) is skipped there;
-# the damage about to be taken (0x8015C5EC), where Hayate's Orochi-Fujin is held at 65% of a full life.
+# the damage about to be taken (0x8015C5EC), where Hayate's Orochi-Fujin is held at 65% of a full life, Blanka's Super
+# Electricity takes its EX2 values and all of Sagat's hits follow the EX2 rule (extra_mods/extra_characters/sagat/sagat_damage.h).
 # the throw attempt (0x8015DD28): Blanka throws with the strong punch only; the start of a hit reaction (0x8015F63C) and the
 # light colors of a body about to be drawn (0x8010C2A4): the victim of his electricity. The pause of who hits (0x80152180): his Ground
 # Shave Rolling, whose pause class is 5 frames in the EX2 and none here.

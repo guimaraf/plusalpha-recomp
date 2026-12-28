@@ -107,6 +107,12 @@ int main(int argc, char** argv) {
         printf(" hold_rec");
         for (int k = 0; k < (int)EX2_HOLD_RECS; ++k) printf(" %u", out.hold_rec[k]);
         printf("\n");
+        uint32_t points = 0;                                    /* tabela de pontos por nivel e rank (conferida no .py) */
+        for (uint32_t l = 0; l < EX2_DAMAGE_LEVELS; ++l)
+            for (uint32_t r = 0; r < EX2_DAMAGE_RANKS; ++r) points = points * 31u + out.level_points[l][r];
+        fprintf(stderr, "niveis %d %u", c, points);
+        for (int k = 0; k < 256; ++k) fprintf(stderr, " %u", out.hit_level[k]);
+        fprintf(stderr, "\n");
         free(ref);
         ex2_pac_free(&out);
     }

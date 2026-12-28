@@ -60,6 +60,18 @@ class Parity(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         lines = out.stdout.splitlines()
+        points = 0                                          # niveis de dano do EX2 (sagat_damage.h): por registro e a tabela
+        for row in range(0x40):
+            for b in exe_e[0x801D83E8 - 0x80130000 + 0x800 + 34 * row + 2:][:32]:
+                points = (points * 31 + b) & 0xFFFFFFFF
+        levels = [r.split() for r in out.stderr.splitlines() if r.startswith("niveis ")]
+        self.assertEqual(len(levels), 3, out.stderr)
+        for c in range(3):
+            self.assertEqual(levels[c][1:3], [str(c), str(points)])
+            self.assertEqual([int(v) for v in levels[c][3:]], built[c]["golpes"]["niveis_dano"])
+        self.assertEqual({built[0]["golpes"]["niveis_dano"][s] for s in (29, 30, 31, 32, 33, 34, 113, 114)}, {0x32})
+        # agachado MP, agachado MK e MK no ar: animacao comum com o registro do Ryu, dano do Sagat
+        self.assertEqual([built[0]["golpes"]["niveis_dano"][s] for s in (7, 10, 14)], [3, 3, 0x2D])
         files = {"ryu_pac": ryu, "sag_pac": sag}
         sp_ids, sp_recs = S.special_inputs(ryu, sag)
         su_ids, su_recs = U.super_inputs(ryu, sag)

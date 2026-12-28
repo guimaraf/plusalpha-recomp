@@ -438,6 +438,40 @@ Entregue pelo mesmo mecanismo de receita (`tools/sagat_super_recipe.py`, mesmo `
 - **Pendências (resolvidas: a bola na mão foi aprovada no teste manual de 2026-12-17; o texto abaixo é o registro do que se queria confirmar):** (o adversário cai sobre a bola e leva ~10 acertos de 2, suspenso à frente; a bola sai no quadro `0x39` com 6 acertos e o último lança longe). Pontos que só o teste confirma: (1) se o registro `0x0B` traduzido segura mesmo (força do `b3`, ver acima); (2) a ordem real "objeto" x "colisão" dentro do quadro (a rotina funciona nas duas, simuladas em `BallEngine`: o par de slots e o bit 1 desligado na soltura cobrem as duas); (3) a faísca de acerto do final (linha 8 do Ryu na tabela por `+0x1517`), se `STORM_HOLD_RADIUS = 0x50` (e o brilho 2D maior que ele traz) agrada, se a esfera 3D aparece de fato na mão com `+7 = 1` (leitura do código, não observada em execução) e a posição de saída do projétil (agora a da mão, não a do Shinku-Hado do Ryu nem o osso 3 do EX2). Os ajustes de tempo são `STORM_S4_END` e `STORM_FIRE` (os do EX2: 124 e `0x39`); a vida de segurar é `STORM_HOLD_LIFE`.
 - **Verificação:** `python tools/sagat_super_recipe.py check`, `python -m unittest discover -s tools/tests -p "test_sagat_*.py"` e `"test_ex2_*.py"`, compilação sintática do plugin e build incremental (`auto_session.py build --reuse-build`).
 
+#### Dano pela regra do EX2 (2026-12-28, aprovado no teste manual no mesmo dia)
+
+O usuário achou o dano alto demais e gravou o Sagat no treino do EX2, que mostra os pontos de cada acerto. Os níveis de dano dos dois jogos são quase iguais; o que muda é a conta em volta deles:
+
+| | EX2 (`0x801AA800`) | α (`0x8015C320..0x8015C5E8`) |
+|---|---|---|
+| Redução pelo combo | a partir do 2º acerto (2/32, 4/32, 6/32, 8/32...) | só a partir do 5º |
+| Sorteio | nenhum | de -3 a +3 por acerto |
+| Defesa do adversário no arremesso | conta | não conta |
+| Acerto mínimo | 2 | 1 |
+
+O voo da bola do Tiger Storm ainda usava o nível de dano do Shinku-Hado do Ryu (regra 15 de `ex2_hits.py`).
+
+`sagat_damage.h` refaz a conta do EX2 e `sagat_damage` (`sagat_moves.c`, gancho `0x8015C5EC`, contador `sagat.damage`) põe o resultado no lugar do valor do α. Vale para tudo o que o Sagat acerta: normais, especiais, supers, bolas, arremessos e dano na defesa. O nível original de cada registro vai em `Ex2Pac.hit_level` e a tabela de pontos é lida do disco do EX2. Os outros lutadores e o dano que o Sagat **recebe** não mudam.
+
+Contra o Ken parado, vida 200:
+
+| Golpe | EX2 (vídeo) | α antes | α agora |
+|---|---|---|---|
+| Tiger Storm (nível 3) | 120 (35, 32, 21, 16 de 2) | 145 | 120 |
+| Tiger Cannon | 30 | 32 | 30 |
+| Voadora HK, MK, Tiger Blow HP | 68 | não medido | 68 |
+| Voadora HK, agachado MK, 214214+K | 71 | não medido | 71 |
+| Voadora HK, agachado MK, 236236+K | 84, no canto | não medido | 79, fora do canto, com um acerto a menos |
+| Tiger Blow HP sozinho | 35, pela conta | 47 | 35 |
+| Voadora HK | 22 | 24 | 22 |
+| Agachado MK, no combo | 12 | não medido | 12 |
+| Arremesso de soco | 35 | 40 | 35 |
+| Arremesso de chute, apertando os botões | 23 (13, 5, 5) | não medido | 23 (13, 5, 5) |
+
+Tabela medida com o Sagat no lado 1; no lado 2, conferidos HK em pé, Tiger Blow, Tiger Cannon e Tiger Storm, com os mesmos valores. Os totais são do combo ligado: se o link falha, a contagem recomeça e a soma muda. Agachado MP, agachado MK e o golpe comum `0x20D` usam o registro do Ryu com o nível de dano do Sagat.
+
+Testes: `test_sagat_damage` (os combos do vídeo, acerto por acerto, e as tabelas contra os executáveis) e `test_ex2_fighter_parity` (níveis por registro).
+
 #### Movimentação (caminhada e pulo), implementada (2026-12-17; aprovada no teste manual)
 
 O overlay do Ryu tem um bloco de 11 palavras s32 com a movimentação (`0x800445F0`, `OVL/PL0C_1.OVL` +`0x15F0`; lado 2 `0x8008DFF0`, `OVL2/PL0C_2.OVL` +`0x15F0`), lido em `0x8015E9D8..0x8015EC20` por `fighter+0x1524`, entrada +`0x30`. Original: `[256, -168, 0x280000, -0x20000, 0, 0x270000, -0x20000, 256, 0x290000, -0x20000, -272]`. `sagat_apply_motion` (em `sagat_moves.c`, logo depois de `sagat_apply_voice`) troca cinco palavras pelas do Sagat do EX2; as outras seis ficam. Nada é gravado além de +`0x28` (ali começa outra tabela).

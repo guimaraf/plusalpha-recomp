@@ -35,13 +35,16 @@
  * Tiger Shot). The ball x ball pass (0x80122404, called at 0x80122900) gets
  * the EX2 "shock sphere" of his balls through two instruction hooks that
  * switch the ball's y and radius for the duration of that call and restore them
- * right after (sagat_ball_shock.h; counter sagat.ball_shock). */
+ * right after (sagat_ball_shock.h; counter sagat.ball_shock).
+ * The damage of all his hits, balls and throws included, follows the EX2 rule
+ * (sagat_damage.h; counter sagat.damage). */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "sagat.h"
 #include "sagat_special_recipe.h"
 #include "sagat_super_recipe.h"
 #include "sagat_ball_shock.h"
+#include "sagat_damage.h"
 #include "sagat_throw_recipe.h"
 
 #include <stdint.h>
@@ -310,7 +313,55 @@ static void sagat_shock_leave(struct CPUState* cpu, uint32_t address) {
     (void)sagat_ball_shock_leave();
 }
 
+/* --- Sagat: damage by the EX2 rule, at the end of the alpha's own (0x8015C054) -------------------------- */
+
+#define SD_SITE_DAMAGE  0x8015C5ECu /* final value: s1 = damage, s2 = who takes it, s3 = hit record */
+#define SD_WORD_DAMAGE  0x964214F2u /* lhu v0,0x14F2(s2) */
+#define SD_OPPONENT     0x68u
+#define SD_HITTER       0x6Cu       /* the fighter or the ball that hit */
+#define SD_FLAGS        0x70u       /* 0x2 played by the machine; of the hitter, 0x10 guarded */
+#define SD_RECORD       0x72u       /* of the hitter: hit record */
+#define SD_RANK         0x150Fu
+#define SD_STANCE       0x1513u     /* 3 = off the ground */
+#define SD_LIFE         0x1514u
+#define SD_COMBO        0x1520u
+#define SD_OVERLAY      0x1524u     /* entry of the fighter's overlay; +0x34 = his defense by rank */
+#define SD_GAME_MODE    0x801DC9D0u /* 3, 4 and 9 ignore the DAMAGE option */
+#define SD_OPTIONS      0x801E98BCu
+#define SD_OPTION_TABLE 0x801B5810u
+
+static void sagat_damage(struct CPUState* cpu, uint32_t address) {
+    const uint32_t victim = cpu->gpr[18], record = cpu->gpr[19];
+    const uint32_t fighter = psx_mod_read_word(victim + SD_OPPONENT), offset = fighter - ES_PLAYER;
+    const uint32_t side = offset / ES_PLAYER_STEP;
+    (void)address;
+    if (side >= 2 || offset % ES_PLAYER_STEP || !sagat_side_live[side]) return;
+    const int live = sagat_pac_live(side);
+    if (!live) return;
+    const Ex2Pac* pac = &sagat_pacs[live - 1];
+    const uint32_t hitter = psx_mod_read_word(victim + SD_HITTER);
+    const uint32_t level = pac->hit_level[psx_mod_read_byte(hitter + SD_RECORD)], rank = psx_mod_read_byte(fighter + SD_RANK);
+    if (level >= EX2_DAMAGE_LEVELS || rank >= EX2_DAMAGE_RANKS) return;
+    const uint32_t mode = psx_mod_read_byte(SD_GAME_MODE);
+    const uint32_t option = mode == 3 || mode == 4 || mode == 9 ? 3u : (psx_mod_read_word(SD_OPTIONS) >> 3) & 7u;
+    const uint32_t defense = psx_mod_read_word(psx_mod_read_word(victim + SD_OVERLAY) + 0x34u);
+    const SagatHit hit = {
+        .level = pac->level_points[level][rank],
+        .option = psx_mod_read_byte(SD_OPTION_TABLE + option),
+        .flags = psx_mod_read_half(record + 0xCu),
+        .guarded = (psx_mod_read_half(hitter + SD_FLAGS) & 0x10u) != 0,
+        .airborne = psx_mod_read_byte(victim + SD_STANCE) == 3u,
+        .cpu = (psx_mod_read_half(fighter + SD_FLAGS) & 0x2u) != 0,
+        .combo = psx_mod_read_byte(victim + SD_COMBO),
+        .defense = psx_mod_read_byte(defense + psx_mod_read_byte(victim + SD_RANK)),
+        .life = psx_mod_read_byte(victim + SD_LIFE),
+    };
+    cpu->gpr[17] = sagat_ex2_damage(&hit);
+    psx_mod_counter_add("sagat.damage", 1);
+}
+
 void sagat_moves_register(const char* id) {
     xc_site(id, SBS_SITE_ENTER, SBS_WORD_ENTER, sagat_shock_enter);
     xc_site(id, SBS_SITE_LEAVE, SBS_WORD_LEAVE, sagat_shock_leave);
+    xc_site(id, SD_SITE_DAMAGE, SD_WORD_DAMAGE, sagat_damage);
 }

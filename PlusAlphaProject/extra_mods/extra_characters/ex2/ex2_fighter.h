@@ -34,6 +34,9 @@ typedef struct Ex2SkinVertex {
     float p[3], n[3];       /* in the src bone's space */
 } Ex2SkinVertex;
 
+#define EX2_DAMAGE_LEVELS 0x40u
+#define EX2_DAMAGE_RANKS  32u
+
 typedef struct Ex2Pac {
     uint8_t* data;          /* malloc'ed; free with ex2_pac_free */
     uint32_t size;
@@ -80,6 +83,11 @@ typedef struct Ex2Pac {
      * in his hand with (tools/sagat_super_recipe.py, HOLD_REC): the EX2 record 0x0B, ex2_hits rule 13. Zero when the pair
      * has none. */
     uint8_t hold_rec[1];
+    /* Damage in EX2 terms: the level (byte 1) each hit record of the slot had before hit_translate, and the EX2 table of
+     * points by level and rank (0x801D83E8). A record that is still the slot's keeps its own level, unless both
+     * fighters have a record for the same common animation (0x200..0x2FF): then it is the EX2 one's. */
+    uint8_t hit_level[256];
+    uint8_t level_points[EX2_DAMAGE_LEVELS][EX2_DAMAGE_RANKS];
 } Ex2Pac;
 
 /* Frames of the pieces an EX2 overlay moves by itself (Hayate's ponytail): skin vertices may follow these "bones", which

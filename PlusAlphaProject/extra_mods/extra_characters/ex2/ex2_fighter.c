@@ -1374,10 +1374,12 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
     if (sec6->fail) { free(te); return 0; }
     memcpy(sec6->p, e6, H_REC_OFF);
     int bad = 0;
+    for (uint32_t i = 0; i < H_SLOTS; ++i) out->hit_level[i] = s6[H_REC_OFF + i * H_REC_SIZE + 1u];
     for (uint32_t i = 0; i < H_SLOTS; ++i) {
         if (need[0][i] || extra[i]) {
             uint8_t* d = sec6->p + H_REC_OFF + rec_map[i] * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + i * H_REC_SIZE, H_REC_SIZE);
+            out->hit_level[rec_map[i]] = d[1];
             const int storm = hold_recs != NULL;                      /* rules 12 and 14: only the pair with the Storm */
             if (!hit_translate(d, is_throw[i], storm && (i == H_STORM_K2_A || i == H_STORM_K2_B),
                                storm && (i == H_STORM_K1_A || i == H_STORM_K1_B))) bad = 1;
@@ -1390,6 +1392,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         for (uint32_t t = 0; t < 2; ++t) {
             uint8_t* d = sec6->p + H_REC_OFF + (hold_slot[k] + t) * H_REC_SIZE;
             memcpy(d, e6 + H_REC_OFF + hold_recs[k] * H_REC_SIZE, H_REC_SIZE);
+            out->hit_level[hold_slot[k] + t] = d[1];
             if (!hit_translate(d, 0, 0, 0)) bad = 1;
         }
     }
@@ -1398,6 +1401,7 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         uint8_t* d = sec6->p + H_REC_OFF + slot * H_REC_SIZE;
         if (taken[slot]) bad = 1;
         memcpy(d, e6 + H_REC_OFF + src * H_REC_SIZE, H_REC_SIZE);
+        out->hit_level[slot] = d[1];
         if (!hit_translate(d, 0, 0, 0)) bad = 1;
         d[1] = s6[H_REC_OFF + slot * H_REC_SIZE + 1u];
     }
@@ -1426,6 +1430,10 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
         } else if (te[0].len[i]) {
             e = s7 + te[0].off[i];
             len = te[0].len[i];
+            for (int k = 0; i >= 0x200u && i < 0x300u && te[1].len[i] && k < 3; ++k) {      /* same move, the slot's record: his damage */
+                const uint8_t own = e7[te[1].off[i] + k];
+                if (e[k] != H_NONE && own != H_NONE) out->hit_level[e[k]] = e6[H_REC_OFF + own * H_REC_SIZE + 1u];
+            }
         } else {
             continue;
         }
@@ -1912,6 +1920,10 @@ int ex2_effect(const Ex2Disc* disc, uint32_t index, const uint8_t** body, Ex2Sam
     return 1;
 }
 
+/* Points of each damage level by rank: 34-byte rows, the first two bytes are the dizzy points. */
+#define EX2_DAMAGE_TABLE 0x801D83E8u
+#define EX2_DAMAGE_ROW   34u
+
 #define FAIL(why) do { *reason = (why); goto done; } while (0)
 
 int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const Ex2Slot* slot,
@@ -1936,6 +1948,11 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
     uint32_t pair = 0;                           /* index into k_mappings + 1, 0 = pair without moves */
     for (uint32_t m = 0; m < sizeof(k_mappings) / sizeof(k_mappings[0]); ++m)
         if (k_mappings[m].ex2 == ex2_id && k_mappings[m].slot == slot->id) pair = m + 1;
+
+    const uint8_t* levels = exe_ptr(exe, exe_size, EX2_DAMAGE_TABLE, EX2_DAMAGE_LEVELS * EX2_DAMAGE_ROW);
+    if (!levels) FAIL("damage table");
+    for (uint32_t l = 0; l < EX2_DAMAGE_LEVELS; ++l)
+        memcpy(out->level_points[l], levels + l * EX2_DAMAGE_ROW + 2u, EX2_DAMAGE_RANKS);
 
     /* skeleton: the 19 animated bones are the same in every fighter; the extra ones (weapons, hair) may differ, and
      * then the PAC carries the fighter's own children table (own_tree) */

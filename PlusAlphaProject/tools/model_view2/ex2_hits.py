@@ -441,17 +441,20 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
     sec6 = bytearray(s6)
     sec6[BODY_OFF:REC_OFF] = e6[BODY_OFF:REC_OFF]
     b1_used = {}
+    levels = [s6[REC_OFF + REC_SIZE * i + 1] for i in range(N_SLOTS)]     # nivel de dano de antes da traducao (sagat_damage.h)
     for src, dst in sorted({**rec_map, **throw_extra, **cannon_extra}.items()):
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = \
             translate_record(rec, rules.throw_reactions if src in rules.throw else None, src in rules.k2,
                              src in rules.k1)
+        levels[dst] = rec[1]
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     for src, first in sorted(hold_map.items()):                           # regra 13: o mesmo registro nos dois slots do par
         rec = e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]
         for dst in (first, first + 1):
             sec6[REC_OFF + REC_SIZE * dst:REC_OFF + REC_SIZE * (dst + 1)] = translate_record(rec)
+            levels[dst] = rec[1]
         if rec[1] >= 0x20:
             b1_used[rec[1]] = B1_MAP[rec[1]]
     if rules.hold:                                                        # regra 15: os seis do voo, com o dano que o slot ja tinha
@@ -462,6 +465,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
             o = REC_OFF + REC_SIZE * dst
             rec = bytearray(translate_record(e6[REC_OFF + REC_SIZE * src:REC_OFF + REC_SIZE * (src + 1)]))
             rec[1] = s6[o + 1]
+            levels[dst] = e6[REC_OFF + REC_SIZE * src + 1]
             sec6[o:o + REC_SIZE] = rec
     for src, dst in atk_map.items():
         sec6[ATK_OFF + SPHERE_SIZE * dst:ATK_OFF + SPHERE_SIZE * (dst + 1)] = \
@@ -477,6 +481,10 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
                 final[i] = rewrite_header(chosen[i], rec_map, atk_map, body_map)
         elif i in slot_entries:
             final[i] = slot_entries[i]
+            if 0x200 <= i < 0x300 and i in ex2_entries:                   # mesmo golpe com o registro do slot: o dano e o do EX2
+                for a, b in zip(slot_entries[i][:3], ex2_entries[i][:3]):
+                    if a != NONE and b != NONE:
+                        levels[a] = e6[REC_OFF + REC_SIZE * b + 1]
     table, body, where = [0] * 0x400, bytearray(), {}
     for i in sorted(final):
         off = where.get(final[i])
@@ -490,7 +498,7 @@ def build_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules=None):
         "mapa_registros": dict(rec_map), "registros_arremesso": throw_map, "registros_cannon": cannon_map, "registros_segurar": hold_map, "mapa_esferas_ataque": dict(atk_map), "mapa_esferas_corpo": dict(body_map),
         "ids_do_ex2": sorted(chosen), "ids_do_ex2_sem_entrada": sorted(set(sources) - set(chosen)),
         "ids_extras": sorted(i for i in chosen if i >= anim_info["primeiro_extra"]),
-        "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),
+        "niveis_dano": levels, "b1_usado": dict(sorted(b1_used.items())), "secao7": len(sec7),
         "reacoes_trocadas": sum(1 for s in {**rec_map, **throw_extra}
                                 if e6[REC_OFF + REC_SIZE * s] in NEW_REACTIONS
                                 or e6[REC_OFF + REC_SIZE * s] > MAX_REACTION),

@@ -16,7 +16,7 @@ extra_mods/
     ex2/ex2_side.c / .h                o que os lutadores do EX2 têm em comum em tempo de execução (esqueleto, pele, animações, poses)
     sagat/                             sagat_model.c (PAC, esqueleto, pele, animações), sagat_moves.c (arremessos,
                                        especiais, supers, esfera de choque), sagat_voice.c (voz), sagat.h (interno)
-                                       e as receitas sagat_*_recipe.h + sagat_ball_shock.h
+                                       e as receitas sagat_*_recipe.h + sagat_ball_shock.h + sagat_damage.h
     hayate/                            hayate_model.c (PAC, esqueleto, espadas), hayate_moves.c + hayate_moves_recipe.h (golpes,
                                        teto do Orochi-Fujin), hayate_effects.c (ondas e rastro), hayate_voice.c (voz), hayate.h; docs/HAYATE.md
     blanka/                            blanka_model.c (PAC, esqueleto, taco desligado), blanka_moves.c + blanka_moves_recipe.h (golpes, dano e
