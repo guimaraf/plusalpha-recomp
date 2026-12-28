@@ -1270,6 +1270,70 @@ w_release:                          # quadro 10: a magia da Sakura sai quando 0x
     j     F_VEL
     sw    t0, 0x13A0(a0)
 """
+# --- cadeia do soco fraco em pe para o chute fraco em pe (2026-12-27) ---------------------------
+# F_CHAIN(lutador, linha) troca o golpe em andamento por outro: a linha de 12 bytes diz o quadro minimo da animacao,
+# o botao com a direcao (0 = nem cima nem baixo), a postura, a animacao e o id do golpe novo. O soco fraco em pe olha
+# duas linhas (ele mesmo e o soco fraco agachado); o agachado tem uma copia identica das duas. Aqui o agachado passa a
+# usar as do em pe, a primeira linha dele vira a do chute fraco, e o handler do soco em pe, reescrito no mesmo lugar e
+# no mesmo tamanho, percorre as tres. Nao gasta o espaco livre.
+F_CHAIN = 0x8015D584
+F_ANIM_STEP, F_MOVE_END = 0x8011618C, 0x80159E44
+CHAIN_ROWS = 0x800431E8         # 5 linhas: LP e LP agachado (do LP em pe), as mesmas duas (do agachado), LK agachado
+CHAIN_LEN = 12
+CHAIN_LK = CHAIN_ROWS + 2 * CHAIN_LEN
+CHAIN_LK_FRAME = 5              # quadro minimo do soco (o acerto dele e no 2; a cadeia em soco usa 7)
+CHAIN_LK_ROW = struct.pack("<hHBxhhBx", CHAIN_LK_FRAME, 0x0400, 0, NORMAL_LK, 0, 3)
+LP_HANDLER, LP_HANDLER_END = 0x80044618, 0x8004468C
+# lo dos `addiu a1` do handler do soco fraco agachado: linha dele -> a igual do soco em pe
+CROUCH_LP_ROWS = ((0x800446A4, 3, 1), (0x800446BC, 2, 0))
+LP_CHAIN_ASM = """
+    addiu sp, sp, -0x20
+    sw    s0, 0x10(sp)
+    sw    s1, 0x14(sp)
+    sw    ra, 0x18(sp)
+    jal   F_ANIM_STEP
+    move  s0, a0
+    lui   s1, %hi(CHAIN_ROWS)
+    addiu s1, s1, %lo(CHAIN_ROWS)
+    move  a0, s0
+next_row:
+    jal   F_CHAIN
+    move  a1, s1
+    bnez  v0, out
+    addiu s1, s1, 12
+    andi  v0, s1, 8                 # so o fim da 3a linha (0x..0C) tem o bit 3 ligado
+    beqz  v0, next_row
+    move  a0, s0
+    lbu   v0, 0x1D5(s0)
+    nop
+    andi  v0, v0, 2
+    beqz  v0, out
+    nop
+    jal   F_MOVE_END
+    nop
+out:
+    lw    ra, 0x18(sp)
+    lw    s1, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x20
+"""
+
+
+def lp_chain_words(side):
+    """O handler do soco fraco em pe de um lado, completado com nop ate o tamanho do original."""
+    rows = CHAIN_ROWS + SIDE_DELTA * side
+    ends = [(rows + CHAIN_LEN * (k + 1)) & 8 for k in range(3)]
+    if ends != [0, 0, 8]:
+        raise ValueError("fim das linhas da cadeia: o teste do bit 3 nao serve")
+    words, _ = asm(LP_CHAIN_ASM, LP_HANDLER + SIDE_DELTA * side,
+                   {"F_CHAIN": F_CHAIN, "F_ANIM_STEP": F_ANIM_STEP, "F_MOVE_END": F_MOVE_END, "CHAIN_ROWS": rows})
+    room = (LP_HANDLER_END - LP_HANDLER) // 4
+    if len(words) > room:
+        raise ValueError("handler do soco fraco em pe maior que o original")
+    return words + [0] * (room - len(words))
+
+
 # (endereco no Akuma, palavra original, palavra nova ou simbolo) para o handler copiado.
 A_HANDLER_PATCHES = (
     (0x80046EF4, 0x24A50316, ("ori", "a1", AIR_ANIM)),       # addiu a1,a1,0x316 (animacao por forca)
@@ -1678,6 +1742,18 @@ class Recipe:
             if u32(sak, addr - OVL_BASE[0]) != old:
                 raise ValueError(f"Sakura: palavra inesperada da tabela de normais em 0x{addr:08X}")
             self.w32(addr + self.d, new, old)
+        # Cadeia do soco fraco em pe para o chute fraco em pe (guarda: todas as palavras originais)
+        rows = [sak[CHAIN_ROWS - OVL_BASE[0] + CHAIN_LEN * k:][:CHAIN_LEN] for k in range(4)]
+        if rows[0:2] != rows[2:4]:
+            raise ValueError("Sakura: as linhas de cadeia dos dois socos fracos deixaram de ser iguais")
+        for addr, words in ((CHAIN_LK, struct.unpack("<3I", CHAIN_LK_ROW)), (LP_HANDLER, lp_chain_words(self.side))):
+            for k, new in enumerate(words):
+                old = u32(sak, addr - OVL_BASE[0] + 4 * k)
+                if new != old:
+                    self.w32(addr + self.d + 4 * k, new, old)
+        for addr, was, now in CROUCH_LP_ROWS:
+            lo = [hi_lo(CHAIN_ROWS + self.d + CHAIN_LEN * k)[1] for k in (was, now)]
+            self.w32(addr + self.d, addiu(A1, A1, lo[1]), addiu(A1, A1, lo[0]))
         # Vida do Akuma: a tabela de reducao de dano dele no lugar da da Sakura (guarda: palavra da Sakura)
         aku = self.files["aku_ovl"]
         if u32(sak, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != S_DEFENSE + self.d or u32(aku, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != A_DEFENSE:
@@ -1945,6 +2021,17 @@ def check_extra(rec, mem, stock, files, md, need, side):
          f"{tag}: tabela de defesa original da Sakura difere da do Ryu")
     need(mem.read(S_DEFENSE + d + DEFENSE_LEN, 16) == stock.read(S_DEFENSE + d + DEFENSE_LEN, 16), f"{tag}: bytes depois da tabela de defesa")
     need(list(new_ids) == want, f"{tag}: tabela de ids dos normais {[hex(x) for x in new_ids]}")
+    # cadeia do soco fraco em pe: linhas, handler e o soco agachado nas linhas do soco em pe; em volta nada muda
+    rows = mem.read(CHAIN_ROWS + d, 5 * CHAIN_LEN)
+    was = stock.read(CHAIN_ROWS + d, 5 * CHAIN_LEN)
+    need(rows == was[:2 * CHAIN_LEN] + CHAIN_LK_ROW + was[3 * CHAIN_LEN:], f"{tag}: linhas de cadeia dos golpes fracos")
+    need([mem.r32(LP_HANDLER + d + 4 * k) for k in range((LP_HANDLER_END - LP_HANDLER) // 4)] == lp_chain_words(side),
+         f"{tag}: handler do soco fraco em pe")
+    for addr, _was, now in CROUCH_LP_ROWS:
+        need(mem.r32(addr + d - 4) == lui(A1, hi_lo(CHAIN_ROWS + d)[0])
+             and mem.r32(addr + d) == addiu(A1, A1, hi_lo(CHAIN_ROWS + d + CHAIN_LEN * now)[1]), f"{tag}: soco fraco agachado em 0x{addr:08X}")
+    crouch = [k for k in range(LP_HANDLER_END, 0x80044700, 4) if mem.r32(k + d) != stock.r32(k + d)]
+    need(crouch == [a for a, _w, _n in CROUCH_LP_ROWS], f"{tag}: handler do soco fraco agachado mudou em {[hex(k) for k in crouch]}")
     # 0x304: o indice 4 aponta para a copia da Blair; o 0x22 (0x322, mesmo registro 0x5AC) continua
     need(stock.r32(bank + 4 * 4) == stock.r32(bank + 4 * 0x22) == 0x5AC, f"{tag}: indices 4 e 0x22 da Sakura nao dividem o registro 0x5AC")
     need(mem.r32(bank + 4 * 0x22) == 0x5AC and mem.r32(bank + 4 * 4) != 0x5AC, f"{tag}: indice 4 / indice 0x22 do banco")

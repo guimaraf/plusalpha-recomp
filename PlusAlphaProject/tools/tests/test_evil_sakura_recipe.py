@@ -169,6 +169,62 @@ class Behavior(unittest.TestCase):
         sim.hooks[R.S_EXIT + d] = end_hook("exit")
         return rec, sim
 
+    def chain(self, side, handler, frame, buttons, stick=0, patched=True):
+        """Roda o handler de um soco fraco com a F_CHAIN real do executavel; devolve (animacao, id, postura) do golpe
+        em que ele virou, ou None se ele seguiu."""
+        rec, sim = self.machine(side)
+        if not patched:
+            for base, buf in R.stock_mem(side, self.files).regions:
+                sim.load(base, bytes(buf))
+        lo, hi = 0x8015D474, 0x8015D718
+        sim.load(lo, self.files["exe"][0x800 + lo - R.EXE_BASE:0x800 + hi - R.EXE_BASE])
+        sim.anims, ends = [], []
+        for addr in (R.F_ANIM_STEP, 0x8015AC38, 0x8015A180):
+            sim.stubs[addr] = lambda s: 0
+        sim.stubs[R.F_MOVE_END] = lambda s: ends.append(s.r[4]) or 0
+        sim.stubs[0x801157A4] = lambda s: sim.anims.append(s.r[5]) or 0
+        p = self.PLAYER
+        sim.poke(p + 0x1DA, 2, frame)
+        sim.poke(p + 0x14FE, 2, buttons)
+        sim.poke(p + 0x14FA, 2, stick)
+        sim.poke(p + 0x1517, 1, 0x63)
+        sim.poke(p + 0x1D5, 1, 2)                       # animacao no fim: sem cadeia, o golpe termina
+        saved = {16: 0x111, 17: 0x222, 18: 0x333}
+        sim.r[29], sim.r[31], sim.r[4] = 0x801FFF00, END, p
+        for reg, v in saved.items():
+            sim.r[reg] = v
+        pc = handler + rec.d
+        while pc != END:
+            pc = sim.step(pc)
+        self.assertEqual({reg: sim.r[reg] for reg in saved}, saved)
+        self.assertEqual(sim.r[29], 0x801FFF00)
+        self.assertEqual(len(sim.anims) + len(ends), 1)     # ou encadeia ou termina, uma vez so
+        if not sim.anims:
+            self.assertEqual(ends, [p])
+            return None
+        return sim.anims[0], sim.rd(p + 0x1517, 1), sim.rd(p + 0x1513, 1)
+
+    def test_standing_light_punch_chains_into_standing_light_kick(self):
+        for side in (0, 1):
+            lp = lambda *a, **k: self.chain(side, R.LP_HANDLER, *a, **k)            # noqa: E731,B023
+            self.assertEqual(lp(R.CHAIN_LK_FRAME, 0x0400), (0x201, 3, 0))
+            self.assertIsNone(lp(R.CHAIN_LK_FRAME - 1, 0x0400))
+            self.assertIsNone(lp(12, 0x0400, stick=0x4000))                         # para baixo: nao
+            self.assertIsNone(lp(12, 0x0400, patched=False))                        # a Sakura normal nao tem
+            for other in (0x0100, 0x0200, 0x0080, 0x0040):
+                self.assertIsNone(lp(12, other))
+
+    def test_light_punch_chains_stay_as_in_the_original(self):
+        for side in (0, 1):
+            for handler in (R.LP_HANDLER, R.LP_HANDLER_END):                        # em pe e agachado
+                for frame in (6, 7, 12):
+                    for stick in (0, 0x4000, 0x1000, 0x2000):
+                        args = (side, handler, frame, 0x0800, stick)
+                        self.assertEqual(self.chain(*args), self.chain(*args, patched=False), args)
+            self.assertEqual(self.chain(side, R.LP_HANDLER, 7, 0x0800), (0x200, 0, 0))
+            self.assertEqual(self.chain(side, R.LP_HANDLER_END, 7, 0x0800, 0x4000), (0x204, 6, 1))
+            self.assertIsNone(self.chain(side, R.LP_HANDLER_END, 12, 0x0400))       # o soco agachado nao ganha a cadeia
+
     def test_marked_magic_takes_three_hits_and_each_next_record(self):
         for side in (0, 1):
             rec, sim = self.machine(side)

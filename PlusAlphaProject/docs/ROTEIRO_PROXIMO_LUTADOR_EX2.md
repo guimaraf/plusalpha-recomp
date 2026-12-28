@@ -154,6 +154,8 @@ Faça também a emenda curta (236 + soco, 236 + chute vira super), as três for�
 - **Registre** no documento do lutador uma tabela "de, para, quando", como em [HAYATE.md](HAYATE.md), "Cancelamentos".
 - **Teste manual:** o usuário fecha esta etapa, como as outras.
 
+Para **criar** um link que o lutador não tem (golpe normal em golpe normal), siga [LINKS.md](LINKS.md).
+
 ### 10. Movimentação
 
 Bloco de 11 palavras do overlay do hospedeiro (caminhada e pulos); trocar só as que diferem. Guarda por idempotência. Guia, "Movimentação". Teste: `tools/tests/test_sagat_motion.py` como molde.
