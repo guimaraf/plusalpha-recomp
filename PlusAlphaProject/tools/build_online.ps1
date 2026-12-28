@@ -243,6 +243,13 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Configuracao falhou: $LASTEXITCODE" }
         & $CMake --build $BuildDir --target psx-runtime --parallel $Jobs
         if ($LASTEXITCODE -ne 0) { throw "Build falhou: $LASTEXITCODE" }
+        # Cada geracao AOT cria uma pasta de rascunho (cerca de 200 MB) que --reuse nunca le: o reuso
+        # olha so -StaticOverlayDir. Com a build pronta, os rascunhos saem; em falha, ficam para diagnostico.
+        $AotScratch = Join-Path $BuildDir 'aot-work'
+        if (Test-Path -LiteralPath $AotScratch) {
+            Get-ChildItem -LiteralPath $AotScratch -Directory -Filter 'disc-aot-*' |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
         Write-Host "Executavel: $BuildDir\exPlusAlpha.exe" -ForegroundColor Green
         Write-Host 'Valide primeiro offline; depois LAN, rollback e lobby online conforme ONLINE.md.'
     } finally {
