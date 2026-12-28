@@ -268,6 +268,20 @@ class Behavior(unittest.TestCase):
             for miss in ({"mode": 0x12}, {"mode": 0}, {"move": 3}, {"move": 5}, {"bar": 0x31}, {"perm": 0}, {"cmd": 0}):
                 self.assertEqual(self.haru(side, **miss), "original", miss)
 
+    def test_only_the_air_hadouken_is_held_in_the_front_hand(self):
+        for side in (0, 1):
+            rec, sim = self.machine(side)
+            o = self.PLAYER
+            for move, hand in ((R.AIR_ID, R.HAND_FRONT), (1, R.HAND_BACK), (4, R.HAND_BACK), (R.SHK_ID, R.HAND_BACK)):
+                sim.poke(o + 0x1517, 1, move)
+                before = [0x1000 + k for k in range(32)]
+                before[0], before[16], before[29] = 0, o, 0x801FF000
+                sim.r[:] = before
+                sim.call(R.LINK_LABELS["air_hand"] + rec.d, ())
+                self.assertEqual(sim.r[2], o + hand)
+                changed = {k for k in range(32) if sim.r[k] != before[k]} - {2, 13, 14, 31}
+                self.assertEqual(changed, set())
+
     def test_haru_start_is_the_end_of_the_original_test(self):
         ovl = self.files["sak_ovl"][0]
         at = lambda a: R.u32(ovl, a - R.OVL_BASE[0])                                # noqa: E731

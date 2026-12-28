@@ -11,7 +11,7 @@ A Evil Sakura tem:
 - **olhos vermelhos**, preenchidos como os do Evil Ryu;
 - o **teleporte** do Akuma e do Evil Ryu, com os mesmos comandos e a mesma animação: 623 ou 421 + três socos, 623 ou 421 + três chutes;
 - **Hadouken roxo escuro**, como o do Akuma;
-- **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
+- **Hadouken no ar** (236 + soco durante o pulo), com o movimento do Zanku Hadouken do Akuma: a pequena parada no ar, o recuo para trás e para cima depois de soltar a magia e a mesma queda. A animação é a `0x308` da própria Sakura (43 quadros; a pose fica no último quadro até o pouso). A magia se forma e sai da palma da mão da frente (desde 2026-12-27; antes se formava no peito). Ela grita "Hadouken". A magia é a dela, pequena e roxa, desce na diagonal como a do Akuma e percorre a mesma distância do Hadouken dela no chão; some se tocar o chão antes. No ar não há carga;
 - **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela. Enquanto concentra, ela rosna, como o Akuma (desde 2026-12-27; antes dizia "Hadouken"). Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
 - **normais trocados**: chute fraco em pé com a `0x201` do banco comum (2026-12-18), chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
 - **soco fraco em pé ligando em chute fraco em pé** (2026-12-27), que por sua vez liga em Shouoken ou no Shinku-Hadouken. O Shunpukyaku e o Hadouken saem, mas dá para defender. A Sakura normal não tem esse combo;
@@ -143,6 +143,10 @@ Transplante do Zanku Hadouken do Akuma (overlay `PL10`, id `6` do estado `0x13`)
 | Forte | 182 | `-0xF3333` | 11,4 e 15,2 |
 
   São a direção do Zanku (8/20, 10/18, 12/16 px por quadro) com a rapidez de 19 px/quadro do Hadouken da Sakura; a ferramenta calcula a partir do executável (tabela `0x801B2990`) e do overlay do Akuma (`0x80044A4C`) e o `check` confere.
+- **Bola na palma (2026-12-27, aprovado no teste manual):** enquanto a lutadora segura a magia, o jogo a põe no meio das duas palmas (cada uma é a matriz do osso, em `+0x784` e `+0xA84` da lutadora, com `0x40` à frente). Na pose do Akuma as mãos ficam juntas; na `0x308` uma vai à frente e a outra para trás, e o meio caía no peito.
+  - **Correção:** a chamada em `0x80049BEC` (`jal air_hand`, em `0x800446E4`) troca a primeira mão pela da frente (`+0xA84`), só com o golpe `0xE`. Hadouken do chão e Shakunetsu seguem com as duas.
+  - **Medido:** a bola coincide com a palma em todos os quadros da concentração, nas três forças e nos dois lados. Antes ficava a 139 unidades dela. O ponto de soltura já ficava logo à frente da palma (16 unidades) e não mudou, então velocidade, alcance e trajetória são os mesmos.
+  - **Ao trocar a animação de um golpe com magia:** confira as duas mãos na pose nova antes do teste manual.
 - **Animação:** desde 2026-12-17 é a `0x308` da própria Sakura (43 quadros; a pose para no último quadro até o pouso, que é decidido por `0x8015D368` e não pelo fim da animação). Não há mais cópia do Zanku no banco: a `0x337` agora é a animação do Shakunetsu (ver a seção própria). A entrada da `0x308` na tabela de caixas é zerada, porque ela agora só serve a esse golpe (o soco fraco no ar passou a ser a `0x20B`). Até 2026-12-16 a animação era a do Zanku (`P10.PAC`, índice `0x16`, 80 quadros, terminador "para"); a validação daquela época está nas seções de validação abaixo.
 - **Espaço:** o código novo fica na área livre logo depois do teleporte. As animações liberadas pela Evil Sakura (`0x315`, `0x324`, `0x325`, `0x32E`, que ela não toca mais) cedem as poses e os registros (cerca de 9 KB em seis trechos, `es_pac_free` no cabeçalho), e o índice delas passa a apontar para `0x333`, `0x334` e `0x336`. A `0x316` fica: o executável a usa em reações de dano (estado `0x1C`) com o banco do atacante. A ferramenta distribui os registros e as poses (em pedaços de quadros consecutivos) entre o resto da área livre e esses trechos, e confere que nenhum byte de outra animação é tocado. Posição e sobra atuais, depois do Shakunetsu e dos normais: ver "Espaço" na seção do Shakunetsu.
 - **CPU:** o número do golpe para a IA é `0xE`, que a IA da Sakura nunca escolhe. O Shakunetsu usa o `0xF`, que ela também nunca escolhe.
@@ -192,7 +196,7 @@ Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id 
 
 | Item | Endereço |
 |---|---|
-| links: golpes fracos e atalho do Haru-Ichiban | `0x80044618..0x8004475C` |
+| links: golpes fracos e atalho do Haru-Ichiban; `air_hand` em `0x800446E4` | `0x80044618..0x8004475C` |
 | tabela de handlers (16 entradas) | `0x8004B000` |
 | `shk_block` | `0x8004CA7C` |
 | `proj_release` | `0x8004CC00` |

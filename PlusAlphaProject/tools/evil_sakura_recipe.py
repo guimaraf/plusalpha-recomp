@@ -1289,6 +1289,7 @@ CHAIN_LK_FRAME = 5              # quadro minimo do soco (o acerto dele e no 2; a
 CHAIN_LK_ROW = struct.pack("<hHBxhhBx", CHAIN_LK_FRAME, 0x0400, 0, NORMAL_LK, 0, 3)
 LINK_CODE, LINK_CODE_END = 0x80044618, 0x8004475C
 LINK_LABELS = {"lp": 0x80044618, "walk": 0x80044624, "crouch_lp": 0x8004468C, "haru_go": 0x80044698,
+               "air_hand": 0x800446E4,
                "crouch_lk": 0x80044700, "haru_cmd": 0x8004470C}
 # Atalho do Haru-Ichiban: 214 + chute (a tabela do Shunpukyaku) durante o Shouoken medio ou forte que ja acertou, antes
 # do ultimo acerto, que joga o adversario para cima. O comando completo (214214 + chute) continua o original.
@@ -1298,6 +1299,10 @@ HARU_BAR = 0x32
 HARU_CMD = 0x8004307C           # 214 + chute
 HARU_START = 0x80044A84         # fim do teste original do Haru: estado 0x13, id 5, forca e zera o comando
 SHOUOKEN_LAST_HIT = 0x10        # + 2 x forca (0..2): quadro do ultimo acerto (18 no medio e 20 no forte)
+# Magia presa na mao: a Sakura a poe no meio das duas palmas (matrizes em +0x784 e +0xA84 da lutadora). Na pose do ar
+# (0x308) so a mao da +0xA84 vai a frente, e o meio caia no peito. air_hand troca a primeira mao pela da frente.
+S_HAND_SITE = 0x80049BEC        # addiu v0,s0,0x784 (s0 = dona da magia)
+HAND_BACK, HAND_FRONT = 0x784, 0xA84
 LINK_ASM = """
 lp:
     lui   a1, %hi(ROWS)
@@ -1357,6 +1362,15 @@ haru_go:                            # Shouoken com o comando feito: ainda antes 
 hg_out:
     j     RESUME
     nop
+air_hand:                           # so mexe em v0, t5 e t6: o resto esta em uso no ponto da chamada
+    lbu   t5, 0x1517(s0)
+    ori   t6, zero, AIR_ID
+    bne   t5, t6, ah_out
+    addiu v0, s0, HAND_BACK
+    addiu v0, s0, HAND_FRONT
+ah_out:
+    jr    ra
+    nop
     @crouch_lk
 crouch_lk:
     lui   a1, %hi(ROW_CLK)
@@ -1397,7 +1411,7 @@ def link_words(side, resume):
     syms = {"F_CHAIN": F_CHAIN, "F_ANIM_STEP": F_ANIM_STEP, "F_MOVE_END": F_MOVE_END, "F_CMD": F_CMD,
             "F_CAN_SPECIAL": F_CAN_SPECIAL, "ROWS": rows[0], "ROW_CLK": CHAIN_CROUCH_LK + d, "RESUME": resume,
             "HARU_ID": HARU_ID, "HARU_SLOT": HARU_SLOT, "HARU_BAR": HARU_BAR, "HARU_CMD": HARU_CMD + d,
-            "HARU_START": HARU_START + d, "SHOUOKEN_ID": SHOUOKEN_ID, "LAST_HIT": SHOUOKEN_LAST_HIT}
+            "HARU_START": HARU_START + d, "SHOUOKEN_ID": SHOUOKEN_ID, "LAST_HIT": SHOUOKEN_LAST_HIT, "AIR_ID": AIR_ID, "HAND_BACK": HAND_BACK, "HAND_FRONT": HAND_FRONT}
     # @rotulo = completa com nop ate o endereco fixo da entrada seguinte
     src, count = [], 0
     for line in LINK_ASM.strip().splitlines():
@@ -1840,6 +1854,8 @@ class Recipe:
                 old = u32(sak, addr - OVL_BASE[0] + 4 * k)
                 if new != old:
                     self.w32(addr + self.d + 4 * k, new, old)
+        # Magia do ar na palma da mao da frente enquanto ela segura
+        self.w32(S_HAND_SITE + self.d, j_word(LINK_LABELS["air_hand"] + self.d, link=True), addiu(V0, REGS["s0"], HAND_BACK))
         # Vida do Akuma: a tabela de reducao de dano dele no lugar da da Sakura (guarda: palavra da Sakura)
         aku = self.files["aku_ovl"]
         if u32(sak, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != S_DEFENSE + self.d or u32(aku, OVL_ENTRY_DEFENSE - OVL_BASE[0]) != A_DEFENSE:
@@ -2116,6 +2132,10 @@ def check_extra(rec, mem, stock, files, md, need, side):
          f"{tag}: handlers dos golpes fracos")
     need(all(mem.r32(a + d) == stock.r32(a + d) for a in (LINK_CODE - 4, LINK_CODE_END, CHAIN_ROWS - 4, CHAIN_ROWS + 5 * CHAIN_LEN)),
          f"{tag}: vizinhos dos handlers dos golpes fracos")
+    # mao da magia: a chamada, o atraso de desvio original (lui at) e a leitura da segunda mao
+    need(mem.r32(S_HAND_SITE + d) == j_word(LINK_LABELS["air_hand"] + d, link=True)
+         and stock.r32(S_HAND_SITE + d) == addiu(V0, REGS["s0"], HAND_BACK) and mem.r32(S_HAND_SITE + d + 4) == lui(AT, 0x1F80)
+         and mem.r32(0x80049C84 + d) == addiu(V0, REGS["s0"], HAND_FRONT), f"{tag}: mao da magia do ar")
     # 0x304: o indice 4 aponta para a copia da Blair; o 0x22 (0x322, mesmo registro 0x5AC) continua
     need(stock.r32(bank + 4 * 4) == stock.r32(bank + 4 * 0x22) == 0x5AC, f"{tag}: indices 4 e 0x22 da Sakura nao dividem o registro 0x5AC")
     need(mem.r32(bank + 4 * 0x22) == 0x5AC and mem.r32(bank + 4 * 4) != 0x5AC, f"{tag}: indice 4 / indice 0x22 do banco")
