@@ -2,7 +2,7 @@
  * can be turned on and off by itself in the launcher (group "Patches").
  *
  * Pullum ("explusalpha.patch.pullum"): the ground Drill Purrus (236+K) starts faster, hits twice, recovers by strength when
- * blocked, and 236+K after it touches is the Res Arcana. docs/PATCHES.md has the numbers.
+ * blocked, and 236+K after it touches is the Res Arcana. docs/PATCHES.md has the numbers. Chun-Li is in chunli_patch.c.
  *
  * Everything is written once per load, right after the fighter overlay is read (0x8018ED60, where the PAC is already in RAM),
  * and only over the disc's own bytes (or over ours). No state is kept here: savestates carry the change in RAM. The recipe
@@ -10,35 +10,34 @@
  * online matches, where the mod plan is cleared, leave the original fighter. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
+#include "character_patches.h"
 
 #include "pullum_patch_recipe.h"
 
 #include <stdint.h>
 
-#define CP_SITE_OVL     0x8018ED60u /* first instruction after the overlay read; s0 = fighter, s1 = overlay base */
-#define CP_WORD_OVL     0x0C064C9Bu
-#define CP_MODE         0x801DC9D0u /* game mode byte: 1 = Versus */
-#define CP_FIGHTER      0x801D4EA0u /* side 1; +2 = fighter id */
-#define CP_FIGHTER_STEP 0x1528u
 #define CP_PULLUM       0x04u
 
-static const uint32_t k_ovl_base[2] = {0x80043000u, 0x8008CA00u};
-static const uint32_t k_pac_base[2] = {0x8004E800u, 0x80098200u};
+const uint32_t cp_ovl_base[2] = {0x80043000u, 0x8008CA00u};
+const uint32_t cp_pac_base[2] = {0x8004E800u, 0x80098200u};
 
-static uint32_t cp_crc(uint32_t address, uint32_t bytes) {
+uint32_t cp_crc_step(uint32_t crc, uint8_t byte) {
+    crc ^= byte;
+    for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    return crc;
+}
+
+uint32_t cp_crc(uint32_t address, uint32_t bytes) {
     uint32_t crc = 0xFFFFFFFFu;
-    for (uint32_t i = 0; i < bytes; ++i) {
-        crc ^= psx_mod_read_byte(address + i);
-        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-    }
+    for (uint32_t i = 0; i < bytes; ++i) crc = cp_crc_step(crc, psx_mod_read_byte(address + i));
     return ~crc;
 }
 
 /* The side whose overlay was just read, when it is an offline Versus fight with `fighter` on it; 2 otherwise. */
-static uint32_t cp_side(const struct CPUState* cpu, uint8_t fighter) {
+uint32_t cp_side(const struct CPUState* cpu, uint8_t fighter) {
     const uint32_t offset = cpu->gpr[16] - CP_FIGHTER;
     const uint32_t side = offset / CP_FIGHTER_STEP;
-    if (offset % CP_FIGHTER_STEP || side >= 2 || cpu->gpr[17] != k_ovl_base[side]) return 2;
+    if (offset % CP_FIGHTER_STEP || side >= 2 || cpu->gpr[17] != cp_ovl_base[side]) return 2;
     if (psx_mod_read_byte(CP_MODE) != 1u || psx_mod_read_byte(cpu->gpr[16] + 2u) != fighter) return 2;
     return side;
 }
@@ -93,7 +92,7 @@ static void pullum_overlay(struct CPUState* cpu, uint32_t address) {
     int state, ok;
     (void)address;
     if (side >= 2) return;
-    state = pullum_pac_state(k_pac_base[side]);
+    state = pullum_pac_state(cp_pac_base[side]);
     ok = state != 0;
     for (uint32_t i = 0; ok && i < PUL_PATCHES; ++i) {
         const uint32_t now = psx_mod_read_word(patches[i][0]);
@@ -107,7 +106,7 @@ static void pullum_overlay(struct CPUState* cpu, uint32_t address) {
         psx_mod_counter_add("patch.pullum_guard", 1);
         return;
     }
-    if (state == 1) pullum_pac(k_pac_base[side]);
+    if (state == 1) pullum_pac(cp_pac_base[side]);
     for (uint32_t i = 0; i < PUL_BLOCK_WORDS; ++i) psx_mod_write_code_word(base + 4u * i, block[i]);
     for (uint32_t i = 0; i < PUL_PATCHES; ++i) psx_mod_write_code_word(patches[i][0], patches[i][1]);
     psx_mod_counter_add("patch.pullum_applied", 1);

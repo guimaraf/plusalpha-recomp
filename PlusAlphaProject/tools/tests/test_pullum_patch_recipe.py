@@ -183,8 +183,9 @@ class Package(unittest.TestCase):
     def test_the_launcher_lists_it_under_patches_and_off(self):
         path = PROJECT / "mods/preloaded/packages/explusalpha.versus.character-patches/1.0.0/manifest.toml"
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual([(f["id"], f["group"], f["default_enabled"]) for f in manifest["feature"]], [("pullum", "Patches", False)])
-        source = (PROJECT / "extra_mods/character_patches/character_patches.c").read_text(encoding="utf-8")
+        self.assertEqual([(f["id"], f["group"], f["default_enabled"]) for f in manifest["feature"]], [("pullum", "Patches", False), ("chun-li", "Patches", False)])
+        source = "".join((PROJECT / "extra_mods/character_patches" / name).read_text(encoding="utf-8")
+                         for name in ("character_patches.c", "chunli_patch.c"))
         for plugin in manifest["plugin"]:
             self.assertIn(f'"{plugin["id"]}"', source)
 

@@ -86,8 +86,16 @@ class LauncherProfileTests(unittest.TestCase):
             if item.get('optional'):
                 token = '{input:%s}' % item['id']
                 uses = [a for a in self.profile['start']['args'] if token in a]
-                self.assertEqual(len(uses), 1)
-                self.assertNotEqual(uses[0], token)
+                self.assertTrue(uses)
+                self.assertNotIn(token, uses)
+
+    def test_the_ex2_disc_goes_to_every_mod_that_asks_for_it(self):
+        want = []
+        for path in sorted((PROJECT / 'mods/preloaded/packages').glob('*/*/manifest.toml')):
+            manifest = tomllib.loads(path.read_text(encoding='utf-8'))
+            want += ['--mod-resource=%s/%s/%s={input:ex2}' % (manifest['id'], r['feature'], r['id'])
+                     for r in manifest.get('resource', []) if r['id'] == 'ex2-disc']
+        self.assertEqual(sorted(a for a in self.profile['start']['args'] if '{input:ex2}' in a), sorted(want))
 
 
 if __name__ == '__main__':

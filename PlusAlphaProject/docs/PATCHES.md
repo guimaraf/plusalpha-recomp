@@ -1,10 +1,11 @@
 # Patches de personagens (Character Patches)
 
-Ajustes de equilíbrio em lutadores do próprio jogo. No launcher, cada lutador tem um liga e desliga: **Mods → Patches**. Tudo vem desligado e só vale no **Versus offline**, nos dois lados. Arcade, os outros modos e as partidas online ficam com o lutador original.
+Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher, cada lutador tem um liga e desliga: **Mods → Patches**. Tudo vem desligado e só vale no **Versus offline**, nos dois lados. Arcade, os outros modos e as partidas online ficam com o lutador original.
 
 | Lutador | O que muda | Situação |
 |---|---|---|
 | Pullum | Drill Purrus do chão (236 + chute) | aprovado no teste manual em 2026-12-28 |
+| Chun-Li | super novo: Hazan Tenshokyaku (214214 + chute), do EX2 | aprovado no teste manual em 2026-12-29 |
 
 ## Pullum: Drill Purrus
 
@@ -102,6 +103,57 @@ Contra o Ryu, Pullum no lado 1. "Encosta" conta do começo do golpe. O dano vari
 | Praec Larum | 44, com a pausa do super | 6 acertos | 133 | 60 | não medido | não medido |
 
 O pulo dela dura cerca de 37 quadros (o do Ryu, 40), mas anda menos: 208 contra 256 por quadro.
+
+## Chun-Li: Hazan Tenshokyaku
+
+Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Este é o primeiro. Do resto dela, só muda o último acerto do Kikosho (abaixo).
+
+- **Comando:** 214214 + chute, no chão, com uma barra. As três forças são iguais, como no EX2.
+- **Disco do EX2:** as animações e os golpes são lidos do disco do jogador (recurso `ex2-disc` da opção Chun-Li). Sem o disco, ela fica original.
+- **Folha de golpes:** a lista da pausa ganha a linha do golpe, só no lado que o tem.
+- **Falas:** as vozes dela foram regravadas no EX2. O golpe usa falas que ela já tem no jogo: a 10 no começo, a do clarão dos supers (7) e a 2 no último chute.
+
+**Medido no jogo em 2026-12-28** (robô, contra o Ryu, a 130 de distância, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Trajeto no vazio, contra a gravação do EX2 | igual nos 127 quadros |
+| Primeiro acerto | 49 quadros depois do comando, com a pausa do clarão |
+| Acertos e dano | 6 em combo, 39 no total (56 com o nível de dano do EX2; reduzido em 30% a pedido do usuário em 2026-12-29) |
+| Barra | de 150 para 100 no vazio |
+| Defendido agachado | 1 contato, 2 de dano, -33 |
+
+| De | Para | Sai? |
+|---|---|---|
+| MP, agachado LK, agachado MK | Hazan | sim |
+| Senretsu | Hazan | sim, do segundo acerto até o fim; o que é feito durante o clarão do super não conta (igual ao EX2) |
+| Hienshu | Hazan | sim; ela pode trocar de lado, e o comando inverte |
+| Kikosho | Hazan | sim, com os 6 acertos (82 no total), desde o ajuste do Kikosho |
+| Spinning Air Kick | Hazan | não: ela está no ar |
+| Hazan | Kikosho ou Senretsu | não: ela está no ar desde o primeiro acerto |
+| Hazan sem barra | - | sai o Hienshu, como no jogo original |
+
+**Ajuste do Kikosho (2026-12-29, pedido do usuário):** o Hazan saía depois do Kikosho, mas não acertava, porque o último acerto jogava o adversário longe. O registro 61 é igual no EX2, onde o link também não acerta com folga. No patch, o byte 0 (reação) vai de `0x14` para `0x0E`, o 3 (força) de `0xC9` para `0xA9` e o 5 (subida) de `6` para `7`. Medido na build, os 6 acertos pegam a 120 e a 300 de distância, com o Hazan começado até cerca de 22 quadros depois do último acerto (antes, cerca de 5). O dano do Kikosho sozinho não muda (61).
+
+### Como foi feito
+
+| Parte | Onde |
+|---|---|
+| Plugin (`explusalpha.patch.chunli`) | `extra_mods/character_patches/chunli_patch.c` |
+| Receita, gerada por `tools/chunli_patch_recipe.py` | `extra_mods/character_patches/chunli_patch_recipe.h` |
+| Leitura do disco do EX2 (animações, colisores e registros) | `ex2_move_build`, em `extra_mods/extra_characters/ex2/ex2_fighter.c` |
+| Testes | `tools/tests/test_chunli_patch_recipe.py` e `test_chunli_patch.c` |
+
+- **Rotina:** o estado 6 do overlay do EX2 (`0x8002F6E4`), traduzido instrução por instrução com `ex2_translate.py`. O teste compara as duas versões em 240 situações de cada lado.
+- **Leitura do comando:** o EX2 lê o 214214 com um leitor próprio (tipo `0x0D`, `0x801A5E84`), que o α não tem. Ele aceita o chute uma direção antes, já no baixo-trás, e dá um quadro a mais por direção. A primeira versão usava o leitor comum do α, e o usuário não conseguia ligar o Senretsu-Kyaku no Hazan (2026-12-29). Com comandos sorteados de gente, o leitor comum aceitou 0 de 60 no ritmo lento e com o chute no baixo-trás; o do EX2, 24 e 60. O leitor foi traduzido junto, e o teste compara os dois.
+  - Como chamar: o tipo da tabela de comando é um índice de `0x801B30F0`. O ponteiro da rotina nova fica no campo `+0x1360` da lutadora (contador que ela não usa), e o tipo é o índice que cai nele.
+  - **Para os próximos golpes do EX2:** confira o tipo da tabela de comando antes de trocar pela do α.
+- **Entrada:** só duas palavras do overlay dela mudam, as entradas 1 (decisão) e 2 (despacho dos especiais). A decisão nova lê o 214214 + chute em todos os quadros e, se ele não sair, segue para a original.
+- **Memória:** 10.064 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`). Sobram 10.416.
+- **Animações `0x32E` a `0x330`:** têm os ids do EX2. O índice dela terminava na `0x32D`; para ele crescer, o registro da `0x300` foi copiado para a folga.
+- **Poses abaixo do banco:** o deslocamento fica negativo e tem o bit 27 ligado. Isso é aceito, porque o jogo só encerra a animação com os valores exatos `0x08000000`, `0x08000001` e `0x08000002` (`0x80116224`).
+- **Registros e esferas:** vagas 240 a 243 e 240 a 247 da seção 6.
+- **Guardas:** se alguma palavra trocada, vaga ou registro não for o do jogo nem o do patch, nada é escrito e conta `patch.chunli_guard`. A folga entre o overlay e o PAC não é conferida: nada do jogo a usa, e ela pode ter restos de outra carga. Os outros contadores são `patch.chunli_applied`, `patch.chunli_no_disc` e `patch.chunli_build_failed`.
 
 ## Outro lutador
 

@@ -6,6 +6,7 @@
 #include "ex2_fighter.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -2236,4 +2237,102 @@ done:
     free(poses.hash);
     if (!result) { uint32_t keep = out->polygons; memset(out, 0, sizeof(*out)); out->polygons = keep; }
     return result;
+}
+
+/* ------------------------------------------------------------------ one move for a stock fighter */
+
+static int move_slot(const uint8_t (*map)[2], uint32_t n, uint8_t ex2, uint8_t* slot) {
+    for (uint32_t i = 0; i < n; ++i)
+        if (map[i][0] == ex2) { *slot = map[i][1]; return 1; }
+    return 0;
+}
+
+int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
+    char path[16];
+    const uint8_t* pac = NULL;
+    uint32_t size = 0, bank = 0, bank_end = 0, s0 = 0, e0 = 0, s1 = 0, e1 = 0;
+    Buf b = {0};
+    AnimFrame* frames = NULL;
+    EntryTable* entries = NULL;
+    uint32_t first[8];
+    int ok = 0;
+    memset(out, 0, sizeof(*out));
+    snprintf(path, sizeof(path), "PL/P%02XX.PAC", (unsigned)spec->ex2_id);
+    if (spec->nanims > 8 || !ex2_find_file(disc, path, &pac, &size) || !ex2_section(pac, size, 3, &bank, &bank_end) ||
+        !ex2_section(pac, size, 0, &s0, &e0) || !ex2_section(pac, size, 1, &s1, &e1) || e0 - s0 < H_SEC6_SIZE)
+        return 0;
+    frames = (AnimFrame*)malloc(sizeof(AnimFrame) * A_MAX_FRAMES * (spec->nanims ? spec->nanims : 1));
+    entries = (EntryTable*)malloc(sizeof(EntryTable));
+    if (!frames || !entries || !entry_table(pac + s1, e1 - s1, entries)) goto done;
+
+    uint32_t count[8];
+    for (uint32_t i = 0; i < spec->nanims; ++i) {            /* records, the pose words filled in below */
+        const uint32_t slot = bank + 4 * (spec->anims[i] - 0x300u);
+        uint32_t end = 0, target = 0;
+        AnimFrame* f = frames + A_MAX_FRAMES * i;
+        if (slot + 4 > size) goto done;
+        const uint32_t off = rd32(pac + slot);
+        count[i] = ex2_anim_frames(pac, size, bank, (int32_t)off, f, &end, &target);
+        if (!count[i] || end > 1) goto done;
+        first[i] = b.n + 8;
+        buf_put(&b, pac + bank + off, 8);
+        for (uint32_t k = 0; k < count[i]; ++k) {
+            const uint8_t x[2] = {f[k].hands, 0};
+            buf_u16(&b, f[k].dur);
+            buf_put(&b, x, 2);
+            buf_u32(&b, 0);
+        }
+        buf_u32(&b, 0);
+        buf_u32(&b, A_TERM_STOP | end);
+    }
+    for (uint32_t i = 0; i < spec->nanims; ++i) {
+        const AnimFrame* f = frames + A_MAX_FRAMES * i;
+        for (uint32_t k = 0; k < count[i]; ++k) {
+            const uint32_t word = spec->at + b.n, p = first[i] + 8 * k + 4;
+            if (b.fail) goto done;
+            for (uint32_t j = 0; j < 4; ++j) b.p[p + j] = (uint8_t)(word >> (8 * j));
+            buf_put(&b, f[k].pose, f[k].len);
+        }
+    }
+    for (uint32_t i = 0; i < spec->nanims; ++i) {
+        const uint32_t id = spec->anims[i], length = entries->len[id];
+        uint8_t head[13];
+        if (!length) continue;
+        memcpy(head, pac + s1 + entries->off[id], 13);
+        for (uint32_t k = 0; k < 13; ++k) {
+            if (head[k] == H_NONE) continue;
+            if (k >= 9 || !(k < 3 ? move_slot(spec->records, spec->nrecords, head[k], &head[k])
+                                  : move_slot(spec->spheres, spec->nspheres, head[k], &head[k]))) goto done;
+        }
+        buf_put(&b, head, 13);
+        buf_put(&b, pac + s1 + entries->off[id] + 13, length - 13);
+    }
+    buf_pad4(&b);
+    const uint32_t data = b.n;
+    for (uint32_t i = 0; i < spec->nrecords; ++i) {
+        uint8_t rec[H_REC_SIZE];
+        memcpy(rec, pac + s0 + H_REC_OFF + H_REC_SIZE * spec->records[i][0], sizeof(rec));
+        if (!hit_translate(rec, 0, 0, 0)) goto done;
+        if (spec->level != EX2_LEVEL_KEEP) rec[1] = (uint8_t)spec->level;
+        buf_put(&b, rec, sizeof(rec));
+    }
+    for (uint32_t i = 0; i < spec->nspheres; ++i)
+        buf_put(&b, pac + s0 + H_ATK_OFF + H_SPHERE_SIZE * spec->spheres[i][0], H_SPHERE_SIZE);
+    if (b.fail) goto done;
+    out->data = b.p;
+    out->size = data;
+    out->hits = b.p + data;
+    out->hits_size = b.n - data;
+    b.p = NULL;
+    ok = 1;
+done:
+    free(b.p);
+    free(frames);
+    free(entries);
+    return ok;
+}
+
+void ex2_move_free(Ex2Move* move) {
+    free(move->data);
+    memset(move, 0, sizeof(*move));
 }

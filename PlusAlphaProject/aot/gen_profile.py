@@ -119,10 +119,10 @@ def build_profile(disc):
             'sha256': 'e1050b3b8a3d26e04d4bbe196a7ded17cd0ff1e7de944d0fd7e161c48d60f9ca',
             'sha1': '4a25dab2bdc11372ab8496c807c28d49a476137d',
             'md5': '2a57b43b0b2f3f094ce203d32e910e2a'},
-        # 59 imagens de estoque + 10 geradas (Sagat, Evil Sakura, Hayate, Blanka e Pullum, lados 1 e 2).
+        # 59 imagens de estoque + 12 geradas (Sagat, Evil Sakura, Hayate, Blanka, Pullum e Chun-Li, lados 1 e 2).
         # strict_bounds: obrigatorio para excluded_ranges das imagens geradas.
         'strict_bounds': True,
-        'expected_records': 69,
+        'expected_records': 71,
         'images': images,
     }
 

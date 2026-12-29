@@ -90,12 +90,17 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 - O perfil passou de 67 para 69 registros, com `PULLUM_1.bin` e `PULLUM_2.bin` (2 entradas cada: as rotinas novas, na cauda zerada do arquivo).
 - Versus no monitor 1, Pullum contra Pullum, com o Drill Purrus nas três forças, defendido e acertando, os links e o atalho do Res Arcana nos dois lados: **0 PCs interpretados** nas janelas dos overlays de lutador.
 
+## Chun-Li com o patch (2026-12-28, build `build-auto-blanka`)
+
+- O perfil passou de 69 para 71 registros, com `CHUNLI_1.bin` e `CHUNLI_2.bin`. As animações do EX2 ficam em `excluded_ranges`: só existem em tempo de execução.
+- Versus no monitor 1, Chun-Li contra Ryu e contra Chun-Li, com o Hazan nos dois lados, os links e a folha de golpes: **0 PCs interpretados** nas janelas dos overlays de lutador.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
 
 - o disco do Plus Alpha;
-- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc` do pacote Extra Characters, para o Sagat, o Hayate e o Blanka.
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc`: no pacote Extra Characters, para o Sagat, o Hayate e o Blanka; no Character Patches, para a Chun-Li.
 
 Nenhum dado do EX2 é distribuído.
 

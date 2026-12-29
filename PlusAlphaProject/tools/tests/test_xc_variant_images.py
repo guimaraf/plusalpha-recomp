@@ -54,11 +54,11 @@ class GeneratedImages(unittest.TestCase):
         cls.first = X.generate(cls.disc, cls.H)
         cls.second = X.generate(cls.disc, cls.H)
 
-    def test_ten_images_with_the_expected_names_and_bases(self):
-        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin",
+    def test_twelve_images_with_the_expected_names_and_bases(self):
+        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin",
                                              "HAYATE_1.bin", "HAYATE_2.bin", "PULLUM_1.bin", "PULLUM_2.bin",
                                              "SAGAT_1.bin", "SAGAT_2.bin"])
-        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 10)
+        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 12)
         for name, (body, manifest, win, _cls) in self.first.items():
             self.assertEqual(manifest["load_addr"], hex(X.OVL_BASE[int(name[-5]) - 1]))
             self.assertEqual(len(body), manifest["size"])
@@ -179,6 +179,21 @@ class GeneratedImages(unittest.TestCase):
             self.assertEqual(set(win.written), set(ref))
             for addr, word in ref.items():
                 self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word)
+
+    def test_chunli_words_match_the_header_and_the_disc_data_is_left_out(self):
+        H = self.H["chunli"]
+        for n in (1, 2):
+            body, manifest, win, _cls = self.first[f"CHUNLI_{n}.bin"]
+            base = H[f"CHL_BASE_SIDE{n}"]
+            ref = {base + 4 * k: w for k, w in enumerate(H[f"chl_words_side{n}"])}
+            ref.update({a: w for a, w, _old in H[f"chl_patches_side{n}"] if a < X.PAC_BASE[n - 1]})
+            data = range(base + 4 * H["CHL_WORDS"], H[f"CHL_DATA_SIDE{n}"] + H["CHL_DATA_BYTES"], 4)
+            self.assertEqual(set(win.written), set(ref) | set(data))
+            for addr, word in ref.items():
+                self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word)
+            self.assertFalse(any(body[data.start - win.base:]))
+            entries = {int(e, 16) - X.SIDE_DELTA * (n - 1) for e in manifest["entries"]}
+            self.assertLessEqual(set(H["chl_entries"]), entries)
 
     def test_hayate_words_match_the_header(self):
         self.check_imported("HAYATE")

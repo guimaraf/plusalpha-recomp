@@ -3,7 +3,7 @@ id = "explusalpha.versus.character-patches"
 version = "1.0.0"
 name = "Character Patches"
 author = "Ex Plus Alpha"
-description = "Balance patches for the game's own fighters, offline Versus only."
+description = "Balance patches and new moves for the game's own fighters, offline Versus only."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -24,6 +24,34 @@ Works in offline Versus only, for both sides; other modes and online matches kee
 group = "Patches"
 default_enabled = false
 
+[[feature]]
+id = "chun-li"
+name = "Chun-Li"
+description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground. The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
+
+- Combos from the same normals and specials as her other supers.
+- The move is on her list in the pause menu.
+
+Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Chun-Li."""
+group = "Patches"
+default_enabled = false
+
+[[resource]]
+feature = "chun-li"
+id = "ex2-disc"
+label = "Street Fighter EX2 Plus disc"
+description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Chun-Li stays original."
+format = "psx-disc"
+file_patterns = "*.cue,*.bin,*.chd,*.iso"
+file_description = "PS1 disc images"
+required = false
+size = 389332992
+sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
+
 [[plugin]]
 feature = "pullum"
 id = "explusalpha.patch.pullum"
+
+[[plugin]]
+feature = "chun-li"
+id = "explusalpha.patch.chunli"

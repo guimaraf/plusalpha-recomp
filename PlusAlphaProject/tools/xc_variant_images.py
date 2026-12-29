@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e da Pullum com o patch, para o AOT (build estatico).
+"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e da Pullum e da Chun-Li com o patch, para o AOT (build estatico).
 
 O plugin `extra_mods/extra_characters` reescreve a janela de codigo do overlay do lutador
 (base .. base+0xB800) uma vez por carga, no gancho 0x8018ED60. Os bytes finais sao
@@ -9,10 +9,11 @@ ordem e com as mesmas palavras do C, o conteudo da janela e grava, por variante 
     <dir>/<NOME>.bin    corpo da imagem (base do overlay ate o ultimo byte escrito ou do arquivo)
     <dir>/<NOME>.json   manifesto: load_addr, sha256, entries e excluded_ranges (sha256, reason)
 
-Dez imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
+Doze imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
 EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL), HAYATE_1 e HAYATE_2 (OVL/PL01_1.OVL e
 OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL), PULLUM_1 e PULLUM_2 (OVL/PL04_1.OVL e
-OVL2/PL04_2.OVL; plugin `extra_mods/character_patches`, mesmo gancho). O pipeline AOT
+OVL2/PL04_2.OVL; plugin `extra_mods/character_patches`, mesmo gancho), CHUNLI_1 e CHUNLI_2 (OVL/PL0E_1.OVL e
+OVL2/PL0E_2.OVL, mesmo plugin). O pipeline AOT
 (`aot_overlay_pipeline.py`, metodo `generated_image_files`) le esses arquivos por `--generated-dir`;
 `aot/gen_profile.py` usa o manifesto para declarar `entries`/`excluded_ranges` no perfil.
 
@@ -61,6 +62,7 @@ HEADERS = {
     "hayate": EXTRA / "hayate" / "hayate_moves_recipe.h",
     "blanka": EXTRA / "blanka" / "blanka_moves_recipe.h",
     "pullum": PROJECT / "extra_mods" / "character_patches" / "pullum_patch_recipe.h",
+    "chunli": PROJECT / "extra_mods" / "character_patches" / "chunli_patch_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
@@ -70,8 +72,9 @@ STOCK_FILE = {
     "HAYATE": ("OVL/PL01_1.OVL", "OVL2/PL01_2.OVL"),
     "BLANKA": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
     "PULLUM": ("OVL/PL04_1.OVL", "OVL2/PL04_2.OVL"),
+    "CHUNLI": ("OVL/PL0E_1.OVL", "OVL2/PL0E_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM", "CHUNLI") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -600,6 +603,32 @@ def pullum_window(disc, side, H):
     return win
 
 
+# --- Chun-Li com o patch (Character Patches) ---------------------------------------------------------------------
+def chunli_window(disc, side, H):
+    """Janela do overlay da Chun-Li depois de chunli_overlay (C): o comando e as rotinas novas ficam na folga depois do
+    arquivo; as animacoes do EX2 (e a copia do registro da 0x300) so existem em tempo de execucao."""
+    h, n, d = H["chunli"], side + 1, SIDE_DELTA * side
+    base, words, patches = h[f"CHL_BASE_SIDE{n}"], h[f"chl_words_side{n}"], h[f"chl_patches_side{n}"]
+    copy, data = h[f"CHL_REC0_SIDE{n}"], h[f"CHL_DATA_SIDE{n}"]
+    end = base + 4 * len(words)
+    code = [(lo + d, hi + d) for lo, hi in h["chl_code"]]
+    segments = [(lo, hi, CODE) for lo, hi in code] + [(base, code[0][0], DATA), (code[0][1], code[1][0], DATA)]
+    runtime = [(end, data + h["CHL_DATA_BYTES"])]           # com o alinhamento entre os blocos
+    win = Window(side, stock_window_bytes(disc, "CHUNLI", side), segments + [(lo, hi, RUNTIME) for lo, hi in runtime])
+    need(win.stock_end <= base and end <= copy and data + h["CHL_DATA_BYTES"] <= PAC_BASE[side], "bloco da Chun-Li invalido")
+    for k, w in enumerate(words):
+        win.w32(base + 4 * k, w)
+    for addr, value, old in patches:
+        if win.inside(addr):                                # as do PAC ficam fora da janela
+            need(win.r32(addr) == old, f"guarda da Chun-Li falhou em 0x{addr:08X}")
+            win.w32(addr, value)
+    for lo, hi in runtime:
+        win.mark_runtime(lo, hi)
+        win.written.update(range(lo, hi, 4))
+    win.starts = [a + d for a in h["chl_entries"]]
+    return win
+
+
 # --- Imagem final -------------------------------------------------------------------------------------------------
 def build_image(name, side, disc, headers, layouts):
     """(win, body, entries, excluded) de uma variante e lado."""
@@ -609,6 +638,8 @@ def build_image(name, side, disc, headers, layouts):
         win = imported_window(disc, side, headers, name)
     elif name == "PULLUM":
         win = pullum_window(disc, side, headers)
+    elif name == "CHUNLI":
+        win = chunli_window(disc, side, headers)
     else:
         win = es_window(disc, side, headers, layouts[side])
     end = win.end()
@@ -683,7 +714,7 @@ def derive_excluded(win, body, cls):
 
 
 def generate(disc, headers=None, layouts=None):
-    """{nome do arquivo: (corpo, manifesto)} das dez imagens."""
+    """{nome do arquivo: (corpo, manifesto)} das doze imagens."""
     headers = headers or load_headers()
     sagat_layouts = python_layouts(headers)
     verify_tools_match_headers(headers, sagat_layouts)

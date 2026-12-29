@@ -160,3 +160,31 @@ int ex2_victory(const Ex2Disc* disc, uint32_t ex2_id, Ex2Victory* out, const cha
 int ex2_effect(const Ex2Disc* disc, uint32_t index, const uint8_t** body, Ex2Sample* out, const char** reason);
 
 void ex2_pac_free(Ex2Pac* pac);
+
+/* One EX2 move for a stock alpha fighter (Character Patches): his EX2 animations in the alpha format, with what they hit.
+ * `data` is one block for the guest: the animation records, their poses and the hit entries, back to back in the order of
+ * `anims`; `at` is where the block goes, counted from the fighter's animation bank (it wraps when it is below the bank).
+ * `records` and `spheres` say which slot of the alpha's tables each EX2 hit record and attack sphere takes; `hits` gets
+ * them, translated, in the same order. Reference: move_data in tools/chunli_patch_recipe.py. */
+typedef struct Ex2MoveSpec {
+    uint32_t ex2_id, at;
+    const uint16_t* anims;
+    uint32_t nanims;
+    const uint8_t (*records)[2];        /* EX2 index, alpha slot */
+    uint32_t nrecords;
+    const uint8_t (*spheres)[2];
+    uint32_t nspheres;
+    uint32_t level;                     /* damage level of every record in the alpha's table, or EX2_LEVEL_KEEP */
+} Ex2MoveSpec;
+
+#define EX2_LEVEL_KEEP 0xFFu
+
+typedef struct Ex2Move {
+    uint8_t* data;                      /* malloc'ed; free with ex2_move_free */
+    uint32_t size;
+    uint8_t* hits;                      /* inside `data`'s allocation: 32 bytes per record, then 8 per sphere */
+    uint32_t hits_size;
+} Ex2Move;
+
+int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out);
+void ex2_move_free(Ex2Move* move);

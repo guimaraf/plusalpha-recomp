@@ -19,7 +19,7 @@
     {
       "id": "ex2",
       "label": "Street Fighter EX2 Plus disc (USA, SLUS-01105): the .cue with its .bin beside it",
-      "help": "Only for Sagat, Hayate and Blanka, in the Extra Characters mod. The game plays without it.",
+      "help": "Only for Sagat, Hayate and Blanka (Extra Characters) and for Chun-Li's patch. The game plays without it.",
       "role": "other",
       "optional": true,
       "formats": [
@@ -39,7 +39,8 @@
       "--disc",
       "{input:game}",
       "--launcher",
-      "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}"
+      "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}",
+      "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}"
     ]
   },
   "config": [
@@ -303,6 +304,31 @@
           "label": "Off",
           "args": [
             "--mod=explusalpha.versus.character-patches/pullum=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_chunli",
+      "label": "Patch: Chun-Li",
+      "group": "Mods",
+      "help": "Gives Chun-Li the super Hazan Tenshokyaku from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/chun-li=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/chun-li=off"
           ]
         }
       ]
