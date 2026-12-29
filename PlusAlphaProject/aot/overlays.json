@@ -691,7 +691,7 @@
       "method": "generated_image_files",
       "file": "CJACK_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "4717403905943184463ed0c7592e1de9d10a761174907bce524fbcb28a5a61f1",
+      "sha256": "b6e8f3841061bbfef4acb55fec11144e8af879fe49ba4711691cf28fb6a27aff",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -733,7 +733,7 @@
           "start": "0x8004a000",
           "end": "0x8004a0e0",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "e6129f0a16f9b188edd795ee853bda370f7478d5a98d6519bfdf9537bb466e77"
+          "sha256": "431f72c96c66fd7b07c5ef31cffe6d3d7c9a96e7a7d0e0aac361c40131525249"
         },
         {
           "start": "0x8004b42c",
@@ -747,7 +747,7 @@
       "method": "generated_image_files",
       "file": "CJACK_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "48b8c40d6483b9bea4744a21fd68238ae8077480c22489b02a413f1e875c07ba",
+      "sha256": "1313fa7fa18efbd106afa1a4c9942ec134cce392bc3902c69eac959571e33c6a",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -789,7 +789,7 @@
           "start": "0x80093a00",
           "end": "0x80093ae0",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "2d2524e26e8bc45b41b78031d929a03e010e465e6181e0ead538d0b374c726f1"
+          "sha256": "3c13aa7fb43a66eb9b76afccdfb91b1051445b69dc3c7ba66fe0bb0135989d9d"
         },
         {
           "start": "0x80094e2c",

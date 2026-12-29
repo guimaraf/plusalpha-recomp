@@ -289,6 +289,9 @@ def check_sources(S, files, at, spheres, bodies):
                 need([k for k, w in enumerate(words) if w in (a, 0x08000000 | jump, 0x0C000000 | jump)] == [(addr - OVL_BASE) // 4],
                      f"0x{old:08X} tem outro chamador")
         need(not any(w & 0xFFFF in S.COUNTERS and w >> 26 in (9, 0x23, 0x2B) and w >> 21 & 31 for w in words), "contador em uso")
+    # +0x1370..+0x1393: a posicao anterior dos pontos de acerto, que o motor regrava a cada golpe (0x801217EC); dai a +0x13BB, os
+    # rascunhos dos golpes do lutador
+    need(not any(0x1370 <= c < 0x13BC for c in S.COUNTERS), "contador no vetor de pontos de acerto do motor")
     for name, src, src_step, dst, dst_step, size, rows in S.SHEET:
         need(all(at["sheet"] + dst + dst_step * r + size <= at["sheet_end"] for r in range(rows)), "copia fora da folha de efeitos")
         need(not any(any(pac[at["sheet"] + dst + dst_step * r:][:size]) for r in range(rows)), "a folha de efeitos esta ocupada")

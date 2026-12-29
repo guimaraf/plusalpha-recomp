@@ -40,7 +40,7 @@ LIFT_SPEED, LIFT_FALL = 0x271A00, -0x14000  # 39,1 por quadro para cima, perdend
 RECORDS = [(r, UP if r in (89, 94) else {}) for r in (86, 87, 88, 89, 94, 99, 100, 101, 102)]
 PAC_TAIL, PAC_END = 0x3B79C, 0x3E200        # secao 9 em diante (textura da terceira roupa) e o comeco do overlay do lado 2
 ROOMS = [(P.PAC_BASE + PAC_TAIL, PAC_END - PAC_TAIL, False), (P.PAC_BASE + 0x36F1C + 160 + 32 * 56, 32 * 180, True)]
-SLAM_CTR, KING_CTR, READER_FIELD = 0x1368, 0x136C, 0x1370
+SLAM_CTR, KING_CTR, READER_FIELD = 0x1368, 0x136C, 0x1480
 COUNTERS = (SLAM_CTR, KING_CTR, READER_FIELD)
 SWING = 0x14                                # quadros de espera ate a tacada (no EX2 a janela do botao e 0x13 e 0x14)
 # falas dele no alpha: a dos supers, a do fim do Crazy Jack e a das corridas com o taco (no EX2, regravado, outras)

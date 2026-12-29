@@ -252,6 +252,7 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Testes | `tools/tests/test_ex2_patch.py` e `test_ex2_patch.c` |
 
 - **Disco do EX2:** poses, registros de golpe e imagens são lidos do disco do jogador. Sem ele, o lutador fica original (a Pullum fica só com o Drill Purrus novo).
+- **Campos do lutador:** nunca use `+0x1370..+0x1393`. O motor guarda ali a posição anterior dos pontos de acerto; o leitor de comando do C. Jack ficou nessa área até 2026-12-29. A ferramenta recusa de `+0x1370` a `+0x13BB`.
 - **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o Blanka, o do C. Jack: o PAC deles não passa nas guardas, e o lado deles não muda.
 - **Três botões:** o nível 3 é lido antes do super comum. Vale com os três seguros ou apertados com até três leituras de diferença; senão, sai o super de uma barra.
 - **Onde cabem as poses:** primeiro na folga entre o overlay e o PAC. Se não couber, em áreas mortas (`ROOMS`): o fim do PAC, que só guarda a textura da terceira roupa até ela ir para a memória de vídeo, poses que ninguém pede e vagas livres da tabela de golpes.
