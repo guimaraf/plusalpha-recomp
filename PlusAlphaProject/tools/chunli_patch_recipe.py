@@ -32,6 +32,7 @@ import ex2_to_alpha as C  # noqa: E402
 import ex2_translate as T  # noqa: E402
 import formats as F  # noqa: E402
 import sagat_special_recipe as SP  # noqa: E402  (montador)
+import chunli_goku_ball as B  # noqa: E402  (desenho da bola do Kiko-Sho-Goku)
 
 HEADER = TOOLS_DIR.parent / "extra_mods" / "character_patches" / "chunli_patch_recipe.h"
 FIGHTER_ID = EX2_ID = 0x0E
@@ -45,7 +46,10 @@ ANIMS = (0x32E, 0x32F, 0x330)
 ANIM_FIRST_FREE = 0x32E
 UNIT = T.Unit("hazan", 0x8002F6E4, 0x8002F9AC)
 JUMP_TABLE = 0x80033D38                     # cinco subestados
-REC_SLOTS = (240, 241, 242, 243)              # vagas dos registros 76 a 79 do EX2
+GOKU_RECS = (1, 9, 10, 11, 12, 13, 14, 15)  # registros do EX2 dos oito acertos do Kiko-Sho-Goku, nesta ordem
+HAZAN_RECS = (76, 77, 78, 79)
+REC_FIRST = 232                             # vagas seguidas: as oito do Goku e as quatro do Hazan (240 a 243)
+REC_SLOTS = (240, 241, 242, 243)            # as do Hazan
 SPHERE_FIRST = 240                          # vagas das esferas 129 a 136
 
 # 214214 + chute: 6 passos e a mascara dos chutes. A primeira metade da tabela e o tipo do leitor, um indice da tabela de
@@ -60,6 +64,16 @@ READER_CALLS = {0x801A63B4: 0x80158F58, 0x801A6870: 0x801592AC}      # direcao e
 READER_TIME = {a: (0x24020009, 0x2402000B, "tempo do tipo 0x0D") for a in (0x801A5F10, 0x801A5F50, 0x801A5FC4)}
 EX2_EXE, EX2_EXE_LOAD = "SLUS_011.05", 0x80130000
 HAZAN_LEVEL = 1                             # nivel de dano de cada acerto (no EX2, 2): 39 no total em vez de 56 (2026-12-29)
+
+# Kiko-Sho-Goku (236236 + tres socos, tres barras), do EX2 (estado 0 com +0x17B0 = 1): estado proprio, com a animacao do Kiko-Sho, que
+# e a mesma nos dois jogos, e a bola do EX2 no objeto do Kiko-Sho (tipo 4) marcado com GOKU_MARK em +0x10BF.
+GOKU_STATE, GOKU_MARK = 8, 2
+GOKU_COMMAND = (0x00060000, 0x60004000, 0x40002000, 0x20006000, 0x00000980)     # como o COMMAND, com o leitor do EX2
+E_BALL, OLD_BALL = OVL_BASE + 0x3C, 0x800490B8               # par (tipo 4, rotina) do cabecalho do overlay
+GOKU = {"G_RADIUS": 0x200, "G_FADE": -0x10, "G_LIFE": 0x1F, "G_HITS": 8, "G_REARM": 4, "G_UP": -0x120, "G_SLOW": 0x26, "G_INV": 0x14,
+        "G_FLASH": 0xA, "G_BALL": 0xE, "RADIUS": 0xEC0, "VOICE_CHARGE": 3, "VOICE_BALL": 4}
+GOKU_LEVELS = (5, 4, 4, 4, 4, 4, 4, 5)      # nivel de dano de cada acerto (no EX2, 5 5 4 4 4 4 4 6): 129 de 200, ate 65% como no Hayate
+LEVELS = GOKU_LEVELS + (HAZAN_LEVEL,) * 4
 
 # Ultimo acerto do Kiko-Sho (registro 61 do alpha): {byte: (original, novo)}. O original e igual ao do EX2, onde o link tambem nao
 # acerta: a reacao 0x14 quase nao pode ser acertada no ar e o adversario voa a 21 por quadro. A 0x0E e a dos golpes que seguem
@@ -84,9 +98,10 @@ TENSHO_RISE = (0x220, 0x254, 0x288)         # velocidade de subida por forca, em
 TENSHO_DRIFT = (0xC0, 0xCC, 0xD8)           # para a frente; perde 8 por quadro no ar, entao quem sobe mais parte com mais
 VOICE_START, VOICE_KICK = 10, 2             # falas da Chun-Li do alpha (as do chute do Senretsu-Kyaku); no EX2 a do comeco e a 9
 
-SYMS = {**M.EXE, "OLD_DECIDE": OLD_DECIDE, "OLD_SPECIALS": OLD_SPECIALS, "CTR": 0x1358, "STATE": STATE,
+SYMS = {**M.EXE, "OLD_DECIDE": OLD_DECIDE, "OLD_SPECIALS": OLD_SPECIALS, "OLD_BALL": OLD_BALL, "CTR": 0x1358, "STATE": STATE,
         "READER_FIELD": READER_FIELD, "VOICE_KICK": VOICE_KICK, "ANIM_KICK": 0x330, "T_STATE": TENSHO_STATE, "T_CTR": 0x135C,
-        "T_ANIM": TENSHO_ANIMS[0], **TENSHO}
+        "T_ANIM": TENSHO_ANIMS[0], **TENSHO, "G_STATE": GOKU_STATE, "G_MARK": GOKU_MARK, "G_CTR": 0x1364, "G_REC": REC_FIRST, **GOKU,
+        "F_SLOT": 0x80123CA8, "F_BALL": 0x8014E3C4}
 ASM = """
 # Entrada 1 do overlay. O comando do Hazan e lido antes dos outros, em todos os quadros; se nao sair, segue a decisao dela.
 decide:
@@ -109,11 +124,66 @@ decide:
     andi  v0, v0, 0x7f
     sb    v0, 0x1521(s0)
 read:
-    ori   v0, zero, STATE
-    sw    v0, 0x10(sp)
     lui   v0, %hi(reader)
     addiu v0, v0, %lo(reader)
     sw    v0, READER_FIELD(s0)
+    ori   v0, zero, G_STATE         # Goku antes do Kiko-Sho: com tres barras e os tres socos juntos (regra do Tiger Storm do Sagat)
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    addiu a1, s0, G_CTR
+    lui   a2, %hi(G_COMMAND)
+    addiu a2, a2, %lo(G_COMMAND)
+    jal   F_MATCH
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xffff
+    beqz  v0, hazan_cmd
+    lbu   v1, 0x1513(s0)
+    ori   v0, zero, 3
+    beq   v1, v0, hazan_cmd
+    lbu   v0, 0x1515(s0)
+    nop
+    sltiu v0, v0, 0x96
+    beqz  v0, three
+    lui   v0, 0x801d
+    lhu   v0, 0x7894(v0)
+    nop
+    andi  v0, v0, 0x2000
+    beqz  v0, hazan_cmd
+    nop
+three:
+    lhu   v0, 0x70(s0)              # lutador do computador: o combinador ja decidiu
+    nop
+    andi  v0, v0, 2
+    bnez  v0, goku_go
+    lhu   v0, 0x1504(s0)
+    lhu   v1, 0x1502(s0)
+    lhu   a0, 0x1500(s0)
+    xor   v0, v0, v1
+    xor   v1, v1, a0
+    or    v0, v0, v1
+    andi  v0, v0, 0x980
+    xori  v0, v0, 0x980
+    bnez  v0, hazan_cmd
+    nop
+goku_go:
+    move  a0, s0
+    ori   a1, zero, 0xF
+    jal   F_PERM
+    ori   a2, zero, G_STATE
+    beqz  v0, hazan_cmd
+    move  a0, s0
+    jal   F_SETMODE
+    ori   a1, zero, 0x13
+    ori   v0, zero, G_STATE
+    sb    v0, 0x1517(s0)
+    sw    zero, G_CTR(s0)
+    sw    zero, 0x1340(s0)          # os contadores dos 236236 dela
+    b     strength
+    sw    zero, 0x1350(s0)
+hazan_cmd:
+    ori   v0, zero, STATE
+    sw    v0, 0x10(sp)
+    move  a0, s0
     addiu a1, s0, CTR
     lui   a2, %hi(COMMAND)
     addiu a2, a2, %lo(COMMAND)
@@ -210,6 +280,8 @@ specials:
     beq   v0, v1, new_state
     ori   v1, zero, T_STATE
     beq   v0, v1, tensho
+    ori   v1, zero, G_STATE
+    beq   v0, v1, goku
     nop
     j     OLD_SPECIALS
     nop
@@ -371,6 +443,302 @@ t_land:
     ori   a1, zero, 0x11
     b     t_end
     nop
+# Kiko-Sho-Goku: a rotina do Kiko-Sho dela (0x80044E44) com a preparacao mais lenta depois da bola e o gasto de tres barras.
+goku:
+    addiu sp, sp, -0x18
+    sw    s0, 0x10(sp)
+    sw    ra, 0x14(sp)
+    move  s0, a0
+    lbu   v1, 5(s0)
+    ori   v0, zero, 1
+    beqz  v1, g_start
+    nop
+    bne   v1, v0, g_hold
+    nop
+g_charge:
+    jal   F_ADV
+    move  a0, s0
+    lh    v1, 0x1da(s0)
+    ori   v0, zero, G_FLASH
+    bne   v1, v0, g_release
+    lw    v0, 0x68(s0)              # as outras duas barras (o clarao gasta uma), com as condicoes do jogo
+    ori   v1, zero, 0xff
+    lbu   v0, 0x1514(v0)
+    nop
+    beq   v0, v1, g_flash
+    lui   v0, 0x801d
+    lhu   v0, 0x39c4(v0)
+    nop
+    beqz  v0, g_flash
+    lbu   v0, 0x1515(s0)
+    nop
+    sltiu v1, v0, 0x64
+    beqz  v1, g_pay
+    addiu v0, v0, -0x64
+    move  v0, zero
+g_pay:
+    sb    v0, 0x1515(s0)
+g_flash:
+    jal   F_EFFECT
+    nop
+    beqz  v0, g_end
+    ori   v1, zero, 1
+    sb    v1, 0(v0)
+    ori   v1, zero, 8
+    sb    v1, 2(v0)
+    ori   v1, zero, 0xb
+    sh    v1, 0x3a(v0)
+    sh    zero, 0xa(v0)
+    sh    zero, 8(v0)
+    lbu   v1, 0x70(s0)
+    nop
+    andi  v1, v1, 1
+    b     g_end
+    sb    v1, 3(v0)
+g_release:
+    slti  v0, v1, G_BALL
+    bnez  v0, g_end
+    ori   v0, zero, 2
+    sb    v0, 5(s0)
+    lhu   a1, 0x70(s0)
+    lbu   a0, 2(s0)
+    ori   a2, zero, VOICE_BALL
+    move  a3, zero
+    jal   F_VOICE
+    andi  a1, a1, 1
+    lhu   a0, 0x70(s0)
+    jal   F_SLOT
+    andi  a0, a0, 1
+    beqz  v0, g_end
+    move  a0, v0
+    move  a1, s0
+    ori   a2, zero, 4
+    jal   F_BALL
+    ori   a3, zero, G_MARK
+    b     g_end
+    nop
+g_hold:                             # a mesma pose por dois quadros enquanto a bola esta ativa
+    lw    v1, 0x139c(s0)
+    nop
+    blez  v1, g_adv
+    addiu v0, v1, -1
+    sw    v0, 0x139c(s0)
+    andi  v0, v1, 1
+    beqz  v0, g_done
+    nop
+g_adv:
+    jal   F_ADV
+    move  a0, s0
+g_done:
+    lbu   v0, 0x1d5(s0)
+    nop
+    andi  v0, v0, 1
+    beqz  v0, g_end
+    nop
+    jal   F_POSTURE
+    move  a0, s0
+g_end:
+    lw    ra, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x18
+g_start:
+    sb    v0, 5(s0)
+    sb    zero, 0x1513(s0)
+    ori   v0, zero, G_SLOW
+    sw    v0, 0x139c(s0)
+    ori   v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    ori   v0, zero, G_INV
+    sb    v0, 0x151a(s0)
+    sb    v0, 0x151c(s0)
+    move  a0, s0
+    jal   F_TURN
+    ori   a1, zero, 0x800
+    lhu   v1, 0x70(s0)
+    nop
+    andi  v0, v1, 0x80
+    bnez  v0, g_face
+    ori   v0, v1, 4
+    andi  v0, v1, 0xfffb
+g_face:
+    andi  v0, v0, 0xffe7
+    sh    v0, 0x70(s0)
+    jal   F_ZERO
+    move  a0, s0
+    move  a0, s0
+    jal   F_ANIM
+    ori   a1, zero, 0x30e
+    move  a0, s0
+    jal   F_POS
+    lui   a1, 0x1f80
+    lui   v1, 0x1f80
+    lhu   v0, 0(v1)
+    lhu   v1, 8(v1)
+    sh    v0, 0x12(s0)
+    sh    v1, 0x1a(s0)
+    lhu   a1, 0x70(s0)
+    lbu   a0, 2(s0)
+    ori   a2, zero, VOICE_CHARGE
+    move  a3, zero
+    jal   F_VOICE
+    andi  a1, a1, 1
+    b     g_charge
+    nop
+# Objeto da bola: o Kiko-Sho comum segue a rotina dela. Estagios do EX2: 0 comeco, 1 ativa, 2 a 4 depois de um acerto, 5 some, 6 acaba.
+ball:
+    lbu   v0, 0x10bf(a0)
+    ori   v1, zero, G_MARK
+    beq   v0, v1, b_goku
+    nop
+    j     OLD_BALL
+    nop
+b_goku:
+    addiu sp, sp, -0x18
+    sw    s0, 0x10(sp)
+    sw    ra, 0x14(sp)
+    move  s0, a0
+    lui   v0, 0x801c                # jogo parado ou clarao de super: so desenha
+    lbu   v0, 0x2e22(v0)
+    nop
+    bnez  v0, b_draw
+    lui   v0, 0x801f
+    lbu   v0, -0x4408(v0)
+    nop
+    andi  v0, v0, 0x20
+    bnez  v0, b_draw
+    lbu   v1, 4(s0)
+    nop
+    beqz  v1, b_start
+    ori   v0, zero, 1
+    beq   v1, v0, b_active
+    sltiu v0, v1, 5
+    bnez  v0, b_hit
+    ori   v0, zero, 5
+    bne   v1, v0, b_over
+    lbu   v1, 5(s0)
+    ori   v0, zero, 1
+    bnez  v1, b_shrink
+    lw    v1, 0x40(s0)
+    sb    v0, 5(s0)
+    sra   v1, v1, 1
+    sw    v1, 0x40(s0)
+    jal   F_VEL
+    move  a0, s0
+b_shrink:
+    lhu   v0, RADIUS(s0)
+    nop
+    addiu v0, v0, G_FADE
+    bgtz  v0, b_tick
+    sh    v0, RADIUS(s0)
+    sh    zero, RADIUS(s0)
+    lbu   v1, 0x10c1(s0)
+    ori   v0, zero, 6
+    sb    v0, 4(s0)
+    andi  v1, v1, 0xfe
+    b     b_end
+    sb    v1, 0x10c1(s0)
+b_over:
+    b     b_end
+    sw    zero, 0(s0)
+b_start:
+    ori   v0, zero, 1
+    sb    v0, 4(s0)
+    ori   v0, zero, 7
+    sb    v0, 0x10c1(s0)
+    jal   F_ZERO
+    move  a0, s0
+    addiu v0, zero, -0x1000
+    sw    v0, 0x40(s0)
+    jal   F_VEL
+    move  a0, s0
+    lw    v0, 0x10(s0)
+    lw    v1, 0x28(s0)
+    lw    a0, 0x18(s0)
+    lw    a1, 0x30(s0)
+    addu  v0, v0, v1
+    sw    v0, 0x10(s0)
+    addu  a0, a0, a1
+    sw    a0, 0x18(s0)
+    lhu   v0, 0x16(s0)
+    ori   v1, zero, G_REC
+    addiu v0, v0, G_UP
+    sh    v0, 0x16(s0)
+    sb    v1, 0x72(s0)
+    ori   v0, zero, G_LIFE
+    sh    v0, 8(s0)
+    sh    zero, 0xa(s0)
+    ori   v0, zero, G_HITS
+    sh    v0, 0xe(s0)
+    ori   v0, zero, G_RADIUS
+    sh    v0, RADIUS(s0)
+    ori   v0, zero, 0xff
+    sb    v0, 0x10c0(s0)
+    sh    zero, 0xb6(s0)            # angulo do anel: o EX2 nao zera
+    lhu   v0, 0x70(s0)
+    nop
+    andi  v0, v0, 0xffe7
+    sh    v0, 0x70(s0)
+    jal   ball_init
+    move  a0, s0
+    b     b_tick
+    nop
+b_hit:
+    ori   v0, zero, 1
+    sb    v0, 4(s0)
+    ori   v0, zero, G_REARM
+    sh    v0, 0xa(s0)
+b_active:
+    lh    v0, 0xa(s0)
+    nop
+    beqz  v0, b_life
+    addiu v0, v0, -1
+    bnez  v0, b_life
+    sh    v0, 0xa(s0)
+    lhu   v1, 0xe(s0)               # o proximo acerto; depois do oitavo ela nao acerta mais
+    nop
+    addiu v1, v1, -1
+    blez  v1, b_life
+    sh    v1, 0xe(s0)
+    lbu   v0, 0x72(s0)
+    lbu   v1, 0x10c1(s0)
+    addiu v0, v0, 1
+    sb    v0, 0x72(s0)
+    ori   v1, v1, 2
+    sb    v1, 0x10c1(s0)
+b_life:
+    lhu   v0, 8(s0)
+    lw    v1, 0x10b4(s0)
+    addiu v0, v0, -1
+    beqz  v0, b_fade
+    sh    v0, 8(s0)
+    lbu   v1, 0x1512(v1)            # a dona apanhou
+    ori   v0, zero, 0x1c
+    bne   v1, v0, b_tick
+    nop
+b_fade:
+    lbu   v1, 0x10c1(s0)
+    ori   v0, zero, 5
+    sb    v0, 4(s0)
+    sb    zero, 5(s0)
+    andi  v1, v1, 0xf9
+    sb    v1, 0x10c1(s0)
+b_tick:
+    jal   ball_tick
+    move  a0, s0
+b_draw:
+    lbu   v0, 0x10c1(s0)
+    nop
+    andi  v0, v0, 1
+    beqz  v0, b_end
+    nop
+    jal   ball_draw
+    move  a0, s0
+b_end:
+    lw    ra, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x18
 """
 CALLS = {**M.CALLS, 0x8013ECEC: "F_ADV", 0x801A78B0: "F_INTEG", 0x8013DC14: "setanim"}     # ela nao usa a escala de tempo do EX2
 OVERRIDES = {0x8002F838: (0x24060009, 0x24060000 | VOICE_START, "fala do comeco")}
@@ -420,17 +788,21 @@ def side_code(side, files):
     """(palavras do comando e das rotinas, rotulos, endereco) de um lado."""
     d = SIDE_DELTA * side
     base = FREE + d
-    syms = {**SYMS, "OLD_DECIDE": OLD_DECIDE + d, "OLD_SPECIALS": OLD_SPECIALS + d, "COMMAND": base}
+    syms = {**SYMS, "OLD_DECIDE": OLD_DECIDE + d, "OLD_SPECIALS": OLD_SPECIALS + d, "OLD_BALL": OLD_BALL + d, "COMMAND": base}
     tensho = base + 4 * len(COMMAND)                        # comando e tabelas do Tenshoukyaku
-    extra = [*TENSHO_COMMAND, *(v << 12 for v in TENSHO_RISE), *TENSHO_DRIFT]
+    extra = [*TENSHO_COMMAND, *(v << 12 for v in TENSHO_RISE), *TENSHO_DRIFT, *GOKU_COMMAND]
     syms.update({"T_COMMAND": tensho, "T_RISE": tensho + 4 * len(TENSHO_COMMAND)})
     syms["T_DRIFT"] = syms["T_RISE"] + 4 * len(TENSHO_RISE)
+    syms["G_COMMAND"] = syms["T_DRIFT"] + 4 * len(TENSHO_DRIFT)
     code = tensho + 4 * len(extra)
-    words, _ = SP.asm(ASM, code, {**syms, "hazan": code, "reader": code})
+    later = ("hazan", "reader", "ball_init", "ball_tick", "ball_draw")
+    words, _ = SP.asm(ASM, code, {**syms, **dict.fromkeys(later, code)})
     table = code + 4 * len(words)
     routine = table + 4 * 5
     reader = routine + UNIT.end - UNIT.start
-    words, labels = SP.asm(ASM, code, {**syms, "hazan": routine, "reader": reader})
+    drawing = reader + READER.end - READER.start
+    ball, ball_at = B.goku_ball(drawing)
+    words, labels = SP.asm(ASM, code, {**syms, "hazan": routine, "reader": reader, **{k: ball_at[k] for k in later[2:]}})
     ovl = files["ex2_ovl"]
     targets = [u32(ovl, JUMP_TABLE - M.EX2_BASE + 4 * k) for k in range(5)]
     need(all(UNIT.start <= t < UNIT.end for t in targets), "tabela de subestados do EX2")
@@ -443,9 +815,11 @@ def side_code(side, files):
     exe = files["ex2_exe"][0x800:]
     tr = T.Translator(exe, EX2_EXE_LOAD, {**READER_CALLS, READER.start: reader}, {}, {}, {}, overrides=READER_TIME)
     body += tr.translate(READER, reader)
-    labels = {**labels, "table": table, "hazan": routine, "reader": reader}
+    body += ball
+    labels = {**labels, "table": table, "hazan": routine, "reader": reader, **{k: ball_at[k] for k in later[2:]}}
     kind, rest = divmod(PLAYER + PLAYER_STEP * side + READER_FIELD - READERS, 4)
     need(rest == 0 and kind < 0x10000, "tipo do leitor fora do alcance")
+    extra[-len(GOKU_COMMAND)] |= kind
     return [COMMAND[0] | kind, *COMMAND[1:], *extra] + words + jumps + body, labels, base
 
 
@@ -476,16 +850,18 @@ def move_data(files, at):
     used = [H.used_indices(entries[i]) for i in ANIMS]
     recs = sorted(set().union(*(u[0] for u in used)))
     spheres = sorted(set().union(*(u[1] for u in used)))
-    need(not any(u[2] for u in used) and len(recs) == len(REC_SLOTS), "registros ou esferas inesperados")
-    rec_map = dict(zip(recs, REC_SLOTS))
+    need(not any(u[2] for u in used) and tuple(recs) == HAZAN_RECS, "registros ou esferas inesperados")
+    rec_map = {r: REC_FIRST + k for k, r in enumerate(GOKU_RECS + HAZAN_RECS)}
     sphere_map = {s: SPHERE_FIRST + k for k, s in enumerate(spheres)}
     entry_at = {}
     for i in ANIMS:
         entry_at[i] = len(out)
         out += H.rewrite_header(entries[i], rec_map, sphere_map, {})
     out += bytes(-len(out) % 4)
-    rec_bytes = bytearray(b"".join(H.translate_record(hits[0][H.REC_OFF + 32 * r:][:32]) for r in recs))
-    rec_bytes[1::32] = bytes([HAZAN_LEVEL]) * len(recs)
+    rec_bytes = bytearray(b"".join(H.translate_record(hits[0][H.REC_OFF + 32 * r:][:32]) for r in rec_map))
+    for k, level in enumerate(LEVELS):
+        if level != 0xFF:
+            rec_bytes[32 * k + 1] = level
     rec_bytes = bytes(rec_bytes)
     sphere_bytes = b"".join(hits[0][H.ATK_OFF + 8 * s:][:8] for s in spheres)
     return bytes(out), anim_at, entry_at, (rec_map, rec_bytes), (sphere_map, sphere_bytes), pose_at
@@ -521,7 +897,7 @@ def check_sources(files, at):
         for k in (0, 1):
             used[k] |= H.used_indices(e)[k]
     free = H.free_slots(s6[H.REC_OFF:H.ATK_OFF], 32, used[0], H.filler_record(s6))
-    need(set(REC_SLOTS) | set(range(TENSHO_REC_FIRST, TENSHO_REC_FIRST + 6)) <= set(free), "vagas de registro ocupadas")
+    need(set(range(REC_FIRST, TENSHO_REC_FIRST + 6)) <= set(free), "vagas de registro ocupadas")
     spheres = H.free_slots(s6[H.ATK_OFF:H.XBODY_OFF], 8, used[1], bytes(8))
     need(set(range(SPHERE_FIRST, SPHERE_FIRST + 8)) <= set(spheres), "vagas de esfera ocupadas")
     need(not any(u32(s7, 4 * i) for i in ANIMS + TENSHO_ANIMS), "entradas de colisao ocupadas")
@@ -529,11 +905,11 @@ def check_sources(files, at):
         need(align(len(ovl), 2048) == FREE - OVL_BASE, "tamanho do overlay da Chun-Li mudou")
         words = struct.unpack(f"<{len(ovl) // 4}I", ovl[:len(ovl) & ~3])
         d = SIDE_DELTA * side
-        for old, slot in ((OLD_DECIDE, 1), (OLD_SPECIALS, 2)):
+        for old, slot in ((OLD_DECIDE, 1), (OLD_SPECIALS, 2), (OLD_BALL, (E_BALL - OVL_BASE) // 4)):
             jump = (old + d) >> 2 & 0x3FFFFFF
             need([k for k, w in enumerate(words) if w in (old + d, 0x08000000 | jump, 0x0C000000 | jump)] == [slot],
                  "a decisao ou o despacho dela tem outro chamador")
-        need(not any(w & 0xFFFF in (0x1358, 0x135C, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
+        need(not any(w & 0xFFFF in (0x1358, 0x135C, 0x1364, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
 
 
 def kikosho_words(pac, at):
@@ -578,8 +954,9 @@ def build(files):
         index += [(pac + p, v) for p, v in kikosho_words(files["pac"], at)]
         rows = [(a, v, u32(files["pac"], a - pac)) for a, v in index]
         rows += [(a + d, v, old + d) for a, v, old in ((E_DECIDE, labels["decide"], OLD_DECIDE),
-                                                      (E_SPECIALS, labels["specials"], OLD_SPECIALS))]
-        for a, _v, old in rows[-2:]:
+                                                      (E_SPECIALS, labels["specials"], OLD_SPECIALS),
+                                                      (E_BALL, labels["ball"], OLD_BALL))]
+        for a, _v, old in rows[-3:]:
             need(u32(files["ovl"][side], a - OVL_BASE - d) == old, "entrada do overlay mudou")
         sides.append({"base": base, "words": words, "labels": labels, "rec0": rec0, "data": data, "blob": blob, "rows": rows,
                       "end": data + len(blob), "recs": recs, "spheres": spheres})
@@ -593,7 +970,7 @@ def expected_ram(files, side, built=None):
     s, pac = sides[side], PAC_BASE + SIDE_DELTA * side
     out = {s["base"]: struct.pack(f"<{len(s['words'])}I", *s["words"]),
            s["rec0"]: files["pac"][at["rec0"]:at["rec0"] + at["rec0_size"]], s["data"]: s["blob"],
-           pac + at["sec6"] + H.REC_OFF + 32 * REC_SLOTS[0]: s["recs"][1],
+           pac + at["sec6"] + H.REC_OFF + 32 * REC_FIRST: s["recs"][1],
            pac + at["sec6"] + H.ATK_OFF + 8 * SPHERE_FIRST: s["spheres"][1]}
     out.update({a: struct.pack("<I", v) for a, v, _old in s["rows"]})
     return out
@@ -611,29 +988,29 @@ def emit_header(files):
            f"#define CHL_BANK 0x{at['bank']:X}u            /* no PAC: banco de animacoes */",
            f"#define CHL_REC0 0x{at['rec0']:X}u            /* no PAC: registro da 0x300 */",
            f"#define CHL_REC0_BYTES {at['rec0_size']}u", f"#define CHL_REC0_CRC 0x{crc(pac[at['rec0']:at['rec0'] + at['rec0_size']]):08X}u",
-           f"#define CHL_RECORDS 0x{at['sec6'] + H.REC_OFF + 32 * REC_SLOTS[0]:X}u         /* no PAC: vagas seguidas dos registros */",
+           f"#define CHL_RECORDS 0x{at['sec6'] + H.REC_OFF + 32 * REC_FIRST:X}u         /* no PAC: vagas seguidas dos registros */",
            f"#define CHL_SPHERES 0x{at['sec6'] + H.ATK_OFF + 8 * SPHERE_FIRST:X}u         /* idem, esferas de ataque */",
            f"#define CHL_NRECORDS {len(recs[0])}u", f"#define CHL_NSPHERES {len(spheres[0])}u", f"#define CHL_NANIMS {len(ANIMS)}u",
-           f"#define CHL_LEVEL {HAZAN_LEVEL}u",
            f"#define CHL_FILLER 0x{u32(pac, at['sec6'] + H.REC_OFF + 32 * REC_SLOTS[0]):X}u            /* primeira palavra de uma vaga de registro */",
            f"#define CHL_DATA_BYTES {len(one['blob'])}u", f"#define CHL_DATA_CRC 0x{crc(one['blob']):08X}u",
            f"#define CHL_HITS_CRC 0x{crc(recs[1] + spheres[1]):08X}u", "",
            f"static const uint16_t chl_anims[CHL_NANIMS] = {{{', '.join(f'0x{i:X}' for i in ANIMS)}}};",
            "/* registro ou esfera do EX2, vaga no alpha */",
            f"static const uint8_t chl_records[CHL_NRECORDS][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in recs[0].items())}}};",
+           f"static const uint8_t chl_levels[CHL_NRECORDS] = {{{', '.join(map(str, LEVELS))}}};",
            f"static const uint8_t chl_spheres[CHL_NSPHERES][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in spheres[0].items())}}};"]
     for n, s in enumerate(sides, 1):
         out += [f"#define CHL_BASE_SIDE{n} 0x{s['base']:08X}u", f"#define CHL_REC0_SIDE{n} 0x{s['rec0']:08X}u",
                 f"#define CHL_DATA_SIDE{n} 0x{s['data']:08X}u", f"static const uint32_t chl_words_side{n}[CHL_WORDS] = {{"]
         w = s["words"]
         out += ["    " + " ".join(f"0x{v:08X}u," for v in w[k:k + 8]) for k in range(0, len(w), 8)] + ["};"]
-        out += ["/* endereco, palavra nova, palavra original; as duas ultimas sao as entradas do overlay */",
+        out += ["/* endereco, palavra nova, palavra original; as tres ultimas sao as entradas do overlay */",
                 f"static const uint32_t chl_patches_side{n}[CHL_PATCHES][3] = {{"]
         out += [f"    {{0x{a:08X}u, 0x{v:08X}u, 0x{old:08X}u}}," for a, v, old in s["rows"]] + ["};"]
     out += ["#ifdef CHL_BLOCKS   /* so para tools/xc_variant_images.py: comeco e fim de cada trecho de codigo, do lado 1 */",
             f"static const uint32_t chl_code[2][2] = {{{{0x{code['decide']:08X}u, 0x{code['table']:08X}u}}, "
             f"{{0x{code['hazan']:08X}u, 0x{code['end']:08X}u}}}};",
-            f"static const uint32_t chl_entries[6] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'tensho', 'hazan', 'reader'))}}};",
+            f"static const uint32_t chl_entries[11] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'tensho', 'goku', 'ball', 'hazan', 'reader', 'ball_init', 'ball_tick', 'ball_draw'))}}};",
             "#endif"]
     return "\n".join(out) + "\n"
 

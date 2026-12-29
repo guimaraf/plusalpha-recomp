@@ -1,28 +1,31 @@
-/* Chun-Li ("explusalpha.patch.chunli", Character Patches, offline Versus only): her super Hazan Tenshokyaku (214214+K) from
- * Street Fighter EX2 Plus, and the special Tenshokyaku (charge down, up+K) from the Alpha series, made with the super's
- * poses. docs/PATCHES.md has the moves; tools/chunli_patch_recipe.py, what is written and where.
+/* Chun-Li ("explusalpha.patch.chunli", Character Patches, offline Versus only): from Street Fighter EX2 Plus, her super Hazan
+ * Tenshokyaku (214214+K) and her level 3 Kiko-Sho-Goku (236236+PPP); from the Alpha series, the special Tenshokyaku (charge
+ * down, up+K), made with the poses of the first. docs/PATCHES.md has the moves; tools/chunli_patch_recipe.py, what is written
+ * and where.
  *
- * The routine and the command are words of the recipe. The three animations and what they hit come from the player's own EX2
+ * The routine and the command are words of the recipe. The three animations and what the moves hit come from the player's own EX2
  * disc (the "ex2-disc" resource); without it she stays as she is. Everything is written once per load, right after her
- * overlay is read, into the free room between the overlay and the PAC, and two overlay entries lead to it. All of it is
+ * overlay is read, into the free room between the overlay and the PAC, and three overlay entries lead to it. All of it is
  * checked first: with any byte that is neither the game's nor ours, nothing is written. No state is kept here, so
  * savestates carry the move in RAM. The last hit of her Kiko-Sho also changes, so that the Hazan connects after it.
+ * The ball of the level 3 reaches further than the game's byte for it can say (chunli_ball_reach.h).
  *
- * Her Command List gets both moves too, on the side that has them: the game draws the list from data, so the plugin serves a
- * copy of her list with two more lines, below the stack of the function that draws it (command_list.c explains the place). */
+ * Her Command List gets the new moves too, on the side that has them: the game draws the list from data, so the plugin serves a
+ * copy of her list with three more lines, below the stack of the function that draws it (command_list.c explains the place). */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "character_patches.h"
 #include "../extra_characters/ex2/ex2_fighter.h"
 
 #include "chunli_patch_recipe.h"
+#include "chunli_ball_reach.h"
 
 #include <stdint.h>
 #include <string.h>
 
 #define CHL_ID           0x0Eu
 #define CHL_PLUGIN       "explusalpha.patch.chunli"
-#define CHL_ENTRY_ROWS   2u          /* the last rows of the patches: the overlay entries, written last */
+#define CHL_ENTRY_ROWS   3u          /* the last rows of the patches: the overlay entries, written last */
 
 #define CHL_SITE_LIST    0x8018B3E8u /* addu at,at,v1: at = 0x801B7CCC, v1 = 4 * id, v0 = side * 0x1528 */
 #define CHL_WORD_LIST    0x00230821u
@@ -30,6 +33,7 @@
 #define CHL_LIST_ROWS    16u         /* most rows of the game's own list */
 #define CHL_LIST_FIRST   16u         /* not 8: command_list.c recognizes its own lists by that offset */
 #define CHL_LIST_ROOM    0x200u
+#define CHL_NEW_ROWS     3u
 #define CHL_STACK_SKIP   0x100u
 #define CHL_STACK_TOP    0x801FE400u
 #define CHL_STACK_LOW    0x801FDC00u
@@ -52,7 +56,7 @@ static uint32_t host_crc(const uint8_t* p, uint32_t n) {
 static int chunli_move(void) {
     Ex2Disc disc = {0};
     const Ex2MoveSpec spec = {CHL_ID, CHL_DATA_SIDE1 - (0x8004E800u + CHL_BANK), chl_anims, CHL_NANIMS,
-                              chl_records, CHL_NRECORDS, chl_spheres, CHL_NSPHERES, CHL_LEVEL};
+                              chl_records, CHL_NRECORDS, chl_spheres, CHL_NSPHERES, chl_levels};
     if (s_move.data) return 1;
     if (s_failed) return 0;
     if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) {
@@ -125,14 +129,15 @@ static void put_word(uint8_t* p, uint32_t v) {
 }
 
 static void chunli_list(struct CPUState* cpu, uint32_t address) {
-    /* the special goes before her supers (red lines) and the super after them; a row ends with the pointer to the name */
-    static const uint8_t special[12] = {0, 0x0F, 0x27, 0x0E, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};    /* charge 2, 8 + K */
-    static const uint8_t super[12] = {1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};      /* 214 214 + K */
-    static const char special_name[] = "Tensho-Kyaku", super_name[] = "Hazan-Tensho-Kyaku";
+    /* new lines: type (0 special, 1 super), icons up to 0xFF, and the name. The special goes before her supers, the rest after */
+    static const struct { uint8_t row[12]; const char* name; } added[CHL_NEW_ROWS] = {
+        {{0, 0x0F, 0x27, 0x0E, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Tensho-Kyaku"},         /* charge 2, 8 + K */
+        {{1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Hazan-Tensho-Kyaku"},   /* 214 214 + K */
+        {{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Kiko-Sho-Goku"}};       /* 236 236 + P P P lv3 */
     const uint32_t offset = cpu->gpr[2], side = offset / CP_FIGHTER_STEP;
     const uint32_t base = (cpu->gpr[29] - CHL_STACK_SKIP - CHL_LIST_ROOM) & ~15u;
     uint8_t image[CHL_LIST_ROOM];
-    uint32_t n = 0, at = CHL_LIST_FIRST, special_at = 0;
+    uint32_t n = 0, at = CHL_LIST_FIRST, where[CHL_NEW_ROWS] = {0};
     (void)address;
     if (offset % CP_FIGHTER_STEP || side >= 2 || cpu->gpr[3] != 4u * CHL_ID || psx_mod_read_byte(CP_MODE) != 1u) return;
     const uint32_t* entry = (side ? chl_patches_side2 : chl_patches_side1)[CHL_PATCHES - CHL_ENTRY_ROWS];
@@ -142,22 +147,24 @@ static void chunli_list(struct CPUState* cpu, uint32_t address) {
     memset(image, 0, sizeof(image));
     put_word(image, base + CHL_LIST_FIRST);
     for (; n < CHL_LIST_ROWS && psx_mod_read_byte(list + 16u * n) != 0xFFu; ++n, at += 16) {
-        if (!special_at && psx_mod_read_byte(list + 16u * n) == 1u) {
-            memcpy(image + at, special, sizeof(special));
-            special_at = at;
+        if (!where[0] && psx_mod_read_byte(list + 16u * n) == 1u) {
+            where[0] = at;
             at += 16;
         }
         for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));
     }
-    if (n == CHL_LIST_ROWS || !special_at) return;
-    memcpy(image + at, super, sizeof(super));
-    put_word(image + at + 12, base + at + 32);
-    put_word(image + special_at + 12, base + at + 32 + (uint32_t)sizeof(super_name));
-    at += 16;
+    if (n == CHL_LIST_ROWS || !where[0]) return;
+    for (uint32_t i = 1; i < CHL_NEW_ROWS; ++i, at += 16) where[i] = at;
     for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));     /* the end row */
-    memcpy(image + at + 16, super_name, sizeof(super_name));
-    memcpy(image + at + 16 + sizeof(super_name), special_name, sizeof(special_name));
-    if (!psx_mod_host_write_ram(base, image, at + 16 + (uint32_t)(sizeof(super_name) + sizeof(special_name)))) return;
+    at += 16;
+    for (uint32_t i = 0; i < CHL_NEW_ROWS; ++i) {
+        const uint32_t length = (uint32_t)strlen(added[i].name) + 1;
+        memcpy(image + where[i], added[i].row, sizeof(added[i].row));
+        put_word(image + where[i] + 12, base + at);
+        memcpy(image + at, added[i].name, length);
+        at += length;
+    }
+    if (!psx_mod_host_write_ram(base, image, at)) return;
     cpu->gpr[3] = base - CHL_LISTS;
     psx_mod_counter_add("patch.chunli_list", 1);
 }
@@ -165,5 +172,6 @@ static void chunli_list(struct CPUState* cpu, uint32_t address) {
 PSX_MOD_CONSTRUCTOR(psx_register_chunli_patch_plugin) {
     (void)psx_mod_register_activation_plugin(CHL_PLUGIN, chunli_activate);
     (void)psx_mod_register_instruction_plugin(CHL_PLUGIN, CP_SITE_OVL, CP_WORD_OVL, chunli_overlay);
+    (void)psx_mod_register_instruction_plugin(CHL_PLUGIN, CBR_SITE, CBR_WORD, chunli_ball_reach);
     (void)psx_mod_register_instruction_plugin(CHL_PLUGIN, CHL_SITE_LIST, CHL_WORD_LIST, chunli_list);
 }

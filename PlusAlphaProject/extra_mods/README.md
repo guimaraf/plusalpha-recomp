@@ -29,7 +29,7 @@ extra_mods/
     costume_textures.c                 plugin: ganchos de PAC dos dois lados; costume_textures_recipe.h é gerado (docs/COSTUME_TEXTURES.md)
   character_patches/                   pacote Character Patches: ajustes em lutadores do jogo, um plugin por lutador (explusalpha.patch.<lutador>)
     character_patches.c                hoje a Pullum (Drill Purrus do chão); pullum_patch_recipe.h é gerado (docs/PATCHES.md)
-    chunli_patch.c                     Chun-Li: super Hazan Tenshokyaku do EX2 (precisa do disco do EX2) e especial Tenshoukyaku; chunli_patch_recipe.h é gerado
+    chunli_patch.c                     Chun-Li: super Hazan Tenshokyaku do EX2 (precisa do disco do EX2) com o nível 3 Kikosho Goku e o especial Tenshoukyaku; chunli_patch_recipe.h é gerado
   player_nameplates/                   placas de nome e placar do Versus (online e nomes offline, ex.: torneio)
     player_nameplates.cpp              provedor dos nomes e do placar para o runtime (psx_host_nameplates_register), lendo a RAM do jogo
     player_nameplates_text.h           texto das placas (UTF-8, limite de caracteres)

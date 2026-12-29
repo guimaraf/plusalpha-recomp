@@ -168,12 +168,12 @@ class ChunliPatch(unittest.TestCase):
             before, after = self.ram(side), self.patched(side)
             lo = 0x4E800 + R.SIDE_DELTA * side + self.at["sec6"] + R.H.REC_OFF
             changed = {i for i in range(256 * 32) if before[lo + i] != after[lo + i]}
-            self.assertEqual({i for i in changed if i < 240 * 32 or i >= 250 * 32}, {32 * 61 + k for k in R.KIKOSHO})
+            self.assertEqual({i for i in changed if i < 232 * 32 or i >= 250 * 32}, {32 * 61 + k for k in R.KIKOSHO})
             self.assertEqual({after[lo + 32 * r + 1] for r in R.REC_SLOTS}, {R.HAZAN_LEVEL})
 
     # --- decisao de comando
     def decide(self, side=0, match=6, **fields):
-        """`match`: o estado cujo comando saiu (6 = Hazan, 7 = Tenshoukyaku, 0 = nenhum). Devolve (chamadas, estado)."""
+        """`match`: o estado cujo comando saiu (8 = Goku, 6 = Hazan, 7 = Tenshoukyaku, 0 = nenhum). Devolve (chamadas, estado)."""
         d = R.SIDE_DELTA * side
         sim = ExeSim()
         ram = self.patched(side)
@@ -186,7 +186,8 @@ class ChunliPatch(unittest.TestCase):
         sim.stubs[E["F_SETMODE"]] = lambda s: calls.append(("mode", s.r[5])) or 0
         sim.stubs[R.OLD_DECIDE + d] = lambda s: calls.append(("stock", s.r[4])) or 0
         for name, (offset, size) in {"flags": (0x70, 2), "mode": (0x1512, 1), "air": (0x1513, 1), "bar": (0x1515, 1),
-                                     "state": (0x1517, 1), "cancel": (0x1521, 1)}.items():
+                                     "state": (0x1517, 1), "cancel": (0x1521, 1), "now": (0x1500, 2),
+                                     "before": (0x1502, 2), "older": (0x1504, 2)}.items():
             sim.poke(PLAYER + offset, size, fields.get(name, 0))
         other = PLAYER + R.PLAYER_STEP
         sim.poke(PLAYER + 0x68, 4, other)
@@ -202,14 +203,16 @@ class ChunliPatch(unittest.TestCase):
                 break
             pc = sim.step(pc)
         self.assertEqual((sim.r[16], sim.r[29], pc), (0x1234, SP, END))
-        self.assertEqual(calls[0], ("match", 0x1358, 0x80049800 + d, 6))
-        self.after = {"bar": sim.rd(PLAYER + 0x1515, 1), "flags": sim.rd(PLAYER + 0x70, 2), "cancel": sim.rd(PLAYER + 0x1521, 1)}
-        rest = calls[1:]
-        if len(calls) > 1 and calls[1][0] == "match":               # o da carga, lido sempre que o Hazan nao sai
-            self.assertEqual(calls[1], ("match", 0x135C, 0x80049814 + d, 7))
-            rest = calls[2:]
+        # a ordem de leitura: Goku, Hazan e a carga; cada um so e lido se o anterior nao saiu
+        order = [("match", 0x1364, 0x80049838 + d, 8), ("match", 0x1358, 0x80049800 + d, 6), ("match", 0x135C, 0x80049814 + d, 7)]
+        read = [c for c in calls if c[0] == "match"]
+        rest = calls[len(read):]
+        self.assertEqual(read, order[:len(read)])
+        if rest == [("mode", 0x13)]:
+            self.assertEqual(sim.rd(PLAYER + 0x1517, 1), read[-1][3])
         else:
-            self.assertEqual(sim.rd(PLAYER + 0x1517, 1), 6)
+            self.assertEqual(len(read), 3)
+        self.after = {"bar": sim.rd(PLAYER + 0x1515, 1), "flags": sim.rd(PLAYER + 0x70, 2), "cancel": sim.rd(PLAYER + 0x1521, 1)}
         return rest, sim.rd(PLAYER + 0x1517, 1)
 
     def test_the_command_starts_the_move_only_on_the_ground_and_with_a_bar(self):
@@ -229,6 +232,98 @@ class ChunliPatch(unittest.TestCase):
         self.assertFalse(fires(mode=0x13, state=3, flags=0, cancel=0x10))            # especial no vazio
         self.assertFalse(fires(mode=0x13, state=6, flags=0x4000, cancel=0x10))       # nele mesmo
         self.assertFalse(fires(mode=0x1C))                          # apanhando
+
+    def test_the_level_3_needs_three_bars_and_the_three_punches(self):
+        go, stock = ([("mode", 0x13)], 8), ([("stock", PLAYER)], 0)
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, match=8, bar=0x96, now=0x980), go)
+            self.assertEqual(self.decide(side, match=8, bar=0x96, now=0x980, before=0x100), go)      # um deles um quadro antes
+            self.assertEqual(self.decide(side, match=8, bar=0x95, now=0x980), stock)
+            self.assertEqual(self.decide(side, match=8, bar=0x96, now=0x980, air=3), stock)
+            for one in (0x80, 0x100, 0x800, 0x180, 0x900):                                           # um ou dois socos: Kiko-Sho
+                self.assertEqual(self.decide(side, match=8, bar=0x96, now=one), stock)
+        self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x12, cancel=0xF), go)
+        self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x13, state=3, flags=0x4000, cancel=0x10), go)
+        self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x13, state=7, flags=0x4000, cancel=0x90)[1], 7)
+
+    def goku_sim(self, side):
+        sim, log = ExeSim(), []
+        lo = 0x43000 + R.SIDE_DELTA * side
+        sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+        for name in ("F_ZERO", "F_POS", "F_TURN", "F_VEL", "F_VOICE", "F_ANIM", "F_POSTURE"):
+            sim.stubs[R.M.EXE[name]] = lambda s, n=name: log.append((n, s.r[5] if n == "F_ANIM" else s.r[6] if n == "F_VOICE" else 0)) or 0
+        return sim, log
+
+    def test_the_level_3_pays_three_bars_and_throws_the_marked_ball(self):
+        flash, ball = 0x80100000, 0x801DF158
+        for side in (0, 1):
+            for bar, left in ((0x96, 0x32), (0x60, 0)):                 # o clarao do jogo tira a ultima
+                sim, log = self.goku_sim(side)
+
+                def adv(s):
+                    k = sim.rd(PLAYER + 0x1DA, 2) + 1
+                    sim.poke(PLAYER + 0x1DA, 2, k)
+                    sim.poke(PLAYER + 0x1D5, 1, k >= 56)
+                    return 0
+                sim.stubs[R.M.EXE["F_ADV"]] = adv
+                sim.stubs[R.M.EXE["F_EFFECT"]] = lambda s: log.append(("flash", 0)) or flash
+                sim.stubs[0x80123CA8] = lambda s: ball
+                sim.stubs[0x8014E3C4] = lambda s: log.append(("ball", (s.r[4], s.r[5], s.r[6], s.r[7]))) or 0
+                sim.poke(PLAYER + 0x68, 4, PLAYER + R.PLAYER_STEP)
+                sim.poke(PLAYER + R.PLAYER_STEP + 0x1514, 1, 200)
+                sim.poke(0x801D39C4, 2, 1)
+                sim.poke(PLAYER + 0x1515, 1, bar)
+                frames = 0
+                while ("F_POSTURE", 0) not in log and frames < 200:
+                    sim.r[4] = PLAYER
+                    sim.run(self.sides[side]["labels"]["goku"])
+                    frames += 1
+                self.assertEqual(sim.rd(PLAYER + 0x1515, 1), left)
+                names = [n for n, _ in log]
+                self.assertEqual([names.count(n) for n in ("flash", "ball", "F_VOICE", "F_ANIM")], [1, 1, 2, 1])
+                self.assertIn(("ball", (ball, PLAYER, 4, R.GOKU_MARK)), log)
+                self.assertIn(("F_ANIM", 0x30E), log)
+                self.assertEqual(sim.rb(flash + 2), 8)
+                self.assertGreater(frames, 56 + 15)                     # a pose fica presa enquanto a bola age
+
+    def test_the_ball_hits_eight_times_shrinks_and_ends(self):
+        ball = 0x801DF158
+        for side in (0, 1):
+            for hit in (True, False):
+                sim, log = self.goku_sim(side)
+                for name in ("ball_init", "ball_tick", "ball_draw"):
+                    sim.stubs[self.sides[side]["labels"][name]] = lambda s, n=name: log.append((n, 0)) or 0
+                sim.poke(ball, 1, 1)
+                sim.poke(ball + 0x10BF, 1, R.GOKU_MARK)
+                sim.poke(ball + 0x10B4, 4, PLAYER)
+                sim.poke(PLAYER + 0x1512, 1, 0x13)
+                hits, radius, frames = [], [], 0
+                while sim.rb(ball) and frames < 200:
+                    sim.r[4] = ball
+                    sim.run(self.sides[side]["labels"]["ball"])
+                    frames += 1
+                    radius.append(sim.rd(ball + 0xEC0, 2))
+                    if hit and sim.rb(ball + 0x10C1) & 2:               # o que a colisao do executavel faz
+                        hits.append(sim.rb(ball + 0x72))
+                        sim.poke(ball + 4, 1, 2)
+                        sim.poke(ball + 0x10C1, 1, sim.rb(ball + 0x10C1) & 0xFD)
+                self.assertEqual(hits, list(range(232, 240)) if hit else [])
+                self.assertEqual((radius[0], radius[-1]), (0x200, 0))
+                self.assertEqual(radius, sorted(radius, reverse=True))
+                self.assertEqual([n for n, _ in log].count("ball_init"), 1)
+                self.assertTrue(55 < frames < 70, frames)
+
+    def test_the_common_ball_keeps_its_routine(self):
+        for side in (0, 1):
+            for mark in (0, 1):
+                sim, _log = self.goku_sim(side)
+                d = R.SIDE_DELTA * side
+                sim.poke(0x801DF158 + 0x10BF, 1, mark)
+                sim.r[4], sim.r[29], sim.r[31] = 0x801DF158, SP, END
+                pc = self.sides[side]["labels"]["ball"]
+                while pc not in (END, R.OLD_BALL + d):
+                    pc = sim.step(pc)
+                self.assertEqual((pc, sim.r[29], sim.r[4]), (R.OLD_BALL + d, SP, 0x801DF158))
 
     def test_the_special_needs_no_bar_and_cancels_only_her_normals(self):
         go, stock = ([("mode", 0x13)], 7), ([("stock", PLAYER)], 0)
@@ -448,9 +543,9 @@ class ChunliPatch(unittest.TestCase):
                 rows = self.read_list(after, counts[5])
                 before = self.read_list(stock, R.u32(stock, (0x801B7CCC + 4 * 0x0E) & 0x1FFFFF))
                 special = (0, [0x0F, 0x27, 0x0E, 5, 1], "Tensho-Kyaku")
-                self.assertEqual([q for q in rows[:-1] if q != special], before)
+                self.assertEqual([q for q in rows[:-2] if q != special], before)
                 self.assertEqual(rows[rows.index(special) + 1][2], "Kiko-Sho")
-                self.assertEqual(rows[-1], (1, [6, 6, 5, 1], "Hazan-Tensho-Kyaku"))
+                self.assertEqual(rows[-2:], [(1, [6, 6, 5, 1], "Hazan-Tensho-Kyaku"), (1, [7, 7, 5, 0, 0, 0, 0x28], "Kiko-Sho-Goku")])
                 self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][4], 0)
 
     @staticmethod

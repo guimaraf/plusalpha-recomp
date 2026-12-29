@@ -174,7 +174,7 @@ typedef struct Ex2MoveSpec {
     uint32_t nrecords;
     const uint8_t (*spheres)[2];
     uint32_t nspheres;
-    uint32_t level;                     /* damage level of every record in the alpha's table, or EX2_LEVEL_KEEP */
+    const uint8_t* levels;              /* damage level of each record in the alpha's table; EX2_LEVEL_KEEP = as it comes */
 } Ex2MoveSpec;
 
 #define EX2_LEVEL_KEEP 0xFFu

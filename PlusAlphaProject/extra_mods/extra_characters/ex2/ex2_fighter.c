@@ -2313,7 +2313,7 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
         uint8_t rec[H_REC_SIZE];
         memcpy(rec, pac + s0 + H_REC_OFF + H_REC_SIZE * spec->records[i][0], sizeof(rec));
         if (!hit_translate(rec, 0, 0, 0)) goto done;
-        if (spec->level != EX2_LEVEL_KEEP) rec[1] = (uint8_t)spec->level;
+        if (spec->levels[i] != EX2_LEVEL_KEEP) rec[1] = spec->levels[i];
         buf_put(&b, rec, sizeof(rec));
     }
     for (uint32_t i = 0; i < spec->nspheres; ++i)

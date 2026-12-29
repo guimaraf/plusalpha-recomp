@@ -7,6 +7,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Pullum | Drill Purrus do chão (236 + chute) | aprovado no teste manual em 2026-12-28 |
 | Chun-Li | super novo: Hazan Tenshokyaku (214214 + chute), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | especial novo: Tenshoukyaku (carrega baixo, cima + chute), da série Alpha | aprovado no teste manual em 2026-12-29 |
+| Chun-Li | nível 3 novo: Kikosho Goku (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 
 ## Pullum: Drill Purrus
 
@@ -149,11 +150,11 @@ Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Est
 - **Leitura do comando:** o EX2 lê o 214214 com um leitor próprio (tipo `0x0D`, `0x801A5E84`), que o α não tem. Ele aceita o chute uma direção antes, já no baixo-trás, e dá um quadro a mais por direção. A primeira versão usava o leitor comum do α, e o usuário não conseguia ligar o Senretsu-Kyaku no Hazan (2026-12-29). Com comandos sorteados de gente, o leitor comum aceitou 0 de 60 no ritmo lento e com o chute no baixo-trás; o do EX2, 24 e 60. O leitor foi traduzido junto, e o teste compara os dois.
   - Como chamar: o tipo da tabela de comando é um índice de `0x801B30F0`. O ponteiro da rotina nova fica no campo `+0x1360` da lutadora (contador que ela não usa), e o tipo é o índice que cai nele.
   - **Para os próximos golpes do EX2:** confira o tipo da tabela de comando antes de trocar pela do α.
-- **Entrada:** só duas palavras do overlay dela mudam, as entradas 1 (decisão) e 2 (despacho dos especiais). A decisão nova lê o 214214 + chute em todos os quadros e, se ele não sair, segue para a original.
-- **Memória:** 11.280 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`), com o Tenshoukyaku. Sobram 9.200.
+- **Entrada:** só três palavras do overlay dela mudam: as entradas 1 (decisão) e 2 (despacho dos especiais) e a rotina do objeto do Kikosho, que veio com o Kikosho Goku. A decisão nova lê o 214214 + chute em todos os quadros e, se ele não sair, segue para a original.
+- **Memória:** 14.912 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`), com o Tenshoukyaku e o Kikosho Goku. Sobram 5.568.
 - **Animações `0x32E` a `0x330`:** têm os ids do EX2. O índice dela terminava na `0x32D`; para ele crescer, o registro da `0x300` foi copiado para a folga.
 - **Poses abaixo do banco:** o deslocamento fica negativo e tem o bit 27 ligado. Isso é aceito, porque o jogo só encerra a animação com os valores exatos `0x08000000`, `0x08000001` e `0x08000002` (`0x80116224`).
-- **Registros e esferas:** vagas 240 a 243 e 240 a 247 da seção 6.
+- **Registros e esferas do Hazan:** vagas 240 a 243 e 240 a 247 da seção 6.
 - **Guardas:** se alguma palavra trocada, vaga ou registro não for o do jogo nem o do patch, nada é escrito e conta `patch.chunli_guard`. A folga entre o overlay e o PAC não é conferida: nada do jogo a usa, e ela pode ter restos de outra carga. Os outros contadores são `patch.chunli_applied`, `patch.chunli_no_disc` e `patch.chunli_build_failed`.
 
 ## Chun-Li: Tenshoukyaku
@@ -186,6 +187,34 @@ Pedido do usuário em 2026-12-29: ela não tinha antiaéreo. É o golpe da séri
 - O golpe não vem de disco nenhum: a rotina é nova, com a estrutura do Flash Kick do alpha (`0x80044D98`), e as poses são as do Hazan, sem cópia. Por isso ele ocupa só 1.216 bytes.
 - As animações `0x331` a `0x333` (fraco, médio e forte) dividem um registro só, com 44 quadros. Cada uma tem a sua entrada de colisão e dois registros de golpe, nas vagas 244 a 249.
 - Para mudar os números: `TENSHO_RISE` (altura), `TENSHO_DRIFT` (avanço), `TENSHO_LEVELS` (dano) e `TENSHO` (invencibilidade, gravidade, queda). `T_LAND` não passa de 13, porque a animação da queda acaba nesse quadro e ela ficaria presa.
+
+## Chun-Li: Kikosho Goku
+
+Pedido do usuário em 2026-12-28. Usa o mesmo liga e desliga dos outros golpes novos dela.
+
+- **Comando:** 236236 + os três socos juntos, no chão, com três barras. Com um ou dois socos, ou sem as três barras, sai o Kikosho de sempre: é a regra do Tiger Storm do Sagat, em que o nível 3 é testado antes do super comum.
+- **Dano:** 129 de 200 (64,5%). Com os níveis de dano do EX2 daria 135. O usuário aprovou o teto de 65%, o mesmo do Orochi-Fujin do Hayate.
+- **Diferenças do EX2:** o clarão é o dos supers do jogo, a tela não fica escura durante a bola e não há os riscos coloridos que caem. Por isso a bola, que soma a cor dela à do fundo, muda de tom conforme o cenário.
+- **Falas:** as do Kikosho dela (3 e 4).
+
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Acertos | 8; o adversário sobe pelas mesmas alturas do EX2 (0, 65, 166, 274, 381, 489, 596 e 704) |
+| Primeiro acerto e fim do golpe | 49 e 110 quadros depois do começo (58 e 119 no EX2, que tem um clarão mais longo) |
+| Alcance | 8 acertos até 480 de distância; 7 a 760 |
+| Barra | de 150 para 0 |
+| Defendido | 16 de dano em pé e 26 agachado |
+| Depois de MP, agachado LK ou agachado MK | sai e liga |
+
+**Como foi feito:**
+
+- A rotina (`goku`, estado 8) é a do Kikosho dela com a pose presa por mais tempo, como no EX2. A animação `0x30E` é a mesma nos dois jogos.
+- A bola é o objeto do Kikosho (tipo 4) com a marca 2 em `+0x10BF`. O cabeçalho do overlay aponta para `ball`, que manda o Kikosho comum para a rotina original.
+- O desenho (`tools/chunli_goku_ball.py`, 2.316 bytes) é o do EX2 traduzido, com as texturas de brilho da página de efeitos do jogo. O teste compara os dois quadro a quadro no simulador.
+- O raio de acerto é 512, e o campo do jogo só vai até 255. O raio de verdade fica em `+0xEC0`, e o plugin o entrega à colisão no gancho `0x801222B0` (`chunli_ball_reach.h`).
+- Os oito registros de golpe são os do EX2 (1 e 9 a 15), lidos do disco do jogador, nas vagas 232 a 239.
 
 ## Outro lutador
 

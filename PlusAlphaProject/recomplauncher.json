@@ -312,7 +312,7 @@
       "id": "patch_chunli",
       "label": "Patch: Chun-Li",
       "group": "Mods",
-      "help": "Gives Chun-Li the super Hazan Tenshokyaku from EX2 Plus and the special Tenshokyaku, in offline Versus. Needs the EX2 Plus disc.",
+      "help": "Gives Chun-Li the super Hazan Tenshokyaku and the level 3 Kikosho Goku from EX2 Plus, and the special Tenshokyaku, in offline Versus. Needs the EX2 Plus disc.",
       "in": "args",
       "choices": [
         {
