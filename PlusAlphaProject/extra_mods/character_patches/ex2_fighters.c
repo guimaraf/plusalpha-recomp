@@ -4,11 +4,14 @@
  *
  *  Guile ("explusalpha.patch.guile"): level 3 Sonic Boom Typhoon (charge back, 6 4 6 + the three punches).
  *  Ryu ("explusalpha.patch.ryu"): level 3 Shin Shoryuken (236236 + the three punches). Sagat uses the same slot: his PAC does not
- *  pass the checks and his side is left alone. */
+ *  pass the checks and his side is left alone.
+ *  C. Jack ("explusalpha.patch.cjack"): super Grand Slam Crusher (236236 + punch) and level 3 Home Run King (the same + the three
+ *  punches). Blanka uses the same slot, with the same care. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "ex2_patch.h"
 
+#include "cjack_patch_recipe.h"
 #include "guile_patch_recipe.h"
 #include "ryu_patch_recipe.h"
 
@@ -42,3 +45,8 @@ EX2_FIGHTER(guile, glp_patch, k_guile_rows, 0)
 
 static const Ex2PatchRow k_ryu_rows[] = {{{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Shin-Shoryu-Ken"}};   /* 236 236 + P P P lv3 */
 EX2_FIGHTER(ryu, ryp_patch, k_ryu_rows, 0)
+
+static const Ex2PatchRow k_cjack_rows[] = {
+    {{1, 0x07, 0x07, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Grand Slam Crusher"},    /* 236 236 + P */
+    {{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Home Run King"}};        /* 236 236 + P P P lv3 */
+EX2_FIGHTER(cjack, cjp_patch, k_cjack_rows, 0)

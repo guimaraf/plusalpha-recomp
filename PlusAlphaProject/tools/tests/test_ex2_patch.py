@@ -14,6 +14,7 @@ PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 
 import ex2_patch as P  # noqa: E402
+import cjack_patch_recipe  # noqa: E402
 import guile_patch_recipe  # noqa: E402
 import pullum_patch_recipe  # noqa: E402
 import pullum_wind_recipe  # noqa: E402
@@ -128,11 +129,11 @@ class Base:
                 self.assertEqual([(f["pos"], f["rot"]) for f in got["frames"]], [(f["pos"], f["rot"]) for f in source["frames"]], hex(ex2))
                 self.assertEqual(got["end"], source["end"])
             for i, same in getattr(self.S, "ALIASES", {}).values():
-                self.assertEqual(P.u32(ram, bank + 4 * (i - 0x300)), P.u32(ram, bank + 4 * (self.S.ANIMS[same] - 0x300)))
+                self.assertEqual(P.u32(ram, bank + 4 * (i - 0x300)), P.u32(ram, bank + 4 * (self.S.ANIMS.get(same, same) - 0x300)))
 
     # --- decisao de comando
     def decide(self, side=0, match=None, balls=(0, 0), **fields):
-        """`match`: o estado cujo comando saiu. Devolve (chamadas que nao sao leitura, estado)."""
+        """`match`: o estado (ou os estados) cujo comando saiu. Devolve (chamadas que nao sao leitura, estado)."""
         d, sim, ram, calls = P.SIDE_DELTA * side, ExeSim(), self.patched(side), []
         lo, exe = 0x43000 + d, self.exe
         sim.load(0x80000000 + lo, ram[lo:lo + 0xB800])
@@ -142,7 +143,7 @@ class Base:
 
         def matched(s):
             self.read.append((s.rd(s.r[29] + 0x10, 4), s.rd(PLAYER + 0x1500, 2)))
-            return int(match == s.rd(s.r[29] + 0x10, 4))
+            return int(s.rd(s.r[29] + 0x10, 4) in (match if isinstance(match, tuple) else (match,)))
         sim.stubs[P.EXE["F_MATCH"]] = matched
         sim.stubs[P.EXE["F_SETMODE"]] = lambda s: calls.append(("mode", s.r[5])) or 0
         old = next(o for _a, label, o, _k in self.S.ENTRIES if label == "decide")
@@ -253,6 +254,15 @@ class Base:
             p += 16
         return rows
 
+    def check_dead_rooms(self, tail, recs, section=9):
+        """O fim do PAC (textura da terceira roupa) e as vagas da tabela de golpes que recebem poses."""
+        pac, so = self.files["pac"], P.F.sections(self.files["pac"])
+        self.assertEqual((tail[0] - P.PAC_BASE, tail[0] + tail[1] - P.PAC_BASE), (so[section], 0x3E200))
+        used = set().union(*(P.H.used_indices(e)[0] for e in P.H.entry_table(pac[so[7]:so[8]]).values()))
+        first = (recs[0] - P.PAC_BASE - so[6] - P.H.REC_OFF) // 32
+        self.assertFalse(used & set(range(first, first + recs[1] // 32)))
+        self.assertLessEqual(first + recs[1] // 32, self.S.REC_FIRST)
+
     # --- nivel 3: tres barras e os tres botoes juntos; senao o comando segue para o do lutador
     def check_level_3(self, state, mask, one, **free):
         go = ([("mode", 0x13)], state)
@@ -360,16 +370,48 @@ class Ryu(Base, unittest.TestCase):
     def test_the_poses_outside_the_free_room_stay_in_dead_places(self):
         pac, so = self.files["pac"], P.F.sections(self.files["pac"])
         bank, dead = so[0], self.CHANGED
-        (tail, tail_n, _), (poses, poses_n, _), (recs, recs_n, _) = self.S.ROOMS
-        self.assertEqual((tail - P.PAC_BASE, tail + tail_n - P.PAC_BASE), (so[9], 0x3E200))
+        tail, (poses, poses_n, _), recs = self.S.ROOMS
+        self.check_dead_rooms(tail, recs)
         alive = {bank + P.u32(pac, bank + P.u32(pac, bank + 4 * (i - 0x300)) + 12 + 8 * k)
                  for i in range(0x300, 0x339) if i not in dead
                  for k in range(struct.unpack_from("<H", pac, bank + P.u32(pac, bank + 4 * (i - 0x300)))[0] + 1)}
         self.assertFalse([p for p in alive if poses - P.PAC_BASE - 0x4F < p < poses + poses_n - P.PAC_BASE])
-        used = set().union(*(P.H.used_indices(e)[0] for e in P.H.entry_table(pac[so[7]:so[8]]).values()))
-        first = (recs - P.PAC_BASE - so[6] - P.H.REC_OFF) // 32
-        self.assertFalse(used & set(range(first, first + recs_n // 32)))
-        self.assertLessEqual(first + recs_n // 32, self.S.REC_FIRST)
+
+
+class CJack(Base, unittest.TestCase):
+    S, PLUGIN, STATES = cjack_patch_recipe, "explusalpha.patch.cjack", {10, 12}
+    LIST = [(1, [7, 7, 5, 0], "Grand Slam Crusher"), (1, [7, 7, 5, 0, 0, 0, 0x28], "Home Run King")]
+
+    def test_the_level_3(self):
+        self.check_level_3(12, 0x980, 0x100)
+
+    def test_the_super_and_the_level_3_share_the_command(self):
+        def state(now, bar, **f):
+            return self.decide(side, (10, 12), now=now, bar=bar, **f)[1]
+        for side in (0, 1):
+            self.assertEqual([state(0x980, bar) for bar in (0x96, 0x95, 0x32, 0x31)], [12, 10, 10, 0])
+            self.assertEqual([state(now, 0x96) for now in (0x100, 0x900, 0x80)], [10, 10, 10])
+            self.assertEqual(state(0x980, 0x96, air=3), 0)
+        self.check_cancels(10, bar=0x32, now=0x100)
+
+    def test_the_poses_outside_the_free_room_stay_in_dead_places(self):
+        self.check_dead_rooms(*self.S.ROOMS)
+
+    def test_the_swing_comes_alone_at_the_same_frame(self):
+        """Sem jogo de tempo: apertar soco durante a espera (estado 3) nao muda nada."""
+        for side in (0, 1):
+            for pressed in (0, 1):
+                lo, sim = 0x43000 + P.SIDE_DELTA * side, ExeSim()
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                sim.stubs[P.EXE["F_ADV"]] = lambda s: 0
+                for offset, size, value in ((5, 1, 3), (0x1DA, 2, 0x10), (0x1470, 4, pressed), (0x13A0, 4, 0)):
+                    sim.poke(PLAYER + offset, size, value)
+                frames = 0
+                while sim.rd(PLAYER + 5, 1) == 3 and frames < 60:
+                    sim.r[4] = PLAYER
+                    sim.run(self.sides[side]["labels"]["king"])
+                    frames += 1
+                self.assertEqual((sim.rd(PLAYER + 5, 1), frames), (10, self.S.SWING))
 
 
 if __name__ == "__main__":

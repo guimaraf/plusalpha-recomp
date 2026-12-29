@@ -12,7 +12,8 @@ O que e de um lutador fica no modulo dele (`S`):
   SPHERE_FIRST  vagas das esferas de ataque que as animacoes usam; BODY_FIRST, das esferas de corpo extras (se usam)
   ASM, SYMS, CONSTS {rotulo: [palavras]}, CODE_LABELS (rotinas de ASM que comecam codigo)
   UNITS       [Unit], TABLES {endereco no EX2: (unidade, entradas)}, CALLS, GLOBALS, EXTRA_FIELDS, OVERRIDES, STUBS
-  ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal" ou "set" (rotulo ou valor)
+  ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal",
+              "call" (uma instrucao qualquer que vira `jal`) ou "set" (rotulo ou valor)
   SHEET       copias do disco do EX2 para a folha de efeitos do PAC (secao 4): [(arquivo, posicao, passo, destino, passo, bytes, linhas)]
   COUNTERS    campos do lutador que os comandos novos usam (tem de estar livres no overlay)
   build_extra(sides)  opcional
@@ -466,6 +467,8 @@ def build(S, files):
                 new, old = labels[label], old + d
             elif kind == "set":
                 new = labels.get(label, label)
+            elif kind == "call":
+                new = labels[label] >> 2 & 0x3FFFFFF | 0x0C000000
             else:
                 new = labels[label] >> 2 & 0x3FFFFFF | 0x0C000000
                 old = (old + d if old < 0x80100000 else old) >> 2 & 0x3FFFFFF | 0x0C000000

@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 75,
+  "expected_records": 77,
   "images": [
     {
       "method": "fixed_address_files",
@@ -684,6 +684,118 @@
           "end": "0x800975b0",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
           "sha256": "5e9fae97821b550878ea55b6b0f9d96f61e08f08b04e3205c6a0e4d744047f0d"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "CJACK_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "4717403905943184463ed0c7592e1de9d10a761174907bce524fbcb28a5a61f1",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x8004a0e0",
+        "0x8004a288",
+        "0x8004a2bc",
+        "0x8004a314",
+        "0x8004a344",
+        "0x8004a370",
+        "0x8004a690",
+        "0x8004a6e0",
+        "0x8004a7cc",
+        "0x8004a934",
+        "0x8004a9d8",
+        "0x8004aa9c",
+        "0x8004aafc",
+        "0x8004ab9c",
+        "0x8004ac98",
+        "0x8004ad24",
+        "0x8004ae48",
+        "0x8004aeac",
+        "0x8004af4c",
+        "0x8004b08c",
+        "0x8004b0d0",
+        "0x8004b258",
+        "0x8004b2b4",
+        "0x8004b3d8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8004a000",
+          "end": "0x8004a0e0",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e6129f0a16f9b188edd795ee853bda370f7478d5a98d6519bfdf9537bb466e77"
+        },
+        {
+          "start": "0x8004b42c",
+          "end": "0x8004d59c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "430f8803b9d04ad772f03401ecacd95a64cc6a941c0f44cee42dfbae9a5f06d0"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "CJACK_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "48b8c40d6483b9bea4744a21fd68238ae8077480c22489b02a413f1e875c07ba",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80093ae0",
+        "0x80093c88",
+        "0x80093cbc",
+        "0x80093d14",
+        "0x80093d44",
+        "0x80093d70",
+        "0x80094090",
+        "0x800940e0",
+        "0x800941cc",
+        "0x80094334",
+        "0x800943d8",
+        "0x8009449c",
+        "0x800944fc",
+        "0x8009459c",
+        "0x80094698",
+        "0x80094724",
+        "0x80094848",
+        "0x800948ac",
+        "0x8009494c",
+        "0x80094a8c",
+        "0x80094ad0",
+        "0x80094c58",
+        "0x80094cb4",
+        "0x80094dd8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80093a00",
+          "end": "0x80093ae0",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "2d2524e26e8bc45b41b78031d929a03e010e465e6181e0ead538d0b374c726f1"
+        },
+        {
+          "start": "0x80094e2c",
+          "end": "0x80096f9c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "430f8803b9d04ad772f03401ecacd95a64cc6a941c0f44cee42dfbae9a5f06d0"
         }
       ]
     },

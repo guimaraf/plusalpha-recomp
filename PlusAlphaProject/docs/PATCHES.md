@@ -12,6 +12,8 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 | Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 | Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
+| C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
+| C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 
 ## Pullum: Drill Purrus
 
@@ -250,7 +252,7 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Testes | `tools/tests/test_ex2_patch.py` e `test_ex2_patch.c` |
 
 - **Disco do EX2:** poses, registros de golpe e imagens são lidos do disco do jogador. Sem ele, o lutador fica original (a Pullum fica só com o Drill Purrus novo).
-- **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o PAC dele não passa nas guardas: o lado dele não muda.
+- **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o Blanka, o do C. Jack: o PAC deles não passa nas guardas, e o lado deles não muda.
 - **Três botões:** o nível 3 é lido antes do super comum. Vale com os três seguros ou apertados com até três leituras de diferença; senão, sai o super de uma barra.
 - **Onde cabem as poses:** primeiro na folga entre o overlay e o PAC. Se não couber, em áreas mortas (`ROOMS`): o fim do PAC, que só guarda a textura da terceira roupa até ela ir para a memória de vídeo, poses que ninguém pede e vagas livres da tabela de golpes.
 - **`j` dentro de uma rotina traduzida** vira desvio (`beq`): o alvo de um `j` seria uma raiz de código nativo no meio da rotina, e o laço que passa por ele cairia no interpretador.
@@ -310,6 +312,31 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 | Agachado LK, MP ou MK, ou MP e HP em pé, Shin | combo, com a cena |
 
 **Diferença do EX2:** lá a cena troca de câmera. Aqui a câmera é a da luta, e os dois saem por cima da tela por menos de um segundo na subida.
+
+## C. Jack: Grand Slam Crusher e Home Run King
+
+- **Grand Slam Crusher:** 236236 + soco, no chão, com uma barra (no EX2, 214214 + chute). Três batidas que mantêm o adversário no ar e uma que o manda longe.
+- **Home Run King:** o mesmo comando com os três socos juntos e três barras (no EX2, três chutes). Com um ou dois socos, ou sem as três barras, sai o Grand Slam. A primeira batida joga o adversário para o alto; ele volta, e a segunda é a tacada. Se a primeira errar ou for defendida, o golpe acaba ali.
+- **Sem jogo de tempo:** no EX2, apertar soco na hora certa manda o adversário para outro planeta. A cena usa objetos e fundos que o jogo não tem, e o jogo de tempo já tinha sido recusado pelo usuário no Tiger Storm. Aqui a tacada sai sempre no mesmo quadro, pelo caminho que o EX2 trata como golpe comum (animação `0x368`).
+- **Falas:** 21 (supers), 17 (corridas com o taco) e 18 (fim do Crazy Jack).
+
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200):
+
+| Medida | Grand Slam Crusher | Home Run King |
+|---|---|---|
+| Acertos e dano | 4, de 63 | 2, de 111 (15 + 96), 55,5% |
+| Alcance | os 4 acertos a 110, 200, 320 e 450 de distância | igual |
+| Barra | de 150 para 100 | de 150 para 0 |
+| Agachado LP, MP, LK ou MK, ou MP em pé | combo | combo, com a tacada valendo 57 |
+| Defendido agachado | 2 contatos, 6 de dano | 1 contato, 3 de dano |
+| Adversário pulando | acerta | não acerta |
+
+**Como foi feito:**
+
+- **A subida:** a primeira batida usa a reação `0x59` do EX2, que o jogo não tem. No lugar dela vai a `0x0E`, vertical, e a rotina `lift` dá ao adversário a velocidade e a queda medidas no EX2 (`LIFT_SPEED`, `LIFT_FALL`), para ele voltar na hora da tacada (`SWING`).
+- **O taco:** o objeto do C. Jack que conta as rebatidas (`0x80049550`) esconde o taco fora do Batting Hero. O teste dele agora aceita também os dois golpes novos (`bat`).
+- **A primeira batida (`0x35D`)** tem as mesmas poses da `0x304` do jogo, então só a entrada de colisão é nova.
+- **Terceira roupa:** as poses que não cabem na folga vão para o fim do PAC, onde fica a textura dela, depois que o jogo já a enviou para a memória de vídeo. O pacote Extra Skins não é afetado.
 
 ## Outro lutador
 

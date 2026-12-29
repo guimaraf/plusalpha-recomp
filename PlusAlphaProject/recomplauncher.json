@@ -43,6 +43,7 @@
       "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/guile/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/ryu/ex2-disc={input:ex2}",
+      "--mod-resource=explusalpha.versus.character-patches/c-jack/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/pullum/ex2-disc={input:ex2}"
     ]
   },
@@ -382,6 +383,31 @@
           "label": "Off",
           "args": [
             "--mod=explusalpha.versus.character-patches/ryu=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_cjack",
+      "label": "Patch: C. Jack",
+      "group": "Mods",
+      "help": "Gives C. Jack the super Grand Slam Crusher and the level 3 Home Run King from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/c-jack=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/c-jack=off"
           ]
         }
       ]
