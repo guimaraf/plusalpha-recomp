@@ -1,0 +1,329 @@
+"""Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack): cabecalho em dia,
+animacoes lidas de volta, a decisao nova no simulador com a permissao real do executavel e o plugin em C comparado byte a byte com a
+receita. Precisa dos dois discos; a parte em C, de gcc. Um lutador so: python -m unittest tools.tests.test_ex2_patch.Guile"""
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PROJECT = HERE.parents[1]
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+
+import ex2_patch as P  # noqa: E402
+import pullum_patch_recipe  # noqa: E402
+import pullum_wind_recipe  # noqa: E402
+from mips_sim import END, SimFull, s32  # noqa: E402
+
+PLAYER, OTHER, SP, EXE_LOAD = P.PLAYER, P.PLAYER + P.PLAYER_STEP, 0x801FFF00, 0x80101000
+BALLS = 0x801DF158                          # duas vagas por lado, a 0x10C4 uma da outra; lados a 0x2188
+
+
+def tiny_iso(files):
+    """Imagem ISO 9660 minima (setores de 2048 bytes) com os arquivos {PASTA/NOME: dados}."""
+    def record(name, lba, size, folder):
+        r = bytearray(33 + len(name) + (len(name) + 1) % 2)
+        r[0] = len(r)
+        struct.pack_into("<I", r, 2, lba)
+        struct.pack_into("<I", r, 10, size)
+        r[25], r[32] = 2 * folder, len(name)
+        r[33:33 + len(name)] = name
+        return bytes(r)
+    folders = sorted({p.split("/")[0] for p in files})
+    lba, body, listing = 18 + len(folders), b"", {f: b"" for f in folders}
+    for path, data in files.items():
+        folder, name = path.split("/")
+        listing[folder] += record(name.encode() + b";1", lba, len(data), 0)
+        data += bytes(-len(data) % 2048)
+        body += data
+        lba += len(data) // 2048
+    root = b"".join(record(f.encode(), 18 + k, 2048, 1) for k, f in enumerate(folders))
+    head = bytearray(16 * 2048 + 2048)
+    head[16 * 2048:16 * 2048 + 6] = b"\x01CD001"
+    head[16 * 2048 + 156:16 * 2048 + 156 + 34] = record(b"\0", 17, 2048, 1)
+    return bytes(head) + b"".join(x + bytes(2048 - len(x)) for x in (root, *(listing[f] for f in folders))) + body
+
+
+class ExeSim(SimFull):
+    def alu(self, pc):
+        w = self.fetch(pc)
+        if w >> 26 == 0 and w & 63 == 7:                    # srav (a permissao do executavel)
+            self.r[(w >> 11) & 31] = (s32(self.r[(w >> 16) & 31]) >> (self.r[(w >> 21) & 31] & 31)) & 0xFFFFFFFF
+            return None
+        return super().alu(pc)
+
+    def run(self, pc):
+        self.r[29], self.r[31] = SP, END
+        while pc != END:
+            pc = self.step(pc)
+        return self.r[2]
+
+
+class Base:
+    S = PLUGIN = None
+    CHANGED = ()                                            # animacoes do lutador que o mesmo plugin muda por outra receita
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls.files = P.load_files(cls.S)
+            cls.exe = P.C.read_disc(P.C.DISC_A, P.C.EXE_A)
+        except Exception as error:
+            raise unittest.SkipTest(f"precisa dos dois discos: {error}")
+        cls.at, cls.sides = P.build(cls.S, cls.files)
+
+    def ram(self, side):
+        """RAM de um lado com o executavel, o PAC e o overlay, antes do patch."""
+        ram, d = bytearray(0x200000), P.SIDE_DELTA * side
+        ram[0x101000:0x101000 + len(self.exe) - 0x800] = self.exe[0x800:]
+        for at, data in ((0x4E800 + d, self.files["pac"]), (0x43000 + d, self.files["ovl"][side])):
+            ram[at:at + len(data)] = data
+        return ram
+
+    def also(self, ram, side):
+        """O que o mesmo plugin escreve fora desta receita."""
+
+    def patched(self, side, sheet=True):
+        ram = self.ram(side)
+        self.also(ram, side)
+        copies = {P.PAC_BASE + P.SIDE_DELTA * side + p for p, _b in P.sheet_rows(self.S, self.files, self.at)}
+        for a, b in P.expected_ram(self.S, self.files, side, (self.at, self.sides)).items():
+            if sheet or a not in copies:
+                ram[a & 0x1FFFFF:(a & 0x1FFFFF) + len(b)] = b
+        return ram
+
+    def test_header_is_current(self):
+        self.assertEqual(self.S.HEADER.read_text(encoding="utf-8"), P.emit_header(self.S, self.files))
+
+    def test_the_animations_read_back_as_the_ex2_ones(self):
+        want = {a["id"]: a for a in P.X.decode_anims(self.files["ex2_pac"])}
+        stock = {a["id"]: a for a in P.F.decode_anims(self.files["pac"])}
+        for side in (0, 1):
+            ram, low = self.patched(side), 0x43000 + P.SIDE_DELTA * side
+            bank = 0x4E800 + P.SIDE_DELTA * side + self.at["bank"]
+            count = self.at["first"] - 0x300 + len(P.new_ids(self.S))
+            self.assertEqual(P.u32(ram, bank + 4 * count), 0x08000000)
+
+            def read(i):
+                off = P.u32(ram, bank + 4 * (i - 0x300))
+                rec = bank + (off - (1 << 32) if off & 0x80000000 else off)
+                view = bytearray(ram)
+                for q in range(struct.unpack_from("<H", ram, rec)[0] + 1):     # o leitor do Model View nao aceita pose abaixo do banco
+                    p = P.u32(view, rec + 12 + 8 * q)
+                    struct.pack_into("<I", view, rec + 12 + 8 * q, (p + bank - low) & 0xFFFFFFFF)
+                return P.F.decode_anim(bytes(view), low, rec - low)
+            for i, anim in stock.items():
+                if anim["same"] is None and i not in self.CHANGED:
+                    self.assertEqual([f["rot"] for f in read(i)["frames"]], [f["rot"] for f in anim["frames"]], hex(i))
+            for ex2, i in self.S.ANIMS.items():
+                got = read(i)
+                source = want[ex2]
+                while source["same"] is not None:
+                    source = want[source["same"]]
+                self.assertEqual([(f["pos"], f["rot"]) for f in got["frames"]], [(f["pos"], f["rot"]) for f in source["frames"]], hex(ex2))
+                self.assertEqual(got["end"], source["end"])
+            for i, same in getattr(self.S, "ALIASES", {}).values():
+                self.assertEqual(P.u32(ram, bank + 4 * (i - 0x300)), P.u32(ram, bank + 4 * (self.S.ANIMS[same] - 0x300)))
+
+    # --- decisao de comando
+    def decide(self, side=0, match=None, balls=(0, 0), **fields):
+        """`match`: o estado cujo comando saiu. Devolve (chamadas que nao sao leitura, estado)."""
+        d, sim, ram, calls = P.SIDE_DELTA * side, ExeSim(), self.patched(side), []
+        lo, exe = 0x43000 + d, self.exe
+        sim.load(0x80000000 + lo, ram[lo:lo + 0xB800])
+        for a, b in ((0x8015D718, 0x8015D8F0), (0x80123CA8, 0x80123D20)):
+            sim.load(a, exe[0x800 + a - EXE_LOAD:0x800 + b - EXE_LOAD])
+        self.read = []
+
+        def matched(s):
+            self.read.append((s.rd(s.r[29] + 0x10, 4), s.rd(PLAYER + 0x1500, 2)))
+            return int(match == s.rd(s.r[29] + 0x10, 4))
+        sim.stubs[P.EXE["F_MATCH"]] = matched
+        sim.stubs[P.EXE["F_SETMODE"]] = lambda s: calls.append(("mode", s.r[5])) or 0
+        old = next(o for _a, label, o, _k in self.S.ENTRIES if label == "decide")
+        sim.stubs[old + d] = lambda s: calls.append(("stock", s.rd(PLAYER + 0x1500, 2))) or 0
+        for name, (offset, size) in {"flags": (0x70, 2), "mode": (0x1512, 1), "air": (0x1513, 1), "bar": (0x1515, 1), "y": (0x16, 2),
+                                     "state": (0x1517, 1), "cancel": (0x1521, 1), "now": (0x1500, 2), "before": (0x1502, 2),
+                                     "older": (0x1504, 2)}.items():
+            sim.poke(PLAYER + offset, size, fields.get(name, 0))
+        for k, busy in enumerate(balls):
+            for lado in (0, 1):
+                sim.poke(BALLS + 0x10C4 * k + 0x2188 * lado, 1, busy if lado == fields.get("flags", 0) & 1 else 1 - busy)
+        sim.poke(PLAYER + 0x68, 4, OTHER)
+        sim.r[4], sim.r[16], sim.r[17] = PLAYER, 0x1234, 0x5678
+        sim.run(P.u32(ram, lo + 4))
+        self.assertEqual((sim.r[16], sim.r[17], sim.r[29]), (0x1234, 0x5678, SP))
+        self.kept = sim.rd(PLAYER + 0x1490, 4) if sim.rd(PLAYER + 0x148C, 4) else 0
+        return calls, sim.rd(PLAYER + 0x1517, 1)
+
+    def test_other_states_keep_their_routine(self):
+        if not any(label == "specials" for _a, label, _o, _k in self.S.ENTRIES):
+            return                                          # o despacho e o do lutador: so ponteiros da tabela dele mudam
+        for side in (0, 1):
+            ram, d = self.patched(side), P.SIDE_DELTA * side
+            old = next(o for _a, label, o, _k in self.S.ENTRIES if label == "specials") + d
+            lo = 0x43000 + d
+            for state in range(16):
+                sim = ExeSim()
+                sim.load(0x80000000 + lo, ram[lo:lo + 0xB800])
+                sim.poke(PLAYER + 0x1517, 1, state)
+                sim.r[4], sim.r[29], sim.r[31] = PLAYER, SP, END
+                pc = P.u32(ram, lo + 8)
+                targets = {old, *(self.sides[side]["labels"][u.name] for u in self.S.UNITS)}
+                while pc not in targets:
+                    pc = sim.step(pc)
+                self.assertEqual(pc != old, state in self.STATES, state)
+                self.assertEqual(sim.r[29], SP)
+
+    # --- plugin em C
+    def test_plugin_writes_what_the_recipe_says(self):
+        if not shutil.which("gcc"):
+            self.skipTest("sem gcc")
+        root = PROJECT.parent / ".tmp" / "claude"
+        with tempfile.TemporaryDirectory(dir=str(root) if root.is_dir() else None) as tmp:
+            tmp = Path(tmp)
+            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(PROJECT.parent / "psxrecomp/runtime/include"),
+                            str(HERE / "test_ex2_patch.c"), str(PROJECT / "extra_mods/extra_characters/ex2/ex2_fighter.c"),
+                            "-o", str(tmp / "t.exe"), "-lm"], check=True)
+            pac = P.X.pac_path(self.S.EX2_ID)
+            (tmp / "iso").write_bytes(tiny_iso({pac: self.files["ex2_pac"], **self.files["sheet"]}))
+            bad = bytearray(self.files["ex2_pac"])
+            bank, first = P.X.split_sections(self.files["ex2_pac"])[3][0], min(self.S.ANIMS) - 0x300
+            bad[bank + P.u32(bad, bank + 4 * first) + 8] ^= 1            # duracao de um quadro
+            (tmp / "bad").write_bytes(tiny_iso({pac: bytes(bad), **self.files["sheet"]}))
+
+            def run(image, side, mode=1, fighter=self.S.FIGHTER_ID, times=1, disc="iso", extra=()):
+                (tmp / "a").write_bytes(image)
+                out = subprocess.run([str(tmp / "t.exe"), str(tmp / "a"), str(tmp / "b"), self.PLUGIN, str(side), str(mode), str(fighter),
+                                      str(times), "-" if disc is None else str(tmp / disc), *extra], capture_output=True, text=True, check=True)
+                after = bytearray((tmp / "b").read_bytes())
+                after[0x1DC9D0] = after[0x1D4EA2 + side * 0x1528] = 0
+                return bytes(after), tuple(map(int, out.stdout.split()))
+
+            sheet = int(bool(self.S.SHEET))
+            for side in (0, 1):
+                def clean(b):
+                    b = bytearray(b)
+                    b[0x1DC9D0] = b[0x1D4EA2 + side * 0x1528] = 0
+                    return bytes(b)
+                stock, want = clean(self.ram(side)), clean(self.patched(side))
+                alone = self.ram(side)
+                self.also(alone, side)
+                alone = clean(alone)                                    # sem os golpes do EX2
+                got = run(stock, side)
+                self.assertEqual(got[1][:6], (1, 0, 0, 0, sheet, 0))
+                self.assertEqual([hex(i) for i in range(len(want)) if got[0][i] != want[i]][:8], [])
+                self.assertEqual(run(stock, side, times=2)[0], want)              # carregar de novo nao estraga
+                self.assertEqual(run(want, side)[0], want)
+                self.assertEqual(run(stock, side, mode=0), (stock, (0,) * 7))
+                self.assertEqual(run(stock, side, fighter=5), (stock, (0,) * 7))
+                self.assertEqual(run(stock, side, disc=None), (alone, (0, 0, 1, 0, 0, 0, 0)))
+                after, counts = run(stock, side, disc="bad", times=2)
+                self.assertEqual(counts[:4], (0, 0, 0, 1))
+                base = 0x4E800 + P.SIDE_DELTA * side
+                for at in (base + self.at["rec0"] + 40, base + self.at["sec6"] + 0xA0 + 32 * self.S.REC_FIRST + 4,
+                           0x43004 + P.SIDE_DELTA * side, base + self.at["sec7"] + 4 * self.at["first"]):
+                    other = bytearray(stock)
+                    other[at] ^= 0x55
+                    after, counts = run(bytes(other), side)
+                    self.assertEqual(counts[:4], (0, 1, 0, 0))
+                    self.assertEqual(after[0x43000 + P.SIDE_DELTA * side + 0x10], stock[0x43000 + P.SIDE_DELTA * side + 0x10])
+                    self.assertFalse(any(after[(self.S.FREE & 0x1FFFFF) + P.SIDE_DELTA * side:][:64]))
+                # folha de golpes
+                after, counts = run(stock, side, extra=("list",))
+                self.assertEqual(counts[5], 1)
+                rows = self.read_list(after, counts[6])
+                before = self.read_list(stock, P.u32(stock, (0x801B7CCC + 4 * self.S.FIGHTER_ID) & 0x1FFFFF))
+                self.assertEqual(rows[:len(before)], before)
+                self.assertEqual(rows[len(before):], self.LIST)
+                self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][5], 0)
+
+    @staticmethod
+    def read_list(ram, p):
+        rows, p = [], p & 0x1FFFFF
+        while ram[p] != 0xFF:
+            icons = list(ram[p + 1:p + 12])
+            name = P.u32(ram, p + 12) & 0x1FFFFF
+            rows.append((ram[p], icons[:icons.index(0xFF)], bytes(ram[name:ram.index(0, name)]).decode()))
+            p += 16
+        return rows
+
+    # --- nivel 3: tres barras e os tres botoes juntos; senao o comando segue para o do lutador
+    def check_level_3(self, state, mask, one, **free):
+        go = ([("mode", 0x13)], state)
+        for side in (0, 1):
+            def stock(now):
+                return ([("stock", now)], 0)
+            self.assertEqual(self.decide(side, state, bar=0x96, now=mask, **free), go)
+            self.assertEqual(self.decide(side, state, bar=0x96, now=mask, before=one, **free), go)       # um deles um quadro antes
+            self.assertEqual(self.decide(side, state, bar=0x95, now=mask, **free), stock(mask))
+            self.assertEqual(self.decide(side, state, bar=0x96, now=mask, air=3, **free), stock(mask))
+            self.assertEqual(self.decide(side, None, bar=0x96, now=mask, **free), stock(mask))
+            for some in (one, mask & ~one):
+                self.assertEqual(self.decide(side, state, bar=0x96, now=some, **free), stock(some))
+        self.check_cancels(state, bar=0x96, now=mask, **free)
+
+    def check_cancels(self, state, **ready):
+        def fires(**f):
+            return self.decide(match=state, **{**ready, **f})[0] == [("mode", 0x13)]
+        self.assertTrue(fires(mode=0x12, cancel=0xF))                                                # normal
+        self.assertTrue(fires(mode=0x13, state=1 if state != 1 else 2, flags=0x4000 | ready.get("flags", 0), cancel=0x10))   # especial que acertou
+        self.assertFalse(fires(mode=0x13, state=1 if state != 1 else 2, cancel=0x10))                # no vazio
+        self.assertFalse(fires(mode=0x13, state=state, flags=0x4000 | ready.get("flags", 0), cancel=0x10))                   # nele mesmo
+        self.assertFalse(fires(mode=0x1C))                                                           # apanhando
+
+
+class PullumWind(Base, unittest.TestCase):
+    S, PLUGIN, STATES = pullum_wind_recipe, "explusalpha.patch.pullum", {10}
+    LIST = [(1, [0x13, 7, 7, 5, 0], "Kind Wind")]
+    CHANGED = (0x335,)                                      # Drill Purrus
+
+    def also(self, ram, side):
+        R = pullum_patch_recipe
+        files = {"ovl": self.files["ovl"], "pac": self.files["pac"]}
+        files["ovl"] = [o + bytes(R.OVL_SIZE - len(o)) for o in files["ovl"]]
+        sides, _at, _regions, pac = R.build(files)
+        block, labels, rows = sides[side]
+        ram[0x4E800 + P.SIDE_DELTA * side:0x4E800 + P.SIDE_DELTA * side + len(pac)] = pac
+        for a, w in [(labels["phase"] + 4 * k, w) for k, w in enumerate(block)] + [(a, w) for a, w, _old in rows]:
+            struct.pack_into("<I", ram, a & 0x1FFFFF, w)
+
+    def test_the_super_needs_the_air_a_bar_and_a_free_ball(self):
+        up, go = 0x10000 - 0x40, ([("mode", 0x13)], 10)
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, 10, bar=0x32, air=3, y=up), go)
+            for bad in ({"bar": 0x31}, {"air": 0}, {"y": up + 1}, {"y": 0}, {"balls": (1, 1)}):
+                self.assertEqual(self.decide(side, 10, **{**dict(bar=0x32, air=3, y=up), **bad}), ([("stock", 0)], 0), bad)
+        self.check_cancels(10, bar=0x32, air=3, y=up)
+
+    def test_the_command_follows_the_side_she_is_really_on(self):
+        for flags, now, seen in ((0, 0x2000, 0x2000), (4, 0x2000, 0x8000), (0x80, 0x8000, 0x2000), (0x84, 0x8000, 0x8000), (4, 0x4000, 0x4000)):
+            calls, _state = self.decide(flags=flags, now=now)
+            self.assertEqual(self.read, [(10, seen)])
+            self.assertEqual(calls, [("stock", now)])               # os comandos dela veem a direcao de sempre
+
+    def test_it_waits_for_the_wall_jump(self):
+        up = 0x10000 - 0x80
+        calls, _state = self.decide(match=10, bar=0x32, air=3, y=up, mode=0x13, state=6)
+        self.assertEqual((calls, self.kept), ([("stock", 0)], 10))
+        for side in (0, 1):
+            d = P.SIDE_DELTA * side
+            for kept in (10, 7):
+                sim, log = ExeSim(), []
+                lo = 0x43000 + d
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                sim.stubs[P.EXE["F_SETMODE"]] = lambda s: log.append(s.r[5]) or 0
+                sim.poke(PLAYER + 0x1490, 4, kept)
+                sim.r[4], sim.r[29], sim.r[31] = PLAYER, SP, END
+                pc = self.sides[side]["labels"]["queued"]
+                while pc not in (END, 0x80047060 + d):
+                    pc = sim.step(pc)
+                self.assertEqual((pc, log), (END, [0x13]) if kept == 10 else (0x80047060 + d, []))
+                self.assertEqual(sim.rd(PLAYER + 0x1517, 1), 10 if kept == 10 else 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

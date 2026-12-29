@@ -1235,7 +1235,7 @@
       "method": "generated_image_files",
       "file": "PULLUM_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "8b734ca1c18a8ae233a1a63f8acf5c51d482d0e900f9f8105632d429b592f81f",
+      "sha256": "d4768c79e4c3b619dac6a2af3e98380a43b67b396935f597bff98bb0ff8b0b18",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -1248,15 +1248,51 @@
       ],
       "entries": [
         "0x80049e80",
-        "0x80049ef4"
+        "0x80049ef4",
+        "0x8004a058",
+        "0x8004a184",
+        "0x8004a1a4",
+        "0x8004a1ec",
+        "0x8004a1f8",
+        "0x8004a208",
+        "0x8004a440",
+        "0x8004a4a4",
+        "0x8004a4ac",
+        "0x8004a4bc",
+        "0x8004a4cc",
+        "0x8004a4dc",
+        "0x8004a4ec",
+        "0x8004a534",
+        "0x8004a944",
+        "0x8004aa3c",
+        "0x8004aa80",
+        "0x8004ab74",
+        "0x8004ab8c",
+        "0x8004ab94",
+        "0x8004b228",
+        "0x8004b284",
+        "0x8004b3a8"
       ],
-      "excluded_ranges": []
+      "excluded_ranges": [
+        {
+          "start": "0x8004a000",
+          "end": "0x8004a058",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "5e671f9956e6996708891a0f3967ec2db5a2b723de38f7aa8a2a72ca3a505817"
+        },
+        {
+          "start": "0x8004b3fc",
+          "end": "0x8004c36c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "e4cbebfa02ab4cd20e14ce3e7ea773e1413d10ea7a0f1870b010edae93b86ff5"
+        }
+      ]
     },
     {
       "method": "generated_image_files",
       "file": "PULLUM_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "0f24de254b5ad68c05c5f6c3bd3143a1fd3da2d42a2aedc463f6553709c108de",
+      "sha256": "75f62db82f45bc797d5887209e6b8ec2606a2dd58cd4bffb7523831ed001f3d5",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -1269,9 +1305,45 @@
       ],
       "entries": [
         "0x80093880",
-        "0x800938f4"
+        "0x800938f4",
+        "0x80093a58",
+        "0x80093b84",
+        "0x80093ba4",
+        "0x80093bec",
+        "0x80093bf8",
+        "0x80093c08",
+        "0x80093e40",
+        "0x80093ea4",
+        "0x80093eac",
+        "0x80093ebc",
+        "0x80093ecc",
+        "0x80093edc",
+        "0x80093eec",
+        "0x80093f34",
+        "0x80094344",
+        "0x8009443c",
+        "0x80094480",
+        "0x80094574",
+        "0x8009458c",
+        "0x80094594",
+        "0x80094c28",
+        "0x80094c84",
+        "0x80094da8"
       ],
-      "excluded_ranges": []
+      "excluded_ranges": [
+        {
+          "start": "0x80093a00",
+          "end": "0x80093a58",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "0ba7690ef85741a4d376d5a4f924b6d1ca6e0717bff3c0799af45938e38c3b79"
+        },
+        {
+          "start": "0x80094dfc",
+          "end": "0x80095d6c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "e4cbebfa02ab4cd20e14ce3e7ea773e1413d10ea7a0f1870b010edae93b86ff5"
+        }
+      ]
     },
     {
       "method": "generated_image_files",

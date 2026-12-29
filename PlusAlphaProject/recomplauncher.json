@@ -40,7 +40,8 @@
       "{input:game}",
       "--launcher",
       "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}"
+      "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}",
+      "--mod-resource=explusalpha.versus.character-patches/pullum/ex2-disc={input:ex2}"
     ]
   },
   "config": [
@@ -287,7 +288,7 @@
       "id": "patch_pullum",
       "label": "Patch: Pullum",
       "group": "Mods",
-      "help": "Makes Pullum's Drill Purrus on the ground faster, two hits and safer when blocked, in offline Versus.",
+      "help": "Makes Pullum's Drill Purrus on the ground faster, two hits and safer when blocked, in offline Versus. With the EX2 Plus disc, also gives her the air super Kind Wind.",
       "in": "args",
       "choices": [
         {

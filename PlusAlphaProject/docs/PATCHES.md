@@ -9,6 +9,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | especial novo: Tenshoukyaku (carrega baixo, cima + chute), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | nível 3 novo: Kikosho Goku (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
+| Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 
 ## Pullum: Drill Purrus
 
@@ -233,12 +234,50 @@ Pedido do usuário em 2026-12-29: a magia dela na série Alpha. Usa o mesmo liga
 
 **Como foi feito:** a rotina (`throw`, estado 9) é a do Hadou-Ken do Ryu, e a animação `0x334` usa as poses da `0x30E` dela sem a pausa do super. A bola (`tools/chunli_kikoken_ball.py`, 1.412 bytes) é o objeto do Kikosho (tipo 4) com a marca 3; o teste a compara com a rotina do Hadou-Ken lida do disco. Os registros de golpe ficam nas vagas 250 a 252.
 
+## Golpes do EX2 em outros lutadores: o motor comum
+
+Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores daqui em diante usam um motor só.
+
+| Parte | Onde |
+|---|---|
+| Motor da receita (formato no começo do arquivo) | `tools/ex2_patch.py` |
+| O que é de cada lutador | `tools/pullum_wind_recipe.py`, `tools/<lutador>_patch_recipe.py` |
+| Cabeçalho gerado | `extra_mods/character_patches/<nome>_recipe.h` |
+| O que escreve na memória e na folha de golpes | `extra_mods/character_patches/ex2_patch.c` |
+| Plugins (`explusalpha.patch.<lutador>`) | `extra_mods/character_patches/ex2_fighters.c`; o da Pullum, em `character_patches.c` |
+| Testes | `tools/tests/test_ex2_patch.py` e `test_ex2_patch.c` |
+
+- **Disco do EX2:** poses, registros de golpe e imagens são lidos do disco do jogador. Sem ele, o lutador fica original (a Pullum fica só com o Drill Purrus novo).
+- **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o PAC dele não passa nas guardas: o lado dele não muda.
+- **Três botões:** o nível 3 é lido antes do super comum. Vale com os três seguros ou apertados com até três leituras de diferença; senão, sai o super de uma barra.
+- **Onde cabem as poses:** primeiro na folga entre o overlay e o PAC. Se não couber, em áreas mortas (`ROOMS`): o fim do PAC, que só guarda a textura da terceira roupa até ela ir para a memória de vídeo, poses que ninguém pede e vagas livres da tabela de golpes.
+- **`j` dentro de uma rotina traduzida** vira desvio (`beq`): o alvo de um `j` seria uma raiz de código nativo no meio da rotina, e o laço que passa por ele cairia no interpretador.
+- **Falas:** as vozes foram regravadas no EX2. Os golpes usam falas que o lutador já tem no jogo.
+
+## Pullum: Kind Wind
+
+- **Comando:** no ar, 236236 + soco, com uma barra, a pelo menos 64 de altura. As três forças são iguais. O comando é lido no lado de verdade, para valer também quando ela passa por cima do adversário.
+- **O golpe:** ela para no ar e solta um anel de vento para baixo e para a frente (objeto `0x29` do EX2, com a imagem dele na metade vazia da folha de efeitos dela).
+- **Fala:** a 1, do Res Arcana.
+
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200):
+
+| Medida | Valor |
+|---|---|
+| O vento sai | 47 quadros depois do comando (45 a 46 no EX2), no mesmo lugar |
+| Acertos e dano | 5, de 35 no total |
+| Barra | de 150 para 100 |
+| Adversário em pé | acerta com o golpe feito baixo, na descida do pulo |
+| LP, MK ou HK no ar, Kind Wind | combo: 44, 48 e 57 no total |
+| Drill Purrus do ar, Kind Wind | sai, mas o vento passa por cima do adversário no chão |
+| No chão ou sem barra | não sai |
+
 ## Outro lutador
 
 O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas pouco úteis, e personagens com poucos recursos. Mude um golpe por vez e deixe o resto como está.
 
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
-2. Crie `tools/<lutador>_patch_recipe.py` e o cabeçalho, seguindo os da Pullum.
-3. Registre um plugin próprio (`explusalpha.patch.<lutador>`) em `character_patches.c`, para ele ter o seu liga e desliga.
+2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.
+3. Registre um plugin próprio (`explusalpha.patch.<lutador>`) para ele ter o seu liga e desliga: `EX2_FIGHTER` em `ex2_fighters.c`, ou `character_patches.c` para ajuste sem o disco do EX2.
 4. Acrescente uma `[[feature]]` com `group = "Patches"` e o `[[plugin]]` no manifesto, e a opção em `recomplauncher.json`.
 5. Se o código do overlay mudar, acrescente a imagem em `tools/xc_variant_images.py`, atualize `expected_records` e rode `aot/gen_profile.py`.

@@ -1,6 +1,7 @@
 /* Runs the Chun-Li patch over a RAM image: t.exe <ram> <out> <side> <mode> <id> <times> <canonical EX2 image or -> [list].
  * Prints "applied guard no_disc build_failed"; with `list`, calls the Command List hook after it and prints also the list address. */
 #include "../../extra_mods/character_patches/character_patches.c"
+#include "../../extra_mods/character_patches/ex2_patch.c"
 #include "../../extra_mods/character_patches/chunli_patch.c"
 #include <stdio.h>
 #include <stdlib.h>

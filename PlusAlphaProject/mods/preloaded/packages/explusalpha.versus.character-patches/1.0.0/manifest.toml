@@ -13,12 +13,13 @@ game_id = "SLUS-00548"
 [[feature]]
 id = "pullum"
 name = "Pullum"
-description = """Makes Pullum's Drill Purrus on the ground (down, down-forward, forward + kick) a useful move. The rest of her stays original.
+description = """Makes Pullum's Drill Purrus on the ground (down, down-forward, forward + kick) a useful move and gives her a new super. The rest of her stays original.
 
 - Starts faster and combos from crouching light kick, crouching medium punch and crouching medium kick.
 - Hits twice, for about the same total damage.
 - When blocked, the light one is safe, the medium one can be punished by fast moves and the heavy one is the riskiest.
 - After it touches, the same command again (down, down-forward, forward + kick) does Res Arcana, if you have one bar.
+- She also gets the air super Kind Wind from Street Fighter EX2 Plus: down, down-forward, forward twice + punch, in the air, with one bar. This one needs your own Street Fighter EX2 Plus (USA) disc, selected below; without it, only the Drill Purrus changes.
 
 Works in offline Versus only, for both sides; other modes and online matches keep the original Pullum."""
 group = "Patches"
@@ -49,6 +50,18 @@ required = false
 size = 389332992
 sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
 
+[[resource]]
+feature = "pullum"
+id = "ex2-disc"
+label = "Street Fighter EX2 Plus disc"
+description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Pullum has no Kind Wind."
+format = "psx-disc"
+file_patterns = "*.cue,*.bin,*.chd,*.iso"
+file_description = "PS1 disc images"
+required = false
+size = 389332992
+sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
+
 [[plugin]]
 feature = "pullum"
 id = "explusalpha.patch.pullum"
@@ -56,3 +69,4 @@ id = "explusalpha.patch.pullum"
 [[plugin]]
 feature = "chun-li"
 id = "explusalpha.patch.chunli"
+

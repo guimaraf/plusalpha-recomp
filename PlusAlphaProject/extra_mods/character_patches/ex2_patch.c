@@ -1,0 +1,194 @@
+/* See ex2_patch.h and docs/PATCHES.md. Everything is written once per load, over the disc's own bytes or over ours, and checked
+ * first: with any byte that is neither, nothing is written. No state is kept, so savestates carry the moves in RAM. */
+#include "mod_plugins.h"
+#include "cpu_state.h"
+#include "ex2_patch.h"
+
+#include <string.h>
+
+#define EP_LISTS        0x801B7CCCu
+#define EP_LIST_ROWS    16u             /* most rows of the game's own list */
+#define EP_LIST_FIRST   16u             /* not 8: command_list.c recognizes its own lists by that offset */
+#define EP_LIST_ROOM    0x200u
+#define EP_NEW_ROWS     8u
+#define EP_STACK_SKIP   0x100u
+#define EP_STACK_TOP    0x801FE400u
+#define EP_STACK_LOW    0x801FDC00u
+
+static uint32_t ep_host_word(const uint8_t* p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint32_t ep_host_crc(uint32_t crc, const uint8_t* p, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) crc = cp_crc_step(crc, p[i]);
+    return crc;
+}
+
+void ex2_patch_reset(Ex2PatchState* state) {
+    ex2_move_free(&state->move);
+    state->failed = 0;
+}
+
+/* The moves read from the EX2 disc, once per activation; 0 without the disc or when it is not what the recipe was made from. */
+static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
+    Ex2Disc disc = {0};
+    uint8_t keep[256];
+    uint32_t rooms[EX2_MOVE_ROOMS][2], room_bytes = 0;
+    if (s->move.data) return 1;
+    if (s->failed) return 0;
+    if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) {
+        psx_mod_counter_add(p->count.no_disc, 1);
+        return 0;
+    }
+    memset(keep, EX2_LEVEL_KEEP, sizeof(keep));
+    for (uint32_t i = 0; i < p->nrooms && i < EX2_MOVE_ROOMS; ++i) {
+        rooms[i][0] = p->rooms[i][0] - (cp_pac_base[0] + p->bank);
+        rooms[i][1] = p->rooms[i][1];
+    }
+    const Ex2MoveSpec spec = {p->ex2_id, p->side[0].data - (cp_pac_base[0] + p->bank), p->anims, p->nanims,
+                              p->records, p->nrecords, p->spheres, p->nspheres, keep, p->bodies, p->nbodies,
+                              p->aliases, p->naliases, (const uint32_t (*)[2])rooms, p->nrooms};
+    int ok = ex2_move_build(&disc, &spec, &s->move) && s->move.size == p->data_bytes &&
+             s->move.hits_size == 32u * p->nrecords + 8u * (p->nspheres + p->nbodies);
+    for (uint32_t i = 0; ok && i < p->nchanges; ++i) s->move.hits[32u * p->changes[i][0] + p->changes[i][1]] = p->changes[i][2];
+    for (uint32_t i = 0; ok && i < p->nrooms; ++i) room_bytes += s->move.room_bytes[i];
+    if (!ok || ~ep_host_crc(ep_host_crc(0xFFFFFFFFu, s->move.data, s->move.size), s->move.rooms, room_bytes) != p->data_crc ||
+        ~ep_host_crc(0xFFFFFFFFu, s->move.hits, s->move.hits_size) != p->hits_crc) {
+        ex2_move_free(&s->move);
+        s->failed = 1;
+        psx_mod_counter_add(p->count.build_failed, 1);
+        return 0;
+    }
+    return 1;
+}
+
+/* Every word of the slots is either still free (`filler`, or zero without one) or already the move's. */
+static int ep_slots_ok(uint32_t address, const uint8_t* want, uint32_t slots, uint32_t slot_bytes, const uint32_t* filler) {
+    for (uint32_t i = 0; i < slots * slot_bytes; i += 4) {
+        const uint32_t now = psx_mod_read_word(address + i);
+        if (now != ep_host_word(want + i) && now != (filler ? filler[i % slot_bytes / 4u] : 0u)) return 0;
+    }
+    return 1;
+}
+
+static int ep_same(uint32_t address, const uint8_t* want, uint32_t bytes) {
+    for (uint32_t i = 0; i < bytes; i += 4)
+        if (psx_mod_read_word(address + i) != ep_host_word(want + i)) return 0;
+    return 1;
+}
+
+void ex2_patch_sheet(const Ex2Patch* p, uint32_t side) {
+    Ex2Disc disc = {0};
+    const uint8_t* file[4] = {0};
+    uint32_t crc = 0xFFFFFFFFu;
+    if (side >= 2 || !p->nsheet || p->nsheet > 4 || psx_mod_read_byte(CP_MODE) != 1u ||
+        psx_mod_read_byte(CP_FIGHTER + side * CP_FIGHTER_STEP + 2u) != p->fighter) return;
+    if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) return;
+    for (uint32_t i = 0; i < p->nsheet; ++i) {
+        const Ex2PatchCopy* c = &p->sheet[i];
+        uint32_t size = 0;
+        if (!ex2_find_file(&disc, c->file, &file[i], &size) || size < c->src + c->src_step * (c->rows - 1u) + c->bytes) return;
+        for (uint32_t r = 0; r < c->rows; ++r) {
+            const uint8_t* from = file[i] + c->src + c->src_step * r;
+            crc = ep_host_crc(crc, from, c->bytes);
+            for (uint32_t k = 0; k < c->bytes; ++k) {
+                const uint8_t now = psx_mod_read_byte(cp_pac_base[side] + c->dst + c->dst_step * r + k);
+                if (now && now != from[k]) return;       /* not the fighter's own sheet: somebody else is in the slot */
+            }
+        }
+    }
+    if (~crc != p->sheet_crc) return;
+    for (uint32_t i = 0; i < p->nsheet; ++i) {
+        const Ex2PatchCopy* c = &p->sheet[i];
+        for (uint32_t r = 0; r < c->rows; ++r)
+            for (uint32_t k = 0; k < c->bytes; ++k)
+                psx_mod_write_byte(cp_pac_base[side] + c->dst + c->dst_step * r + k, file[i][c->src + c->src_step * r + k]);
+    }
+    psx_mod_counter_add(p->count.sheet, 1);
+}
+
+int ex2_patch_overlay(const Ex2Patch* p, Ex2PatchState* s, uint32_t side) {
+    if (side >= 2 || !ep_move(p, s)) return 0;
+    const uint32_t pac = cp_pac_base[side], base = p->side[side].base, copy = p->side[side].copy, data = p->side[side].data;
+    const uint32_t (*patches)[3] = p->side[side].patches;
+    /* the first animation's record makes room for the longer index: from its place or, in a PAC already patched, our copy */
+    const int stock = cp_crc(pac + p->rec0, p->rec0_bytes) == p->rec0_crc;
+    int ok = stock || cp_crc(copy, p->rec0_bytes) == p->rec0_crc;
+    for (uint32_t i = 0; ok && i < p->npatches; ++i) {
+        const uint32_t now = psx_mod_read_word(patches[i][0]);
+        ok = now == patches[i][1] || now == patches[i][2];
+    }
+    ok = ok && ep_slots_ok(pac + p->records_at, s->move.hits, p->nrecords, 32u, p->filler) &&
+         ep_slots_ok(pac + p->spheres_at, s->move.hits + 32u * p->nrecords, p->nspheres, 8u, NULL) &&
+         ep_slots_ok(pac + p->bodies_at, s->move.hits + 32u * p->nrecords + 8u * p->nspheres, p->nbodies, 8u, NULL);
+    const uint32_t shift = cp_pac_base[side] - cp_pac_base[0];
+    const uint8_t* held = s->move.rooms;
+    for (uint32_t i = 0; ok && i < p->nrooms; held += s->move.room_bytes[i++])
+        ok = !p->rooms[i][2] || cp_crc(p->rooms[i][0] + shift, p->rooms[i][1]) == p->rooms[i][2] ||
+             ep_same(p->rooms[i][0] + shift, held, s->move.room_bytes[i]);
+    if (!ok) {
+        psx_mod_counter_add(p->count.guard, 1);
+        return 0;
+    }
+    held = s->move.rooms;
+    for (uint32_t i = 0; i < p->nrooms; held += s->move.room_bytes[i++])
+        for (uint32_t k = 0; k < s->move.room_bytes[i]; k += 4) psx_mod_write_code_word(p->rooms[i][0] + shift + k, ep_host_word(held + k));
+    if (stock)
+        for (uint32_t i = 0; i < p->rec0_bytes; i += 4) psx_mod_write_code_word(copy + i, psx_mod_read_word(pac + p->rec0 + i));
+    for (uint32_t i = 0; i < p->data_bytes; i += 4) psx_mod_write_code_word(data + i, ep_host_word(s->move.data + i));
+    for (uint32_t i = 0; i < p->nwords; ++i) psx_mod_write_code_word(base + 4u * i, p->side[side].words[i]);
+    for (uint32_t i = 0; i < 32u * p->nrecords; i += 4) psx_mod_write_word(pac + p->records_at + i, ep_host_word(s->move.hits + i));
+    for (uint32_t i = 0; i < 8u * p->nspheres; i += 4)
+        psx_mod_write_word(pac + p->spheres_at + i, ep_host_word(s->move.hits + 32u * p->nrecords + i));
+    for (uint32_t i = 0; i < 8u * p->nbodies; i += 4)
+        psx_mod_write_word(pac + p->bodies_at + i, ep_host_word(s->move.hits + 32u * p->nrecords + 8u * p->nspheres + i));
+    for (uint32_t i = 0; i < p->npatches; ++i) {
+        if (i < p->npatches - p->nentries) psx_mod_write_word(patches[i][0], patches[i][1]);
+        else psx_mod_write_code_word(patches[i][0], patches[i][1]);
+    }
+    psx_mod_counter_add(p->count.applied, 1);
+    return 1;
+}
+
+/* --- Command List: the game draws the list from data; a copy with the new lines goes below the stack of the function that
+ * draws it (command_list.c explains the place). --- */
+
+static void ep_put_word(uint8_t* p, uint32_t v) {
+    for (uint32_t i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+void ex2_patch_list(const Ex2Patch* p, struct CPUState* cpu, const Ex2PatchRow* rows, uint32_t nrows, uint32_t nspecials) {
+    const uint32_t offset = cpu->gpr[2], side = offset / CP_FIGHTER_STEP;
+    const uint32_t base = (cpu->gpr[29] - EP_STACK_SKIP - EP_LIST_ROOM) & ~15u;
+    uint8_t image[EP_LIST_ROOM];
+    uint32_t n = 0, at = EP_LIST_FIRST, first_super = 0, where[EP_NEW_ROWS] = {0};
+    if (offset % CP_FIGHTER_STEP || side >= 2 || nrows > EP_NEW_ROWS || cpu->gpr[3] != 4u * p->fighter || psx_mod_read_byte(CP_MODE) != 1u) return;
+    const uint32_t* entry = p->side[side].patches[p->npatches - p->nentries];
+    if (psx_mod_read_word(entry[0]) != entry[1]) return;             /* the side does not have the moves */
+    if (base < EP_STACK_LOW || cpu->gpr[29] > EP_STACK_TOP) return;
+    const uint32_t list = psx_mod_read_word(EP_LISTS + 4u * p->fighter);
+    memset(image, 0, sizeof(image));
+    ep_put_word(image, base + EP_LIST_FIRST);
+    for (; n < EP_LIST_ROWS && psx_mod_read_byte(list + 16u * n) != 0xFFu; ++n, at += 16) {
+        if (!first_super && psx_mod_read_byte(list + 16u * n) == 1u) {
+            first_super = 1;
+            for (uint32_t i = 0; i < nspecials; ++i, at += 16) where[i] = at;
+        }
+        for (uint32_t i = 0; i < 16; i += 4) ep_put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));
+    }
+    if (n == EP_LIST_ROWS || !first_super) return;
+    for (uint32_t i = nspecials; i < nrows; ++i, at += 16) where[i] = at;
+    for (uint32_t i = 0; i < 16; i += 4) ep_put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));     /* the end row */
+    at += 16;
+    for (uint32_t i = 0; i < nrows; ++i) {
+        const uint32_t length = (uint32_t)strlen(rows[i].name) + 1;
+        if (at + length > sizeof(image)) return;
+        memcpy(image + where[i], rows[i].row, sizeof(rows[i].row));
+        ep_put_word(image + where[i] + 12, base + at);
+        memcpy(image + at, rows[i].name, length);
+        at += length;
+    }
+    if (!psx_mod_host_write_ram(base, image, at)) return;
+    cpu->gpr[3] = base - EP_LISTS;
+    psx_mod_counter_add(p->count.list, 1);
+}

@@ -175,15 +175,25 @@ typedef struct Ex2MoveSpec {
     const uint8_t (*spheres)[2];
     uint32_t nspheres;
     const uint8_t* levels;              /* damage level of each record in the alpha's table; EX2_LEVEL_KEEP = as it comes */
+    const uint8_t (*bodies)[2];         /* extra body spheres; without them a move that has one is refused */
+    uint32_t nbodies;
+    const uint16_t* aliases;            /* animations that repeat another's record: only their hit entries are built */
+    uint32_t naliases;
+    const uint32_t (*rooms)[2];         /* places for the poses before `data`, one after the other: from the bank, bytes */
+    uint32_t nrooms;
 } Ex2MoveSpec;
 
 #define EX2_LEVEL_KEEP 0xFFu
 
+#define EX2_MOVE_ROOMS 8u
+
 typedef struct Ex2Move {
     uint8_t* data;                      /* malloc'ed; free with ex2_move_free */
     uint32_t size;
-    uint8_t* hits;                      /* inside `data`'s allocation: 32 bytes per record, then 8 per sphere */
+    uint8_t* hits;                      /* inside `data`'s allocation: 32 bytes per record, then 8 per sphere and per body */
     uint32_t hits_size;
+    uint8_t* rooms;                     /* inside `data`'s allocation: what goes to each room, one after the other */
+    uint32_t room_bytes[EX2_MOVE_ROOMS];
 } Ex2Move;
 
 int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out);

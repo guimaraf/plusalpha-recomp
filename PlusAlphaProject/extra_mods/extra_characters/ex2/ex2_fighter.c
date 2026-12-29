@@ -2251,14 +2251,14 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
     char path[16];
     const uint8_t* pac = NULL;
     uint32_t size = 0, bank = 0, bank_end = 0, s0 = 0, e0 = 0, s1 = 0, e1 = 0;
-    Buf b = {0};
+    Buf b = {0}, held = {0};                                /* held: the poses that go to the rooms */
     AnimFrame* frames = NULL;
     EntryTable* entries = NULL;
-    uint32_t first[8];
+    uint32_t first[8], room = 0, room_at = 0;
     int ok = 0;
     memset(out, 0, sizeof(*out));
     snprintf(path, sizeof(path), "PL/P%02XX.PAC", (unsigned)spec->ex2_id);
-    if (spec->nanims > 8 || !ex2_find_file(disc, path, &pac, &size) || !ex2_section(pac, size, 3, &bank, &bank_end) ||
+    if (spec->nanims > 8 || spec->nrooms > EX2_MOVE_ROOMS || !ex2_find_file(disc, path, &pac, &size) || !ex2_section(pac, size, 3, &bank, &bank_end) ||
         !ex2_section(pac, size, 0, &s0, &e0) || !ex2_section(pac, size, 1, &s1, &e1) || e0 - s0 < H_SEC6_SIZE)
         return 0;
     frames = (AnimFrame*)malloc(sizeof(AnimFrame) * A_MAX_FRAMES * (spec->nanims ? spec->nanims : 1));
@@ -2288,21 +2288,32 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
     for (uint32_t i = 0; i < spec->nanims; ++i) {
         const AnimFrame* f = frames + A_MAX_FRAMES * i;
         for (uint32_t k = 0; k < count[i]; ++k) {
-            const uint32_t word = spec->at + b.n, p = first[i] + 8 * k + 4;
+            const uint32_t p = first[i] + 8 * k + 4;
+            while (room < spec->nrooms && room_at + f[k].len > spec->rooms[room][1]) {
+                buf_pad4(&held);
+                out->room_bytes[room++] = (room_at + 3u) & ~3u;
+                room_at = 0;
+            }
+            const int apart = room < spec->nrooms;
+            const uint32_t word = apart ? spec->rooms[room][0] + room_at : spec->at + b.n;
             if (b.fail) goto done;
             for (uint32_t j = 0; j < 4; ++j) b.p[p + j] = (uint8_t)(word >> (8 * j));
-            buf_put(&b, f[k].pose, f[k].len);
+            buf_put(apart ? &held : &b, f[k].pose, f[k].len);
+            if (apart) room_at += f[k].len;
         }
     }
-    for (uint32_t i = 0; i < spec->nanims; ++i) {
-        const uint32_t id = spec->anims[i], length = entries->len[id];
+    if (room < spec->nrooms) out->room_bytes[room] = (room_at + 3u) & ~3u;
+    buf_pad4(&held);
+    for (uint32_t i = 0; i < spec->nanims + spec->naliases; ++i) {
+        const uint32_t id = i < spec->nanims ? spec->anims[i] : spec->aliases[i - spec->nanims], length = entries->len[id];
         uint8_t head[13];
         if (!length) continue;
         memcpy(head, pac + s1 + entries->off[id], 13);
         for (uint32_t k = 0; k < 13; ++k) {
             if (head[k] == H_NONE) continue;
-            if (k >= 9 || !(k < 3 ? move_slot(spec->records, spec->nrecords, head[k], &head[k])
-                                  : move_slot(spec->spheres, spec->nspheres, head[k], &head[k]))) goto done;
+            if (!(k < 3 ? move_slot(spec->records, spec->nrecords, head[k], &head[k])
+                : k < 9 ? move_slot(spec->spheres, spec->nspheres, head[k], &head[k])
+                        : move_slot(spec->bodies, spec->nbodies, head[k], &head[k]))) goto done;
         }
         buf_put(&b, head, 13);
         buf_put(&b, pac + s1 + entries->off[id] + 13, length - 13);
@@ -2318,15 +2329,21 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
     }
     for (uint32_t i = 0; i < spec->nspheres; ++i)
         buf_put(&b, pac + s0 + H_ATK_OFF + H_SPHERE_SIZE * spec->spheres[i][0], H_SPHERE_SIZE);
-    if (b.fail) goto done;
+    for (uint32_t i = 0; i < spec->nbodies; ++i)
+        buf_put(&b, pac + s0 + H_XBODY_OFF + H_SPHERE_SIZE * spec->bodies[i][0], H_SPHERE_SIZE);
+    const uint32_t hits_end = b.n;
+    buf_put(&b, held.p, held.n);
+    if (b.fail || held.fail) goto done;
     out->data = b.p;
     out->size = data;
     out->hits = b.p + data;
-    out->hits_size = b.n - data;
+    out->hits_size = hits_end - data;
+    out->rooms = b.p + hits_end;
     b.p = NULL;
     ok = 1;
 done:
     free(b.p);
+    free(held.p);
     free(frames);
     free(entries);
     return ok;

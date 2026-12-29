@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e da Pullum e da Chun-Li com o patch, para o AOT (build estatico).
+"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e dos lutadores do jogo com um patch, para o AOT (build estatico).
 
 O plugin `extra_mods/extra_characters` reescreve a janela de codigo do overlay do lutador
 (base .. base+0xB800) uma vez por carga, no gancho 0x8018ED60. Os bytes finais sao
@@ -9,11 +9,11 @@ ordem e com as mesmas palavras do C, o conteudo da janela e grava, por variante 
     <dir>/<NOME>.bin    corpo da imagem (base do overlay ate o ultimo byte escrito ou do arquivo)
     <dir>/<NOME>.json   manifesto: load_addr, sha256, entries e excluded_ranges (sha256, reason)
 
-Doze imagens: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
+Duas imagens por lutador: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
 EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL), HAYATE_1 e HAYATE_2 (OVL/PL01_1.OVL e
 OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL), PULLUM_1 e PULLUM_2 (OVL/PL04_1.OVL e
 OVL2/PL04_2.OVL; plugin `extra_mods/character_patches`, mesmo gancho), CHUNLI_1 e CHUNLI_2 (OVL/PL0E_1.OVL e
-OVL2/PL0E_2.OVL, mesmo plugin). O pipeline AOT
+OVL2/PL0E_2.OVL, mesmo plugin) e os lutadores com golpes do EX2 pela receita comum (EX2_PATCHES). O pipeline AOT
 (`aot_overlay_pipeline.py`, metodo `generated_image_files`) le esses arquivos por `--generated-dir`;
 `aot/gen_profile.py` usa o manifesto para declarar `entries`/`excluded_ranges` no perfil.
 
@@ -63,6 +63,7 @@ HEADERS = {
     "blanka": EXTRA / "blanka" / "blanka_moves_recipe.h",
     "pullum": PROJECT / "extra_mods" / "character_patches" / "pullum_patch_recipe.h",
     "chunli": PROJECT / "extra_mods" / "character_patches" / "chunli_patch_recipe.h",
+    "pullum_wind": PROJECT / "extra_mods" / "character_patches" / "pullum_wind_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
@@ -148,7 +149,7 @@ def parse_header(path):
     values = {}
     for m in re.finditer(r"^#define\s+(\w+)\s+(0x[0-9A-Fa-f]+|\d+)[uU]?\s*$", text, flags=re.M):
         values[m.group(1)] = int(m.group(2), 0)
-    for m in re.finditer(r"static\s+const\s+[\w\s\*]+?\b(\w+)\s*(?:\[[^\]]*\]\s*)*=\s*\{", text):
+    for m in re.finditer(r"static\s+const\s+(?!Ex2Patch\b)[\w\s\*]+?\b(\w+)\s*(?:\[[^\]]*\]\s*)*=\s*\{", text):
         start, depth, i = m.end() - 1, 0, m.end() - 1
         while True:
             depth += (text[i] == "{") - (text[i] == "}")
@@ -586,11 +587,11 @@ def imported_window(disc, side, H, name):
 
 
 # --- Pullum com o patch (Character Patches) -----------------------------------------------------------------------
-def pullum_window(disc, side, H):
+def pullum_window(disc, side, H, more=()):
     """Janela do overlay da Pullum depois de pullum_overlay (C): as rotinas novas ficam na cauda zerada do arquivo."""
     h, n = H["pullum"], side + 1
     base, block, patches = h[f"PUL_BLOCK_SIDE{n}"], h[f"pul_block_side{n}"], h[f"pul_patches_side{n}"]
-    win = Window(side, stock_window_bytes(disc, "PULLUM", side), [(base, base + 4 * len(block), CODE)])
+    win = Window(side, stock_window_bytes(disc, "PULLUM", side), [(base, base + 4 * len(block), CODE), *more])
     need(base + 4 * len(block) <= win.stock_end and all(win.r32(base + 4 * k) == 0 for k in range(len(block))),
          "a area livre da Pullum nao esta zerada")
     for addr, value, old in patches:
@@ -600,6 +601,35 @@ def pullum_window(disc, side, H):
     for addr, value, _old in patches:
         win.w32(addr, value)
     win.starts = [base]
+    return win
+
+
+# --- Golpes do EX2 pela receita comum (ex2_patch.py) ----------------------------------------------------------------
+EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd")}   # variante: (cabecalho, prefixo)
+
+
+def ex2_patch_window(disc, side, H, name):
+    """Janela do overlay depois de ex2_patch_overlay (C): dados e codigo novos na folga depois do arquivo; a copia do registro da
+    0x300 e os dados do EX2 so existem em tempo de execucao."""
+    key, p = EX2_PATCHES[name]
+    h, n, d = H[key], side + 1, SIDE_DELTA * side
+    base, code, end, copy, last = (a + d for a in h[f"{p}_layout"])
+    words = h[f"{p}_words_side{n}"]
+    if name == "PULLUM":                                    # o Drill Purrus vem antes, no mesmo plugin
+        win = pullum_window(disc, side, H, [(base, code, DATA), (code, end, CODE), (end, last, RUNTIME)])
+    else:
+        win = Window(side, stock_window_bytes(disc, name, side), [(base, code, DATA), (code, end, CODE), (end, last, RUNTIME)])
+        win.starts = []
+    need(win.stock_end <= base and base + 4 * len(words) == end <= copy < last <= PAC_BASE[side], f"bloco do {name} invalido")
+    for k, w in enumerate(words):
+        win.w32(base + 4 * k, w)
+    for addr, value, old in h[f"{p}_patches_side{n}"]:
+        if win.inside(addr):                                # as do PAC ficam fora da janela
+            need(win.r32(addr) == old, f"guarda do {name} falhou em 0x{addr:08X}")
+            win.w32(addr, value)
+    win.mark_runtime(end, last)
+    win.written.update(range(end, last, 4))
+    win.starts = win.starts + [a + d for a in h[f"{p}_entries"]]
     return win
 
 
@@ -636,8 +666,8 @@ def build_image(name, side, disc, headers, layouts):
         win = sagat_window(disc, side, headers, layouts)
     elif name in IMPORTED:
         win = imported_window(disc, side, headers, name)
-    elif name == "PULLUM":
-        win = pullum_window(disc, side, headers)
+    elif name in EX2_PATCHES:
+        win = ex2_patch_window(disc, side, headers, name)
     elif name == "CHUNLI":
         win = chunli_window(disc, side, headers)
     else:
@@ -714,7 +744,7 @@ def derive_excluded(win, body, cls):
 
 
 def generate(disc, headers=None, layouts=None):
-    """{nome do arquivo: (corpo, manifesto)} das doze imagens."""
+    """{nome do arquivo: (corpo, manifesto)} de todas as imagens."""
     headers = headers or load_headers()
     sagat_layouts = python_layouts(headers)
     verify_tools_match_headers(headers, sagat_layouts)

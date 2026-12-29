@@ -54,11 +54,11 @@ class GeneratedImages(unittest.TestCase):
         cls.first = X.generate(cls.disc, cls.H)
         cls.second = X.generate(cls.disc, cls.H)
 
-    def test_twelve_images_with_the_expected_names_and_bases(self):
-        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin",
-                                             "HAYATE_1.bin", "HAYATE_2.bin", "PULLUM_1.bin", "PULLUM_2.bin",
+    def test_two_images_per_fighter_with_the_expected_names_and_bases(self):
+        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", 
+                                             "HAYATE_1.bin", "HAYATE_2.bin", "PULLUM_1.bin", "PULLUM_2.bin", 
                                              "SAGAT_1.bin", "SAGAT_2.bin"])
-        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), 12)
+        self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), len(X.VARIANTS))
         for name, (body, manifest, win, _cls) in self.first.items():
             self.assertEqual(manifest["load_addr"], hex(X.OVL_BASE[int(name[-5]) - 1]))
             self.assertEqual(len(body), manifest["size"])
@@ -73,7 +73,7 @@ class GeneratedImages(unittest.TestCase):
     def test_excluded_ranges_are_aligned_ordered_disjoint_and_hashed(self):
         for name, (body, manifest, win, _cls) in self.first.items():
             previous = win.base
-            self.assertEqual(bool(manifest["excluded_ranges"]), not name.startswith("PULLUM"), name)   # a da Pullum e toda codigo
+            self.assertTrue(manifest["excluded_ranges"], name)
             for item in manifest["excluded_ranges"]:
                 start, end = int(item["start"], 16), int(item["end"], 16)
                 self.assertTrue(start % 4 == 0 and end % 4 == 0 and start < end, name)
@@ -170,15 +170,24 @@ class GeneratedImages(unittest.TestCase):
             for addr in runtime:
                 self.assertEqual(body[addr - win.base:addr - win.base + 4], bytes(4))
 
-    def test_pullum_words_match_the_header(self):
-        H = self.H["pullum"]
-        for n in (1, 2):
-            body, _manifest, win, _cls = self.first[f"PULLUM_{n}.bin"]
-            ref = {H[f"PUL_BLOCK_SIDE{n}"] + 4 * k: w for k, w in enumerate(H[f"pul_block_side{n}"])}
-            ref.update({a: w for a, w, _old in H[f"pul_patches_side{n}"]})
-            self.assertEqual(set(win.written), set(ref))
-            for addr, word in ref.items():
-                self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word)
+    def test_ex2_patch_words_match_the_header_and_the_disc_data_is_left_out(self):
+        for name, (key, p) in X.EX2_PATCHES.items():
+            H = self.H[key]
+            for n in (1, 2):
+                body, manifest, win, _cls = self.first[f"{name}_{n}.bin"]
+                base, _code, end, _copy, last = (a + X.SIDE_DELTA * (n - 1) for a in H[f"{p}_layout"])
+                ref = {base + 4 * k: w for k, w in enumerate(H[f"{p}_words_side{n}"])}
+                rows = H[f"{p}_patches_side{n}"]
+                if name == "PULLUM":                                # o Drill Purrus, no mesmo overlay
+                    rows = rows + self.H["pullum"][f"pul_patches_side{n}"]
+                    ref.update({self.H["pullum"][f"PUL_BLOCK_SIDE{n}"] + 4 * k: w for k, w in enumerate(self.H["pullum"][f"pul_block_side{n}"])})
+                ref.update({a: w for a, w, _old in rows if a < X.PAC_BASE[n - 1] and a >= win.base})
+                self.assertEqual(set(win.written), set(ref) | set(range(end, last, 4)), name)
+                for addr, word in ref.items():
+                    self.assertEqual(struct.unpack_from("<I", body, addr - win.base)[0], word)
+                self.assertFalse(any(body[end - win.base:]))
+                entries = {int(e, 16) - X.SIDE_DELTA * (n - 1) for e in manifest["entries"]}
+                self.assertLessEqual(set(H[f"{p}_entries"]), entries)
 
     def test_chunli_words_match_the_header_and_the_disc_data_is_left_out(self):
         H = self.H["chunli"]

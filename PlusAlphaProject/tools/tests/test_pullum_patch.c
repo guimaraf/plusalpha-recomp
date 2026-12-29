@@ -1,6 +1,7 @@
 /* Roda o plugin Character Patches sobre uma imagem de RAM: t.exe <ram> <saida> <lado> <modo> <id> <vezes>.
- * Imprime "aplicado guarda". */
+ * Imprime "aplicado guarda" do Drill Purrus. Sem disco do EX2: o Kind Wind fica de fora (test_ex2_patch.py). */
 #include "../../extra_mods/character_patches/character_patches.c"
+#include "../../extra_mods/character_patches/ex2_patch.c"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,10 @@ void psx_mod_write_byte(uint32_t a, uint8_t v) { ram[a & 0x1FFFFF] = v; }
 void psx_mod_write_half(uint32_t a, uint16_t v) { memcpy(ram + (a & 0x1FFFFF), &v, 2); }
 void psx_mod_write_word(uint32_t a, uint32_t v) { memcpy(ram + (a & 0x1FFFFF), &v, 4); }
 void psx_mod_write_code_word(uint32_t a, uint32_t v) { psx_mod_write_word(a, v); }
-void psx_mod_counter_add(const char* n, uint32_t v) { *(strstr(n, "guard") ? &guarded : &applied) += (int)v; }
+int psx_mod_host_write_ram(uint32_t a, const void* p, uint32_t n) { memcpy(ram + (a & 0x1FFFFF), p, n); return 1; }
+int psx_mod_current_resource_bytes(const char* id, const uint8_t** bytes, uint64_t* size) { (void)id; (void)bytes; (void)size; return 0; }
+int psx_mod_register_activation_plugin(const char* id, PSXModActivationCallback f) { (void)id; (void)f; return 1; }
+void psx_mod_counter_add(const char* n, uint32_t v) { if (!strncmp(n, "patch.pullum_wind", 17)) return; *(strstr(n, "guard") ? &guarded : &applied) += (int)v; }
 int psx_mod_register_instruction_plugin(const char* id, uint32_t a, uint32_t w, PSXModFunctionEntryCallback f) {
     if (!strcmp(id, "explusalpha.patch.pullum") && a == 0x8018ED60u && w == 0x0C064C9Bu) hook = f;
     return 1;

@@ -146,7 +146,8 @@ class PullumPatch(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(root) if root.is_dir() else None) as tmp:
             tmp = Path(tmp)
             subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(PROJECT.parent / "psxrecomp/runtime/include"),
-                            str(HERE / "test_pullum_patch.c"), "-o", str(tmp / "t.exe")], check=True)
+                            str(HERE / "test_pullum_patch.c"), str(PROJECT / "extra_mods/extra_characters/ex2/ex2_fighter.c"),
+                            "-o", str(tmp / "t.exe"), "-lm"], check=True)
             for side in (0, 1):
                 ovl = (0x43000, 0x8CA00)[side]
                 pac = (0x4E800, 0x98200)[side]
@@ -183,11 +184,16 @@ class Package(unittest.TestCase):
     def test_the_launcher_lists_it_under_patches_and_off(self):
         path = PROJECT / "mods/preloaded/packages/explusalpha.versus.character-patches/1.0.0/manifest.toml"
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual([(f["id"], f["group"], f["default_enabled"]) for f in manifest["feature"]], [("pullum", "Patches", False), ("chun-li", "Patches", False)])
+        fighters = [f["id"] for f in manifest["feature"]]
+        self.assertEqual(fighters[:2], ["pullum", "chun-li"])
+        self.assertEqual({(f["group"], f["default_enabled"]) for f in manifest["feature"]}, {("Patches", False)})
+        self.assertEqual({r["feature"] for r in manifest["resource"] if r["id"] == "ex2-disc" and not r["required"]}, set(fighters))
         source = "".join((PROJECT / "extra_mods/character_patches" / name).read_text(encoding="utf-8")
-                         for name in ("character_patches.c", "chunli_patch.c"))
-        for plugin in manifest["plugin"]:
-            self.assertIn(f'"{plugin["id"]}"', source)
+                         for name in ("character_patches.c", "chunli_patch.c", "ex2_fighters.c"))
+        self.assertEqual([p["feature"] for p in manifest["plugin"]], fighters)
+        for plugin in manifest["plugin"]:                           # os do ex2_fighters.c saem da macro EX2_FIGHTER(nome, ...)
+            who = plugin["id"].rsplit(".", 1)[1]
+            self.assertTrue(f'"{plugin["id"]}"' in source or f"EX2_FIGHTER({who}," in source, who)
 
 
 if __name__ == "__main__":

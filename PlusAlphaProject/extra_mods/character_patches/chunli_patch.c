@@ -57,7 +57,7 @@ static uint32_t host_crc(const uint8_t* p, uint32_t n) {
 static int chunli_move(void) {
     Ex2Disc disc = {0};
     const Ex2MoveSpec spec = {CHL_ID, CHL_DATA_SIDE1 - (0x8004E800u + CHL_BANK), chl_anims, CHL_NANIMS,
-                              chl_records, CHL_NRECORDS, chl_spheres, CHL_NSPHERES, chl_levels};
+                              chl_records, CHL_NRECORDS, chl_spheres, CHL_NSPHERES, chl_levels, 0, 0, 0, 0, 0, 0};
     if (s_move.data) return 1;
     if (s_failed) return 0;
     if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) {
