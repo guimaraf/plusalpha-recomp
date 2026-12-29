@@ -523,11 +523,19 @@ def symbols(d):
 
 OBJECT, OBJECT_OLD = 0x80043028, 0x80048190  # objeto do lutador no alpha (0x80167F10): o dele desenha a tela do Kyouja-Renbu
 
+# Resistencia (pedido do usuario, 2026-12-29): a vida inicial e igual para todos, e o que faz o Akuma aguentar menos e a tabela que
+# alivia o dano sofrido (entrada +0x34 do overlay, lida em 0x8015C548: dano -= dano * tab[+0x150F] / 32). O Kairi X2 usa a do Akuma
+# (PL10_1.OVL, 0x80044A10), como a Evil Sakura. No EX2 a dele e a comum, igual a do Ryu.
+DEFENSE = 0x8004441C
+DEFENSE_OLD = bytes((0, 1, 2, 3, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 13))
+DEFENSE_NEW = bytes((0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 10))
+
 
 def patches(where, labels):
     balls = [(0x8004303C + 4 * k, new, old) for k, (new, old) in enumerate(
         ((labels["ball_in"], 0x80048464), (2, 2), (labels["ball_in"], 0x80048E48), (4, 0xFFFFFFFF), (labels["aura_in"], 0xFFFFFFFF)))]
-    return [(OBJECT, labels["screen_in"], OBJECT_OLD)] + balls + [(ENTRIES + 4 * k, a, ENTRIES_OLD[k]) for k, a in ((0, labels["ndispatch"]), (2, labels["special_in"]), (3, labels["throw_in"]), (1, labels["decide"]))]
+    defense = [(DEFENSE + k, u32(DEFENSE_NEW, k), u32(DEFENSE_OLD, k)) for k in range(0, 32, 4)]
+    return [(OBJECT, labels["screen_in"], OBJECT_OLD)] + defense + balls + [(ENTRIES + 4 * k, a, ENTRIES_OLD[k]) for k, a in ((0, labels["ndispatch"]), (2, labels["special_in"]), (3, labels["throw_in"]), (1, labels["decide"]))]
 
 
 S = sys.modules[__name__]

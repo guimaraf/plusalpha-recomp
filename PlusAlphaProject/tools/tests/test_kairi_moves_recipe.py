@@ -697,6 +697,18 @@ class Moves(unittest.TestCase):
             self.assertEqual(balls, [rec.labels["ball_in"], 2, rec.labels["ball_in"], 4, rec.labels["aura_in"]])
             self.assertEqual(got[R.OBJECT + d], rec.labels["screen_in"])
 
+    def test_he_takes_damage_like_akuma(self):
+        """A tabela que alivia o dano sofrido passa da dele para a do Akuma, a do disco."""
+        for rec, n in ((self.r1, 1), (self.r2, 2)):
+            d = R.M.SIDE_DELTA * rec.side
+            base = 0x80043000 + d
+            akuma, kairi = (R.C.read_disc(R.C.DISC_A, f"OVL{'' if n == 1 else 2}/PL{i}_{n}.OVL") for i in ("10", "00"))
+            self.assertEqual(R.u32(kairi, 0x34), R.DEFENSE + d)
+            at = R.u32(akuma, 0x34) - base
+            got = {a: (v, old) for a, v, old in rec.patches}
+            for k in range(0, 32, 4):
+                self.assertEqual(got[R.DEFENSE + d + k], (R.u32(akuma, at + k), R.u32(kairi, R.DEFENSE + d - base + k)))
+
     def test_no_return_uses_ra_right_after_loading_it(self):
         """No R3000A o `jr ra` logo depois do `lw ra` ainda le o valor antigo."""
         for rec in (self.r1, self.r2):

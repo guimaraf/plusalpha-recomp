@@ -1218,8 +1218,16 @@ static const KmRun km_runs_side1[6] = {
     {0x800498F4u, 11u, km_run1_4},
     {0x8004A000u, 4543u, km_run1_5},
 };
-static const KmPatch km_patches_side1[10] = {
+static const KmPatch km_patches_side1[18] = {
     {0x80043028u, 0x8004A4C4u, 0x80048190u},
+    {0x8004441Cu, 0x00000000u, 0x03020100u},
+    {0x80044420u, 0x02020100u, 0x05050504u},
+    {0x80044424u, 0x03030302u, 0x06060606u},
+    {0x80044428u, 0x04040404u, 0x07070707u},
+    {0x8004442Cu, 0x05050505u, 0x08080808u},
+    {0x80044430u, 0x07060606u, 0x0A090909u},
+    {0x80044434u, 0x08080707u, 0x0B0B0A0Au},
+    {0x80044438u, 0x0A090908u, 0x0D0C0C0Bu},
     {0x8004303Cu, 0x8004A3CCu, 0x80048464u},
     {0x80043040u, 0x00000002u, 0x00000002u},
     {0x80043044u, 0x8004A3CCu, 0x80048E48u},
@@ -2429,8 +2437,16 @@ static const KmRun km_runs_side2[6] = {
     {0x800932F4u, 11u, km_run2_4},
     {0x80093A00u, 4543u, km_run2_5},
 };
-static const KmPatch km_patches_side2[10] = {
+static const KmPatch km_patches_side2[18] = {
     {0x8008CA28u, 0x80093EC4u, 0x80091B90u},
+    {0x8008DE1Cu, 0x00000000u, 0x03020100u},
+    {0x8008DE20u, 0x02020100u, 0x05050504u},
+    {0x8008DE24u, 0x03030302u, 0x06060606u},
+    {0x8008DE28u, 0x04040404u, 0x07070707u},
+    {0x8008DE2Cu, 0x05050505u, 0x08080808u},
+    {0x8008DE30u, 0x07060606u, 0x0A090909u},
+    {0x8008DE34u, 0x08080707u, 0x0B0B0A0Au},
+    {0x8008DE38u, 0x0A090908u, 0x0D0C0C0Bu},
     {0x8008CA3Cu, 0x80093DCCu, 0x80091E64u},
     {0x8008CA40u, 0x00000002u, 0x00000002u},
     {0x8008CA44u, 0x80093DCCu, 0x80092848u},

@@ -1,6 +1,6 @@
 # Kairi do EX2 no EX Plus Alpha
 
-> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos; ajustes e tela do
+> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos; ajustes, resistência e tela do
 > Kyouja-Renbu aprovados pelo dono do projeto. **Faltam** duas artes dele: o rosto 48x30 da seleção (hoje é a miniatura do EX2) e as
 > texturas do modelo.
 
@@ -115,6 +115,10 @@ pontos de acerto.
 
 ## Diferenças em relação ao EX2
 
+- **Resistência do Akuma** (pedido do usuário em 2026-12-29, pelo dano alto e pela variedade de golpes): a vida inicial é a mesma de
+  todos, mas ele usa a tabela de alívio do dano do Akuma (`0x8004441C`, entrada `+0x34` do overlay). No Versus o índice é 4, e o alívio de
+  4/32 passa a zero. Medido: o Sairou-Kyoushu tira 74 dele, e tirava 67; o Kyouja-Renbu tira o mesmo, 120. No EX2 a
+  resistência dele é a comum, igual à do Ryu.
 - Sem as luzes `0x2C`, `0x45` e `0x72` do EX2 (o clarão ao soltar a magia e os anéis da aura), que o alpha não tem.
 - **Kyouja-Renbu:** durante os golpes a tela fica preta, os dois lutadores somem e os seis kanjis dele (血 継 影 襲 念 傷) aparecem em
   círculo, um a cada 4 quadros, como no EX2. Quem desenha é `screen_in`, no objeto do lutador (`+0x28` do overlay): usa as rotinas do
