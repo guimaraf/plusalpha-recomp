@@ -450,6 +450,23 @@ class Moves(unittest.TestCase):
     def test_throws(self):
         self.compare(["throws", "throw_p", "throw_k", "throw_kyouja", "throw_4"], 120, 5)
 
+    def test_punch_throw_releases_the_camera(self):
+        """No comeco do chute do balao o tempo da camera (+2 do bloco) vira 1, a nao ser com a trava dela ou na fase 6 da partida."""
+        for rec in (self.r1, self.r2):
+            rnd, wrote, kept = random.Random(f"camera{rec.side}"), 0, 0
+            for _ in range(60):
+                seed = rnd.getrandbits(32)
+                fields, state = self.fighters(random.Random(seed), "throw_p")
+                state[0, 5, 1], state[0, 0x1640, 4], state[0, 0x1634, 4], state[0, 0x1638, 4] = 2, 1, 0, 0    # ultimo giro, tempo esgotado
+                ex2, alpha = (self.run_side(rec, "throw_p", side, seed, fields, dict(state)) for side in (False, True))
+                self.assertEqual(ex2[:3], alpha[:3], f"lado {rec.side + 1}, semente {seed}")
+                if alpha[2]["0x801f4f03"] == 0 and alpha[2]["0x801e6671"] != 6:
+                    self.assertEqual(alpha[2]["0x801e6542"], 1)
+                    wrote += 1
+                else:
+                    kept += 1
+            self.assertGreater(min(wrote, kept), 5)
+
     def test_balls(self):
         self.compare([n for n in self.OBJECTS if not n.startswith("aura")], 80, 6)
 

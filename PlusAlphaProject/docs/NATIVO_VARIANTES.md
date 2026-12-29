@@ -102,6 +102,17 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 - Versus no monitor 1, Pullum e Ryu, Ryu e Guile, Guile e Pullum, C. Jack e Ryu, com o golpe novo sozinho, em ligação e na folha de golpes: **0 PCs interpretados** nas janelas dos overlays de lutador.
 - Na primeira medida do Guile havia 1 PC interpretado (`0x8004A6B4`): o alvo de um `j` traduzido virava raiz no meio da rotina de desenho. O motor agora troca esse `j` por desvio.
 
+## Conferência sem abrir o jogo (2026-12-29)
+
+`python tools/native_gaps.py --build-dir <build>` confere, em 11 segundos, todo salto direto do código compilado dos overlays de lutador (52 do
+disco e 20 dos mods). Falha se o alvo não for uma entrada nativa. Não vê saltos por tabela; para esses vale a medida no jogo.
+
+- Na primeira rodada, os 52 overlays originais não tinham falha. As imagens dos mods tinham duas, agora em `EXTRA_ENTRIES`:
+  - **Sagat, `0x80045158`:** a recusa do Hadouken do Ryu, para onde o portão da magia dele salta;
+  - **C. Jack com o patch, `0x8004B0AC`:** o fim comum dos passos do Grand Slam Crasher.
+- As rotinas antigas do Hayate e do Kairi que os golpes novos substituem ficam em `DEAD`: chamam código que não existe mais, e nenhum golpe chega
+  a elas.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
@@ -115,4 +126,4 @@ Nenhum dado do EX2 é distribuído.
 
 - **Receita mudou:** depois de regenerar um `*_recipe.h`, rode `python aot/gen_profile.py`, porque o perfil fixa o `sha256` de cada imagem. Sem isso, a build recusa a imagem.
 - **Lutador novo:** o gerador precisa conhecer a variante nova. Acrescente-a em `VARIANTS`/`STOCK_FILE` e na montagem da janela, siga o padrão das duas existentes e depois rode `gen_profile.py`.
-- **Conferência:** meça com `dirty_ram_stats` (`per_pc`) numa luta. A meta é zero PCs de overlay interpretados.
+- **Conferência:** depois da build, rode `python tools/native_gaps.py --build-dir <build>`. Em seguida, meça com `dirty_ram_stats` (`per_pc`) numa luta. A meta é zero PCs de overlay interpretados.
