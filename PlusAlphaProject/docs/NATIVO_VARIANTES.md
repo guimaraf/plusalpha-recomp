@@ -95,12 +95,18 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 - O perfil passou de 69 para 71 registros, com `CHUNLI_1.bin` e `CHUNLI_2.bin`. As animações do EX2 ficam em `excluded_ranges`: só existem em tempo de execução.
 - Versus no monitor 1, Chun-Li contra Ryu e contra Chun-Li, com o Hazan nos dois lados, os links e a folha de golpes: **0 PCs interpretados** nas janelas dos overlays de lutador.
 
+## Lutadores com golpes do EX2 pelo motor comum (2026-12-29, build `build-auto-blanka`)
+
+- As imagens saem de `EX2_PATCHES` em `tools/xc_variant_images.py`: `PULLUM` (com o Drill Purrus e o Kind Wind), `GUILE` e `RYU`, duas de cada. O perfil tem 75 registros. Os dados do EX2 ficam em `excluded_ranges`.
+- Versus no monitor 1, Pullum e Ryu, Ryu e Guile, Guile e Pullum, com o golpe novo sozinho, em ligação e na folha de golpes: **0 PCs interpretados** nas janelas dos overlays de lutador.
+- Na primeira medida do Guile havia 1 PC interpretado (`0x8004A6B4`): o alvo de um `j` traduzido virava raiz no meio da rotina de desenho. O motor agora troca esse `j` por desvio.
+
 ## Distribuição
 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
 
 - o disco do Plus Alpha;
-- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc`: no pacote Extra Characters, para o Sagat, o Hayate e o Blanka; no Character Patches, para a Chun-Li.
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc`: no pacote Extra Characters, para o Sagat, o Hayate e o Blanka; no Character Patches, para a Chun-Li, a Pullum (Kind Wind), o Guile e o Ryu.
 
 Nenhum dado do EX2 é distribuído.
 

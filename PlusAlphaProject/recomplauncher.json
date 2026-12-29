@@ -42,6 +42,7 @@
       "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/guile/ex2-disc={input:ex2}",
+      "--mod-resource=explusalpha.versus.character-patches/ryu/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/pullum/ex2-disc={input:ex2}"
     ]
   },
@@ -356,6 +357,31 @@
           "label": "Off",
           "args": [
             "--mod=explusalpha.versus.character-patches/guile=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_ryu",
+      "label": "Patch: Ryu",
+      "group": "Mods",
+      "help": "Gives Ryu the level 3 Shin Shoryuken from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/ryu=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/ryu=off"
           ]
         }
       ]

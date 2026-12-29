@@ -11,6 +11,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 | Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
+| Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 
 ## Pullum: Drill Purrus
 
@@ -289,6 +290,26 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Agachado LP, MP, LK ou MK, Typhoon | combo |
 
 Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo não tem esses efeitos.
+
+## Ryu: Shin Shoryuken
+
+- **Comando:** 236236 + os três socos, no chão, com três barras. No EX2 são três chutes. Com um ou dois socos, ou sem as três barras, sai o Shinku-Hadou-Ken; com um 236 só, o Hadou-Ken.
+- **O golpe:** com o adversário no chão, o primeiro acerto vira a cena de três golpes. Com ele no ar, segue como golpe comum, de até quatro acertos.
+- **Lugar na memória:** a rotina e a cena ocupam as entradas de tabela que no jogo são do Evil Ryu, que tem arquivo próprio.
+- **Falas:** a 9 (começo dos supers) e a 7 (Shoryu-Ken).
+
+**Medido no jogo em 2026-12-29** (robô, contra o Guile e a Pullum, nos dois lados, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Cena | 129 de dano (59 + 20 + 50), 64,5%. Com os níveis de dano do EX2 seriam 152; ajuste em `LEVELS` |
+| Alcance | vira a cena até 500 de distância, porque ele avança |
+| Barra | de 150 para 0 |
+| Adversário no ar | 4 acertos, de 40 no total |
+| Defendido agachado | 10 de dano |
+| Agachado LK, MP ou MK, ou MP e HP em pé, Shin | combo, com a cena |
+
+**Diferença do EX2:** lá a cena troca de câmera. Aqui a câmera é a da luta, e os dois saem por cima da tela por menos de um segundo na subida.
 
 ## Outro lutador
 

@@ -51,6 +51,21 @@ Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offl
 group = "Patches"
 default_enabled = false
 
+[[feature]]
+id = "ryu"
+name = "Ryu"
+description = """Gives Ryu his level 3 Shin Shoryuken from Street Fighter EX2 Plus: down, down-forward, forward twice + the three punches together, with three bars, on the ground. The rest of him stays original.
+
+- With one punch, or without three bars, Shinku-Hado-Ken comes out; with a single down, down-forward, forward, Hado-Ken.
+- Up close, against an opponent on the ground, the first hit starts the full sequence; from afar it is a common uppercut with less damage.
+- Combos from the same normals and specials as his other supers.
+- The new move is on his list in the pause menu.
+- Sagat, who shares his slot, does not change.
+
+Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Ryu."""
+group = "Patches"
+default_enabled = false
+
 [[resource]]
 feature = "chun-li"
 id = "ex2-disc"
@@ -87,6 +102,18 @@ required = false
 size = 389332992
 sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
 
+[[resource]]
+feature = "ryu"
+id = "ex2-disc"
+label = "Street Fighter EX2 Plus disc"
+description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Ryu stays original."
+format = "psx-disc"
+file_patterns = "*.cue,*.bin,*.chd,*.iso"
+file_description = "PS1 disc images"
+required = false
+size = 389332992
+sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
+
 [[plugin]]
 feature = "pullum"
 id = "explusalpha.patch.pullum"
@@ -99,3 +126,6 @@ id = "explusalpha.patch.chunli"
 feature = "guile"
 id = "explusalpha.patch.guile"
 
+[[plugin]]
+feature = "ryu"
+id = "explusalpha.patch.ryu"

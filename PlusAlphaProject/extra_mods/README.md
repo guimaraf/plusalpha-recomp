@@ -28,8 +28,10 @@ extra_mods/
     costume_texture.c / .h             aplicação sobre a TIM (guarda de CRC, restauração, idempotente), C puro
     costume_textures.c                 plugin: ganchos de PAC dos dois lados; costume_textures_recipe.h é gerado (docs/COSTUME_TEXTURES.md)
   character_patches/                   pacote Character Patches: ajustes em lutadores do jogo, um plugin por lutador (explusalpha.patch.<lutador>)
-    character_patches.c                hoje a Pullum (Drill Purrus do chão); pullum_patch_recipe.h é gerado (docs/PATCHES.md)
+    character_patches.c                a Pullum (Drill Purrus do chão e o super Kind Wind do EX2); pullum_patch_recipe.h e pullum_wind_recipe.h são gerados (docs/PATCHES.md)
     chunli_patch.c                     Chun-Li: super Hazan Tenshokyaku do EX2 (precisa do disco do EX2) com o nível 3 Kikosho Goku e os especiais Tenshoukyaku e Kikoken; chunli_patch_recipe.h é gerado
+    ex2_fighters.c                     golpes do EX2 em lutadores do jogo, um plugin cada: Guile (Sonic Boom Typhoon) e Ryu (Shin Shoryuken); os <lutador>_patch_recipe.h são gerados
+    ex2_patch.c / .h                   motor comum desses golpes: guardas, leitura do disco do EX2, escrita no overlay e no PAC, folha de golpes
   player_nameplates/                   placas de nome e placar do Versus (online e nomes offline, ex.: torneio)
     player_nameplates.cpp              provedor dos nomes e do placar para o runtime (psx_host_nameplates_register), lendo a RAM do jogo
     player_nameplates_text.h           texto das placas (UTF-8, limite de caracteres)

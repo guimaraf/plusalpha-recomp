@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 73,
+  "expected_records": 75,
   "images": [
     {
       "method": "fixed_address_files",
@@ -1470,6 +1470,100 @@
           "end": "0x80095d6c",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
           "sha256": "e4cbebfa02ab4cd20e14ce3e7ea773e1413d10ea7a0f1870b010edae93b86ff5"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "RYU_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "c12b36b043ebe744267e287f8a2db58f1b586c544934c4dcd7426def3fdc17cc",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x8004c908",
+        "0x8004ca18",
+        "0x8004ca24",
+        "0x8004ca7c",
+        "0x8004cac0",
+        "0x8004cba0",
+        "0x8004cdb4",
+        "0x8004ce40",
+        "0x8004ce9c",
+        "0x8004cf04",
+        "0x8004cf48",
+        "0x8004d4e8",
+        "0x8004d568",
+        "0x8004d5c4",
+        "0x8004d6e8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8004c800",
+          "end": "0x8004c908",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "1cad6fbca410ff951798ca18fb381d69ba8a836d076e867a8d6f57491d92d002"
+        },
+        {
+          "start": "0x8004d73c",
+          "end": "0x8004e20c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "ec5e098511f8ba7b974422f9bfa76e3f1fe350ccb70401174671c5eb5e50b74e"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "RYU_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "0252e8824ed659901dd3cd86bbb62f847d6c2fc6bf6a1c94a44329a43c0ace68",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80096308",
+        "0x80096418",
+        "0x80096424",
+        "0x8009647c",
+        "0x800964c0",
+        "0x800965a0",
+        "0x800967b4",
+        "0x80096840",
+        "0x8009689c",
+        "0x80096904",
+        "0x80096948",
+        "0x80096ee8",
+        "0x80096f68",
+        "0x80096fc4",
+        "0x800970e8"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80096200",
+          "end": "0x80096308",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "56154a6f2f1066365a4d4d65813ba456a725c0007be3d03e053c13d8f3764077"
+        },
+        {
+          "start": "0x8009713c",
+          "end": "0x80097c0c",
+          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "sha256": "ec5e098511f8ba7b974422f9bfa76e3f1fe350ccb70401174671c5eb5e50b74e"
         }
       ]
     },

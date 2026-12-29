@@ -17,6 +17,7 @@ import ex2_patch as P  # noqa: E402
 import guile_patch_recipe  # noqa: E402
 import pullum_patch_recipe  # noqa: E402
 import pullum_wind_recipe  # noqa: E402
+import ryu_patch_recipe  # noqa: E402
 from mips_sim import END, SimFull, s32  # noqa: E402
 
 PLAYER, OTHER, SP, EXE_LOAD = P.PLAYER, P.PLAYER + P.PLAYER_STEP, 0x801FFF00, 0x80101000
@@ -338,6 +339,37 @@ class Guile(Base, unittest.TestCase):
             ready = dict(bar=0x96, now=0x980, flags=flags)
             self.assertEqual(self.decide(match=4, balls=(1, 0), **ready)[1], 4)         # com um Sonic Boom na tela, sai
             self.assertEqual(self.decide(match=4, balls=(0, 1), **ready), ([("stock", 0x980)], 0))
+
+
+class Ryu(Base, unittest.TestCase):
+    S, PLUGIN = ryu_patch_recipe, "explusalpha.patch.ryu"
+    LIST = [(1, [7, 7, 5, 0, 0, 0, 0x28], "Shin-Shoryu-Ken")]
+    CHANGED = (*range(0x331, 0x337), 0x338)                 # poses do Evil Ryu, que o Ryu nao usa
+
+    def test_the_level_3(self):
+        self.check_level_3(9, 0x980, 0x100)
+
+    def test_the_new_routines_take_the_places_only_evil_ryu_reaches(self):
+        for side in (0, 1):
+            before, after, d = self.ram(side), self.patched(side), P.SIDE_DELTA * side
+            for table, count, slot, label in ((0x800433C4, 9, 9, "shin"), (0x80043408, 2, 2, "scene")):
+                at = (table + d) & 0x1FFFFF
+                self.assertEqual(before[at:at + 4 * count], after[at:at + 4 * count])
+                self.assertEqual(P.u32(after, at + 4 * slot), self.sides[side]["labels"][label])
+
+    def test_the_poses_outside_the_free_room_stay_in_dead_places(self):
+        pac, so = self.files["pac"], P.F.sections(self.files["pac"])
+        bank, dead = so[0], self.CHANGED
+        (tail, tail_n, _), (poses, poses_n, _), (recs, recs_n, _) = self.S.ROOMS
+        self.assertEqual((tail - P.PAC_BASE, tail + tail_n - P.PAC_BASE), (so[9], 0x3E200))
+        alive = {bank + P.u32(pac, bank + P.u32(pac, bank + 4 * (i - 0x300)) + 12 + 8 * k)
+                 for i in range(0x300, 0x339) if i not in dead
+                 for k in range(struct.unpack_from("<H", pac, bank + P.u32(pac, bank + 4 * (i - 0x300)))[0] + 1)}
+        self.assertFalse([p for p in alive if poses - P.PAC_BASE - 0x4F < p < poses + poses_n - P.PAC_BASE])
+        used = set().union(*(P.H.used_indices(e)[0] for e in P.H.entry_table(pac[so[7]:so[8]]).values()))
+        first = (recs - P.PAC_BASE - so[6] - P.H.REC_OFF) // 32
+        self.assertFalse(used & set(range(first, first + recs_n // 32)))
+        self.assertLessEqual(first + recs_n // 32, self.S.REC_FIRST)
 
 
 if __name__ == "__main__":

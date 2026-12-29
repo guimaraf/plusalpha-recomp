@@ -65,6 +65,7 @@ HEADERS = {
     "chunli": PROJECT / "extra_mods" / "character_patches" / "chunli_patch_recipe.h",
     "pullum_wind": PROJECT / "extra_mods" / "character_patches" / "pullum_wind_recipe.h",
     "guile": PROJECT / "extra_mods" / "character_patches" / "guile_patch_recipe.h",
+    "ryu": PROJECT / "extra_mods" / "character_patches" / "ryu_patch_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
@@ -76,8 +77,9 @@ STOCK_FILE = {
     "PULLUM": ("OVL/PL04_1.OVL", "OVL2/PL04_2.OVL"),
     "CHUNLI": ("OVL/PL0E_1.OVL", "OVL2/PL0E_2.OVL"),
     "GUILE": ("OVL/PL09_1.OVL", "OVL2/PL09_2.OVL"),
+    "RYU": ("OVL/PL0C_1.OVL", "OVL2/PL0C_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM", "CHUNLI", "GUILE") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM", "CHUNLI", "GUILE", "RYU") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -607,7 +609,7 @@ def pullum_window(disc, side, H, more=()):
 
 
 # --- Golpes do EX2 pela receita comum (ex2_patch.py) ----------------------------------------------------------------
-EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp")}   # variante: (cabecalho, prefixo)
+EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp"), "RYU": ("ryu", "ryp")}   # variante: (cabecalho, prefixo)
 
 
 def ex2_patch_window(disc, side, H, name):
