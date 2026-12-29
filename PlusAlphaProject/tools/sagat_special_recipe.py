@@ -287,6 +287,10 @@ def asm(src, base, syms):
             w = (reg(a[1]) << 21) | (reg(a[2]) << 16) | (reg(a[0]) << 11) | _R_OPS[op]
         elif op in _SHIFTS:
             w = (reg(a[1]) << 16) | (reg(a[0]) << 11) | ((val(a[2]) & 31) << 6) | _SHIFTS[op]
+        elif op == "mult":
+            w = (reg(a[0]) << 21) | (reg(a[1]) << 16) | 0x18
+        elif op == "mflo":
+            w = (reg(a[0]) << 11) | 0x12
         elif op == "jr":
             w = (reg(a[0]) << 21) | 8
         elif op in _I_OPS:

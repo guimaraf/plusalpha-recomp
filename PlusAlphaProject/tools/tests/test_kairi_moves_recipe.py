@@ -695,7 +695,60 @@ class Moves(unittest.TestCase):
             got = {a: v for a, v, _old in rec.patches}
             balls = [got[0x8004303C + d + 4 * k] for k in range(5)]
             self.assertEqual(balls, [rec.labels["ball_in"], 2, rec.labels["ball_in"], 4, rec.labels["aura_in"]])
-            self.assertEqual(got[R.OBJECT + d], 0)
+            self.assertEqual(got[R.OBJECT + d], rec.labels["screen_in"])
+
+    def test_no_return_uses_ra_right_after_loading_it(self):
+        """No R3000A o `jr ra` logo depois do `lw ra` ainda le o valor antigo."""
+        for rec in (self.r1, self.r2):
+            for name, (at, words) in rec.blocks.items():
+                bad = [hex(at + 4 * k) for k in range(len(words) - 1) if words[k] >> 16 == 0x8FBF and words[k + 1] == 0x03E00008]
+                self.assertEqual(bad, [], name)
+
+    def test_the_kyouja_screen(self):
+        """`screen_in`: apaga e devolve a tela uma vez so, e desenha os seis kanjis dentro do objeto do lutador (0x514 bytes)."""
+        obj, fighter, ot, step = 0x801D2040, SELF, 0x80180000, {}
+        for side, rec in enumerate((self.r1, self.r2)):
+            sim, calls, drawn = HT.Sim(), [], []
+            sim.mem.update(self.images[side])
+            sim.stubs[0x8010EF64] = lambda s: calls.append("liga") or 0
+            for k, word in enumerate((0x24020055, 0x03E00008, 0)):   # a que desliga e chamada com j: devolve 0x55
+                sim.poke(0x8010EFE0 + 4 * k, 4, word)
+            sim.stubs[P.EXE["ADDPRIM"]] = lambda s: drawn.append((s.r[4], s.r[5])) or 0
+            sim.poke(obj + 0x10, 4, fighter)
+            sim.poke(fighter + 0x70, 1, side)
+            sim.poke(0x801D78F8, 4, ot)
+
+            def tick(frame, mode=0x19, sub=2, phase=1):
+                drawn.clear()
+                sim.poke(0x801D7974, 4, frame & 1)
+                for at, size, value in ((0x1512, 1, mode), (0x1517, 1, sub), (5, 1, phase), (0x139C, 4, R.KYOUJA_FRAMES - frame)):
+                    sim.poke(fighter + at, size, value)
+                sim.r[2] = 0
+                sim.call(rec.labels["screen_in"], (obj,))
+                if sim.r[2] == 0x55:
+                    calls.append("desliga")
+                return list(drawn)
+
+            for mode, sub, phase in ((0x13, 2, 1), (0x19, 1, 1), (0x19, 2, 0)):
+                self.assertEqual((tick(20, mode, sub, phase), calls), ([], []))
+            for frame in range(-1, R.KYOUJA_FRAMES + 1):
+                got = tick(frame)
+                self.assertEqual(calls, ["liga"])
+                back = 0xF0 if frame == 0x36 else 0
+                for env in (0x801EFE7D, 0x801F0F55):
+                    self.assertEqual([sim.rb(env + k) for k in range(3)], [back, 0, 0])
+                if frame < 0x31:
+                    self.assertEqual(len(got), min(6, max(0, (frame - 4) // 4)), frame)
+                for entry, packet in got:
+                    self.assertEqual(entry, ot + 0x80)
+                    self.assertTrue(obj + 0x20 <= packet and packet + 0x28 <= obj + 0x514)
+                    uv = [sim.rd(packet + c, 2) for c in (0x0C, 0x14, 0x1C, 0x24)]
+                    self.assertEqual([w - uv[0] for w in uv], [0, 0x1F, 0x1F00, 0x1F1F])
+                    self.assertIn((uv[0] & 0xFF, (uv[0] >> 8) - 128 * side), {(u, v) for _a, u, v in R.KANJI})
+                    self.assertEqual(sim.rd(packet + 0x0E, 2), (96 + 17 + 128 * side) << 6 | 832 >> 4)
+                step[side, frame] = len(got)
+            self.assertEqual((tick(R.KYOUJA_FRAMES, phase=2), tick(0, 0, 0, 0), calls), ([], [], ["liga", "desliga"]))
+        self.assertEqual(max(step.values()), 6)
 
     def test_make_in_puts_the_96_polygons_on_the_tile(self):
         for side, rec in enumerate((self.r1, self.r2)):

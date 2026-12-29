@@ -12,6 +12,7 @@ das rotinas, tabelas e magias dele que estas substituem. A vitoria continua a do
     python kairi_moves_recipe.py header [saida]   gera kairi_moves_recipe.h
     python kairi_moves_recipe.py list             posicao e tamanho de cada rotina
 """
+import math
 import sys
 from pathlib import Path
 
@@ -88,6 +89,12 @@ TABLES = {
 # parametros das magias (EXE do EX2, 0x801D4C70): {velocidade (u32), duracao, registro | raio << 8}; 0 a 3 as bolas, 4 e 5 a aura
 TABS = {"BALL_PARAM": (0xC00, 0, 8, 0x2000, 0x1800, 0, 8, 0x2000, 0x2400, 0, 8, 0x2000, 0xE00, 0, 0x80, 0x6001,
                        0x480, 0, 0xC, 0x2006, 0x480, 0, 0xC, 0x200D)}
+# a tela do Kyouja-Renbu (as rotinas 0x3F e 0x42 do overlay do EX2, refeitas em `screen_in`): 512x240, fundo preto e seis kanjis de
+# 32x32 da folha dele em volta do centro. Cada linha: seno e cosseno do angulo (Q12), u | v << 8 na folha do alpha
+KANJI = ((2048, 0xC0, 0x40), (1408, 0xE0, 0x40), (640, 0x80, 0x60), (0, 0xA0, 0x60), (3456, 0xC0, 0x60), (2688, 0xE0, 0x60))
+TABS["KANJI"] = tuple(w for a, u, v in KANJI for w in (
+    round(4096 * math.sin(a * math.pi / 2048)) & 0xFFFF, round(4096 * math.cos(a * math.pi / 2048)) & 0xFFFF, u | v << 8, 0))
+KYOUJA_FRAMES = 0x4E                         # valor de +0x139C no quadro 0 da tela: dai para baixo ate 0
 COMMANDS, HIT_RECORDS = (), tuple(range(0x14))
 NEW_READERS = {0x8002C18C: READER_13, 0x8002C194: READER_E, **{a: READER_D for a in (0x8002C19C, 0x8002C1B0, 0x8002C1D4, 0x8002C1E8)}}
 
@@ -105,7 +112,8 @@ SUPER_STEP, SUPER_LIMIT_HIT = 16, 0x1C       # a folga dos supers do Blanka: tem
 # (o tipo do comando muda na tabela, entao o leitor do 0x0D cai sempre no tempo comum: sao os 9 que valem, nao os 0xB)
 EXE_OVERRIDES = {a: (0x24020009, 0x24020000 | SUPER_STEP, "tempo do tipo 0x0D") for a in P.READER_TIME}
 ASM_CONSTS = {**{k: v for k, v in P.EXE.items() if k not in M.EXE}, "READER_D": READER_D, "READER_13": READER_13, "READER_E": READER_E, "AURA_RADIUS": AURA_RADIUS,
-              "SUPER_LIMIT_HIT": SUPER_LIMIT_HIT}
+              "SUPER_LIMIT_HIT": SUPER_LIMIT_HIT, "F_DARK_ON": 0x8010EF64, "F_DARK_OFF": 0x8010EFE0, "KYOUJA_FRAMES": KYOUJA_FRAMES,
+              "KANJI_CLUT": (CLUT_ROW + 17) << 6 | CLUT_X >> 4}
 ASM = ASM_COMMON + """
 decide:
     lui   v0, %hi(reader_d)
@@ -231,8 +239,158 @@ mk_corner:
     bnez  t0, mk_poly
     addiu a1, a1, 8
     lw    ra, 0x14(sp)
-    jr    ra
     addiu sp, sp, 0x18
+    jr    ra
+    nop
+screen_in:                          # objeto do lutador (0x514 bytes, todo quadro; +0x10 = lutador): a tela preta com kanjis do Kyouja-Renbu
+    lw    a1, 0x10(a0)
+    ori   v1, zero, 0x19            # arremesso 2 em curso, segundo passo: os golpes no escuro
+    lbu   v0, 0x1512(a1)
+    nop
+    bne   v0, v1, ks_off
+    lbu   v0, 0x1517(a1)
+    ori   v1, zero, 2
+    bne   v0, v1, ks_off
+    lbu   v0, 5(a1)
+    ori   v1, zero, 1
+    bne   v0, v1, ks_off
+    lbu   v0, 8(a0)
+    addiu sp, sp, -0x18
+    sw    ra, 0x14(sp)
+    bnez  v0, ks_draw
+    sw    a0, 0x10(sp)
+    jal   F_DARK_ON                 # a do Akuma: esconde o cenario e os dois lutadores
+    sb    v1, 8(a0)
+ks_draw:
+    lw    a0, 0x10(sp)
+    lui   t0, 0x801f
+    lw    a1, 0x10(a0)
+    ori   v0, zero, KYOUJA_FRAMES
+    lw    v1, 0x139c(a1)
+    addiu t5, a0, 0x20              # t5 = pacotes: 6 x 0x28 para cada um dos dois quadros de video
+    subu  t9, v0, v1                # t9 = quadro da tela
+    ori   v0, zero, 0x36
+    bne   t9, v0, ks_back           # um quadro vermelho, como no EX2
+    addu  v1, zero, zero
+    ori   v1, zero, 0xf0
+ks_back:
+    sb    v1, -0x183(t0)            # cor de fundo dos dois quadros de video
+    sb    zero, -0x182(t0)
+    sb    zero, -0x181(t0)
+    sb    v1, 0xf55(t0)
+    sb    zero, 0xf56(t0)
+    sb    zero, 0xf57(t0)
+    addiu a3, t9, -0x31             # a partir do quadro 0x31 os kanjis se afastam
+    bgtz  a3, ks_far
+    lui   v0, 0x801d
+    addu  a3, zero, zero
+ks_far:
+    addiu a3, a3, 0x48              # a3 = raio vertical, a2 = horizontal (1,6 vez)
+    ori   v1, zero, 0x199a
+    mult  a3, v1
+    lw    v1, 0x7974(v0)            # quadro de video
+    lbu   t7, 0x70(a1)
+    beqz  v1, ks_side
+    mflo  a2
+    addiu t5, t5, 0xf0
+ks_side:
+    sra   a2, a2, 12
+    andi  t7, t7, 1
+    sll   t8, t7, 15                # t8 = v da folha do lado
+    sll   t7, t7, 13
+    addiu t7, t7, KANJI_CLUT        # t7 = paleta do lado
+    lui   t4, %hi(KANJI)
+    addiu t4, t4, %lo(KANJI)
+    ori   t6, zero, 8               # t6 = quadro em que o kanji aparece: 8, 12, ... 28
+ks_kanji:
+    slt   v0, t9, t6
+    bnez  v0, ks_end
+    ori   v1, zero, 0xff            # v1 = brilho: 0xFF, cai para 0x30 e depois para 0
+    addu  t0, t6, zero
+ks_glow:
+    slti  v0, t0, 0x31
+    beqz  v0, ks_fade
+    addiu t0, t0, 1
+    ori   v0, zero, 0x30
+    subu  v0, v0, v1
+    b     ks_step
+    sra   v0, v0, 2
+ks_fade:
+    negu  v0, v1
+    sra   v0, v0, 4
+ks_step:
+    addu  v1, v1, v0
+    slt   v0, t9, t0
+    beqz  v0, ks_glow
+    slti  v0, v1, 4
+    bnez  v0, ks_next
+    lui   v0, 0x2e00                # quadrado com textura, aditivo
+    or    v0, v0, v1
+    sll   v1, v1, 8
+    or    v0, v0, v1
+    sll   v1, v1, 8
+    or    v0, v0, v1
+    sw    v0, 4(t5)
+    lui   v0, 0x900
+    sw    v0, 0(t5)
+    lh    v0, 0(t4)
+    lh    v1, 2(t4)
+    mult  v0, a2
+    mflo  v0
+    sra   v0, v0, 12
+    addiu v0, v0, 0xcd              # centro (0x100, 0x78), meio kanji de 0x33 x 0x20
+    mult  v1, a3
+    sh    v0, 8(t5)
+    sh    v0, 0x18(t5)
+    addiu v0, v0, 0x66
+    mflo  v1
+    sra   v1, v1, 12
+    addiu v1, v1, 0x58
+    sh    v0, 0x10(t5)
+    sh    v0, 0x20(t5)
+    sh    v1, 0xa(t5)
+    sh    v1, 0x12(t5)
+    addiu v1, v1, 0x40
+    sh    v1, 0x1a(t5)
+    sh    v1, 0x22(t5)
+    lhu   v0, 4(t4)
+    ori   v1, zero, 0x2d            # pagina (832, 0), aditiva
+    addu  v0, v0, t8
+    sh    v0, 0xc(t5)
+    sh    t7, 0xe(t5)
+    addiu v0, v0, 0x1f
+    sh    v0, 0x14(t5)
+    sh    v1, 0x16(t5)
+    addiu v0, v0, 0x1f00
+    sh    v0, 0x24(t5)
+    addiu v0, v0, -0x1f
+    sh    v0, 0x1c(t5)
+    lui   a0, 0x801d
+    lw    a0, 0x78f8(a0)
+    addu  a1, t5, zero
+    jal   ADDPRIM
+    addiu a0, a0, 0x80
+ks_next:
+    addiu t6, t6, 4
+    addiu t5, t5, 0x28
+    slti  v0, t6, 0x20
+    bnez  v0, ks_kanji
+    addiu t4, t4, 8
+ks_end:
+    lw    ra, 0x14(sp)
+    addiu sp, sp, 0x18
+    jr    ra
+    nop
+ks_off:
+    lbu   v0, 8(a0)
+    nop
+    beqz  v0, ks_ret
+    nop
+    j     F_DARK_OFF                # devolve o cenario, a cor de fundo e os lutadores
+    sb    zero, 8(a0)
+ks_ret:
+    jr    ra
+    nop
 three:                              # os tres botoes de a1 apertados em ate tres leituras, ou seguros
     lui   v0, 0x801d                # como no EX2 (0x801A4E88): o computador nao precisa deles; fora da luta, nunca
     lhu   v1, 0x70(a0)
@@ -291,8 +449,8 @@ OVERRIDES = {
     0x80032550: (0xA46200AE, 0, "objeto do EX2"),
     0x8003255C: (0xA46200B2, 0, "objeto do EX2"),
     0x80031C5C: (0x90424F03, 0x24020001, "camera"),
-    # Kyouja-Renbu: o EX2 apaga o fundo e esconde os dois lutadores durante os golpes. O alpha nao apaga o fundo, e eles so sumiam
-    # (retorno do usuario, 2026-12-29): aqui ficam a vista. O campo do fundo (0x801E6698) tambem nao existe no alpha.
+    # Kyouja-Renbu: a tela preta e o sumico dos dois lutadores ficam com `screen_in`, que usa as rotinas do Shungoku-Satsu do alpha
+    # (retorno do usuario, 2026-12-29). O golpe em si nao mexe neles, e o campo do fundo do EX2 (0x801E6698) nao existe aqui.
     0x800322D8: (0x34420001, 0x34420000, "nao esconde o Kairi"), 0x800322EC: (0x34420001, 0x34420000, "nao esconde o adversario"),
     **{a: (0xA4620028, 0, "fundo do EX2") for a in (0x800322CC, 0x800323F4, 0x800325A4)},
     0x80032238: (0x3C02801E, 0x3C02801D, "camera do alpha"), 0x80032258: (0x24526540, 0x24523520, "camera do alpha"),
@@ -363,13 +521,13 @@ def symbols(d):
     return {"decide_ex2": "decide_ex2", "SPECIALS": 0x80043318 + d, "THROWS": 0x8004333C + d}     # os dois ultimos: despacho comum, sem uso aqui
 
 
-OBJECT, OBJECT_OLD = 0x80043028, 0x80048190  # objeto do lutador no alpha: com zero o jogo nem o cria (0x80167F10)
+OBJECT, OBJECT_OLD = 0x80043028, 0x80048190  # objeto do lutador no alpha (0x80167F10): o dele desenha a tela do Kyouja-Renbu
 
 
 def patches(where, labels):
     balls = [(0x8004303C + 4 * k, new, old) for k, (new, old) in enumerate(
         ((labels["ball_in"], 0x80048464), (2, 2), (labels["ball_in"], 0x80048E48), (4, 0xFFFFFFFF), (labels["aura_in"], 0xFFFFFFFF)))]
-    return [(OBJECT, 0, OBJECT_OLD)] + balls + [(ENTRIES + 4 * k, a, ENTRIES_OLD[k]) for k, a in ((0, labels["ndispatch"]), (2, labels["special_in"]), (3, labels["throw_in"]), (1, labels["decide"]))]
+    return [(OBJECT, labels["screen_in"], OBJECT_OLD)] + balls + [(ENTRIES + 4 * k, a, ENTRIES_OLD[k]) for k, a in ((0, labels["ndispatch"]), (2, labels["special_in"]), (3, labels["throw_in"]), (1, labels["decide"]))]
 
 
 S = sys.modules[__name__]

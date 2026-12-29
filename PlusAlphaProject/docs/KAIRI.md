@@ -1,7 +1,8 @@
 # Kairi do EX2 no EX Plus Alpha
 
-> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos. O dono do projeto jogou
-> cerca de dez partidas com a versão corrigida, sem queda. **Falta** a aprovação final dele e a arte dele para o rosto na seleção.
+> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos; ajustes e tela do
+> Kyouja-Renbu aprovados pelo dono do projeto. **Faltam** duas artes dele: o rosto 48x30 da seleção (hoje é a miniatura do EX2) e as
+> texturas do modelo.
 
 Quarto lutador importado do Street Fighter EX2 Plus (id `0x00`). Entra na própria célula do **Kairi** (`0x00`), segurando Select,
 só no Versus offline e com o disco do EX2 do jogador (recurso `ex2-disc`). O Kairi normal não muda.
@@ -115,8 +116,10 @@ pontos de acerto.
 ## Diferenças em relação ao EX2
 
 - Sem as luzes `0x2C`, `0x45` e `0x72` do EX2 (o clarão ao soltar a magia e os anéis da aura), que o alpha não tem.
-- **Kyouja-Renbu:** no EX2 a tela fica preta, com kanjis, e os dois lutadores somem por 80 quadros. O alpha não tem essa tela, e só o
-  sumiço parecia defeito (retorno do usuário em 2026-12-29). Aqui os dois ficam à vista.
+- **Kyouja-Renbu:** durante os golpes a tela fica preta, os dois lutadores somem e os seis kanjis dele (血 継 影 襲 念 傷) aparecem em
+  círculo, um a cada 4 quadros, como no EX2. Quem desenha é `screen_in`, no objeto do lutador (`+0x28` do overlay): usa as rotinas do
+  Shungoku-Satsu do alpha para apagar e devolver a tela (`0x8010EF64` e `0x8010EFE0`), e os kanjis já estavam na folha de efeitos dele.
+  Não foi feito o segundo desenho do EX2 (tipo `0x42`), um símbolo grande que encolhe até o centro, nem a fala `0xD` que sai com ele.
 - As câmeras de arremesso e de super são as do alpha.
 - A aura tem uma esfera de acerto em vez de duas; ela percorre as mesmas posições, e o número de acertos é o mesmo (32 contra 33).
 - A pose de vitória é a rotina do alpha com as animações do EX2.
