@@ -547,7 +547,7 @@
       "method": "generated_image_files",
       "file": "CHUNLI_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "c1021e2c36639d1398bb58650358b3d41e6d02925b5d89277cdeec1dc2ce2bf2",
+      "sha256": "faf54372d26010a9306f0bfe23619cea5fd4f776e0472159d24dc4fa9141c96a",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -559,39 +559,46 @@
         "0x10"
       ],
       "entries": [
-        "0x80049814",
-        "0x800498e0",
-        "0x80049900",
-        "0x80049954",
-        "0x80049994",
-        "0x80049a3c",
-        "0x80049b1c",
-        "0x80049b78",
-        "0x80049b8c",
-        "0x80049be8",
-        "0x80049c0c",
-        "0x80049c1c",
-        "0x80049c78",
-        "0x80049d9c"
+        "0x80049838",
+        "0x800499e4",
+        "0x80049a0c",
+        "0x80049a4c",
+        "0x80049c58",
+        "0x80049c98",
+        "0x80049d40",
+        "0x80049e20",
+        "0x80049e7c",
+        "0x80049e90",
+        "0x80049eec",
+        "0x80049f10",
+        "0x80049f20",
+        "0x80049f7c",
+        "0x8004a0a0"
       ],
       "excluded_ranges": [
         {
           "start": "0x80049800",
-          "end": "0x80049814",
+          "end": "0x80049838",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "0858325fd96ccebb7b1a507c0ec654129b351a5b25e33bf33dcca5b566b589bf"
+          "sha256": "4da539f87c891c4dbd7d1a417aa118249b0d74d164e424d65bf3acdfbadb9e6b"
         },
         {
-          "start": "0x80049940",
-          "end": "0x80049954",
+          "start": "0x80049c44",
+          "end": "0x80049c58",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "30e3e786d1912521702190858270962d6208ef388463ad6caa80366016f1c83e"
+          "sha256": "138d4a442714a8fd06bbc743219d5019e006e795b7084b214664122268fded66"
         },
         {
-          "start": "0x80049df0",
-          "end": "0x8004bf50",
+          "start": "0x8004a0f4",
+          "end": "0x8004a2a8",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "236e08ff29974db56c69dfcf4c4f7085072e1d145479ffd9b150eb6e0484408e"
+        },
+        {
+          "start": "0x8004a2a8",
+          "end": "0x8004c410",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
-          "sha256": "c2dece9c9f14c67b8aafabdcb80793f1cffe95a801e15d648fd214a0522ee825"
+          "sha256": "5e9fae97821b550878ea55b6b0f9d96f61e08f08b04e3205c6a0e4d744047f0d"
         }
       ]
     },
@@ -599,7 +606,7 @@
       "method": "generated_image_files",
       "file": "CHUNLI_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "59804abb27a61ba410ff651ad139024f2d140fee639311ae5fa3731064c1218c",
+      "sha256": "1f3183fb55af2f9c3ce757a1da4ad825286fd6c5d3ff661c9de6b77eb2632fb7",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -611,39 +618,46 @@
         "0x10"
       ],
       "entries": [
-        "0x80093214",
-        "0x800932e0",
-        "0x80093300",
-        "0x80093354",
-        "0x80093394",
-        "0x8009343c",
-        "0x8009351c",
-        "0x80093578",
-        "0x8009358c",
-        "0x800935e8",
-        "0x8009360c",
-        "0x8009361c",
-        "0x80093678",
-        "0x8009379c"
+        "0x80093238",
+        "0x800933e4",
+        "0x8009340c",
+        "0x8009344c",
+        "0x80093658",
+        "0x80093698",
+        "0x80093740",
+        "0x80093820",
+        "0x8009387c",
+        "0x80093890",
+        "0x800938ec",
+        "0x80093910",
+        "0x80093920",
+        "0x8009397c",
+        "0x80093aa0"
       ],
       "excluded_ranges": [
         {
           "start": "0x80093200",
-          "end": "0x80093214",
+          "end": "0x80093238",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "e27de2795b23ce25171b2ec3a808ef19920a864587bc85d7817a7d64174c7a21"
+          "sha256": "345be2eb38651eae99107c1f39c19be06a1bcb060b00293676835eebf4c66046"
         },
         {
-          "start": "0x80093340",
-          "end": "0x80093354",
+          "start": "0x80093644",
+          "end": "0x80093658",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "2e7a856d64f3684cbbdb4d163e51ce73a8073ee641372dc465f276548d045cb9"
+          "sha256": "c02c7186d0869c2492670fe70d9a47f19448e2c5531cc9658fc22419ecf421b3"
         },
         {
-          "start": "0x800937f0",
-          "end": "0x80095950",
+          "start": "0x80093af4",
+          "end": "0x80093ca8",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "236e08ff29974db56c69dfcf4c4f7085072e1d145479ffd9b150eb6e0484408e"
+        },
+        {
+          "start": "0x80093ca8",
+          "end": "0x80095e10",
           "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
-          "sha256": "c2dece9c9f14c67b8aafabdcb80793f1cffe95a801e15d648fd214a0522ee825"
+          "sha256": "5e9fae97821b550878ea55b6b0f9d96f61e08f08b04e3205c6a0e4d744047f0d"
         }
       ]
     },

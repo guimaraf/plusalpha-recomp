@@ -27,10 +27,10 @@ default_enabled = false
 [[feature]]
 id = "chun-li"
 name = "Chun-Li"
-description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground. The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
+description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground. She also gets the anti-air special Tenshokyaku from the Alpha series: hold down, then up + kick. The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
 
 - Combos from the same normals and specials as her other supers.
-- The move is on her list in the pause menu.
+- Both moves are on her list in the pause menu.
 
 Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Chun-Li."""
 group = "Patches"

@@ -6,6 +6,7 @@ O que entra (docs/PATCHES.md):
     instrucao para o motor do alpha;
   - as animacoes 0x32E, 0x32F e 0x330 do EX2, com os mesmos ids (o banco da Chun-Li no alpha termina na 0x32D);
   - os quatro registros de golpe (com o dano de HAZAN_LEVEL) e as oito esferas que elas usam, em vagas livres da secao 6;
+  - o Tenshoukyaku (28 + chute, especial sem barra), que nao existe no EX2: tres animacoes com as poses do Hazan e golpes proprios;
   - o ultimo acerto do Kiko-Sho dela (KIKOSHO), que deixa o adversario perto e acertavel no ar, para o Hazan ligar.
 Codigo, comando, registros de animacao, poses e entradas de colisao ficam na folga entre o overlay dela e o PAC. No overlay so
 mudam duas palavras: as entradas da decisao de comando e do despacho dos especiais. O resto dela nao muda.
@@ -65,10 +66,27 @@ HAZAN_LEVEL = 1                             # nivel de dano de cada acerto (no E
 # acertando; o byte 3 e a forca do lancamento e o 5, a subida (8 = vertical).
 KIKOSHO_REC = 61
 KIKOSHO = {0: (0x14, 0x0E), 3: (0xC9, 0xA9), 5: (0x06, 0x07)}
+
+# Tenshoukyaku (28 + chute), da serie Alpha: especial antiaereo, sem barra. Nao existe no EX2: e uma volta so do Hazan (dois chutes),
+# com as poses dele, e a subida do Flash Kick do Guile do alpha (0x80044D98). Comando: o leitor de carga do jogo (tipo 3).
+TENSHO_STATE = 7
+TENSHO_COMMAND = (0x00020003, 0x10004000, 0x00310640)        # tipo 3, dois passos: baixo por 0x31 quadros, cima + chute
+TENSHO_ANIMS = (0x331, 0x332, 0x333)        # fraco, medio e forte: o mesmo registro de animacao, com golpes diferentes
+TENSHO_FRAMES = [(0x32E, k) for k in (0, 1, 2, 3, 4, *range(13, 21))] + [(0x330, k) for k in (*range(1, 11), *range(12, 54, 2))]
+TENSHO_WINDOWS = ((5, 5, 0x03), (14, 4, 0x4C))                # (quadro, duracao, esferas | registro << 6) de cada chute
+TENSHO_SPHERES = (129, 130, 135, 136)       # do EX2; as mesmas vagas do Hazan
+TENSHO_REC_FIRST = 244                      # dois registros por forca, 244 a 249
+TENSHO_LEVELS = ((2, 2), (2, 3), (3, 3))    # nivel de dano de cada chute, por forca
+# Os 16 numeros de cada chute partem dos do primeiro chute do Hazan (registro 76 do EX2), ajustados: nao saem do disco do jogador.
+TENSHO_KICKS = (bytes.fromhex("0d003090000700056101c80205680700"), bytes.fromhex("0e003099010600056101000405680700"))
+TENSHO = {"T_INV": 9, "T_TAKEOFF": 4, "T_AIR": 6, "T_GRAVITY": 0xFFFE, "T_BAR": 5, "T_LAND": 13}   # T_LAND: ate 13, o ultimo quadro da queda (0x10C); mais que isso a prende no chao
+TENSHO_RISE = (0x220, 0x254, 0x288)         # velocidade de subida por forca, em 1/16 por quadro; no forte a cabeca encosta na barra de vida
+TENSHO_DRIFT = (0xC0, 0xCC, 0xD8)           # para a frente; perde 8 por quadro no ar, entao quem sobe mais parte com mais
 VOICE_START, VOICE_KICK = 10, 2             # falas da Chun-Li do alpha (as do chute do Senretsu-Kyaku); no EX2 a do comeco e a 9
 
 SYMS = {**M.EXE, "OLD_DECIDE": OLD_DECIDE, "OLD_SPECIALS": OLD_SPECIALS, "CTR": 0x1358, "STATE": STATE,
-        "READER_FIELD": READER_FIELD, "VOICE_KICK": VOICE_KICK, "ANIM_KICK": 0x330}
+        "READER_FIELD": READER_FIELD, "VOICE_KICK": VOICE_KICK, "ANIM_KICK": 0x330, "T_STATE": TENSHO_STATE, "T_CTR": 0x135C,
+        "T_ANIM": TENSHO_ANIMS[0], **TENSHO}
 ASM = """
 # Entrada 1 do overlay. O comando do Hazan e lido antes dos outros, em todos os quadros; se nao sair, segue a decisao dela.
 decide:
@@ -76,6 +94,21 @@ decide:
     sw    ra, 0x24(sp)
     sw    s0, 0x20(sp)
     move  s0, a0
+    lbu   v0, 0x1512(s0)            # o Tenshoukyaku nao cancela em nada, nem na queda: a marca de acerto sai antes das decisoes
+    ori   v1, zero, 0x13
+    bne   v0, v1, read
+    lbu   v0, 0x1517(s0)
+    ori   v1, zero, T_STATE
+    bne   v0, v1, read
+    lhu   v0, 0x70(s0)
+    nop
+    andi  v0, v0, 0xBFFF
+    sh    v0, 0x70(s0)
+    lbu   v0, 0x1521(s0)
+    nop
+    andi  v0, v0, 0x7f
+    sb    v0, 0x1521(s0)
+read:
     ori   v0, zero, STATE
     sw    v0, 0x10(sp)
     lui   v0, %hi(reader)
@@ -87,10 +120,10 @@ decide:
     jal   F_MATCH
     addiu a3, sp, 0x18
     andi  v0, v0, 0xffff
-    beqz  v0, stock
+    beqz  v0, charge
     lbu   v1, 0x1513(s0)            # no ar: nao sai
     ori   v0, zero, 3
-    beq   v1, v0, stock
+    beq   v1, v0, charge
     lbu   v0, 0x1515(s0)            # uma barra, ou o atalho de depuracao do jogo
     nop
     sltiu v0, v0, 0x32
@@ -99,26 +132,71 @@ decide:
     lhu   v0, 0x7894(v0)
     nop
     andi  v0, v0, 0x2000
-    beqz  v0, stock
+    beqz  v0, charge
     nop
 allowed:
     move  a0, s0                    # 0xF: cancela normal, especial e super que acertaram, como os supers dela
     ori   a1, zero, 0xF
     jal   F_PERM
     ori   a2, zero, STATE
-    beqz  v0, stock
+    beqz  v0, charge
     move  a0, s0
     jal   F_SETMODE
     ori   a1, zero, 0x13
     ori   v0, zero, STATE
     sb    v0, 0x1517(s0)
-    lbu   v0, 0x18(sp)
     sw    zero, CTR(s0)
+strength:
+    lbu   v0, 0x18(sp)
+    nop
     sb    v0, 0x1518(s0)
     lw    ra, 0x24(sp)
     lw    s0, 0x20(sp)
     jr    ra
     addiu sp, sp, 0x28
+charge:                             # o Tenshoukyaku, lido tambem em todos os quadros, por causa da carga
+    ori   v0, zero, T_STATE
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    addiu a1, s0, T_CTR
+    lui   a2, %hi(T_COMMAND)
+    addiu a2, a2, %lo(T_COMMAND)
+    jal   F_MATCH
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xffff
+    beqz  v0, stock
+    lbu   v1, 0x1513(s0)
+    ori   v0, zero, 3
+    beq   v1, v0, stock
+    move  a0, s0                    # 6: a permissao dos especiais dela
+    ori   a1, zero, 6
+    jal   F_PERM
+    ori   a2, zero, T_STATE
+    beqz  v0, stock
+    move  a0, s0
+    jal   F_SETMODE
+    ori   a1, zero, 0x13
+    ori   v0, zero, T_STATE
+    sb    v0, 0x1517(s0)
+    lw    v0, 0x68(s0)              # a barra que os especiais dela dao
+    ori   v1, zero, 0xff
+    lbu   v0, 0x1514(v0)
+    nop
+    beq   v0, v1, strength
+    lui   v0, 0x801d
+    lhu   v0, 0x39c4(v0)
+    nop
+    beqz  v0, strength
+    lbu   v0, 0x1515(s0)
+    nop
+    addiu v0, v0, T_BAR
+    sltiu v1, v0, 0x97
+    bnez  v1, gain
+    nop
+    ori   v0, zero, 0x96
+gain:
+    b     strength
+    sb    v0, 0x1515(s0)
 stock:
     move  a0, s0
     lw    ra, 0x24(sp)
@@ -130,6 +208,8 @@ specials:
     lbu   v0, 0x1517(a0)
     ori   v1, zero, STATE
     beq   v0, v1, new_state
+    ori   v1, zero, T_STATE
+    beq   v0, v1, tensho
     nop
     j     OLD_SPECIALS
     nop
@@ -155,6 +235,142 @@ setanim:
 plain:
     j     F_SETANIM
     addiu sp, sp, 0x20
+# Tenshoukyaku: sai do chao, sobe com os dois chutes e cai; subestados 0 a 3, como o Flash Kick.
+tensho:
+    addiu sp, sp, -0x18
+    sw    s0, 0x10(sp)
+    sw    ra, 0x14(sp)
+    move  s0, a0
+    lbu   v1, 5(s0)
+    ori   v0, zero, 1
+    beqz  v1, t_start
+    nop
+    beq   v1, v0, t_ground
+    ori   v0, zero, 2
+    beq   v1, v0, t_air
+    ori   v0, zero, 3
+    beq   v1, v0, t_land
+    nop
+t_end:
+    lw    ra, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x18
+t_start:
+    sb    v0, 5(s0)
+    ori   v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    ori   v0, zero, T_INV
+    sb    v0, 0x151a(s0)
+    sb    v0, 0x151c(s0)
+    sb    zero, 0x1513(s0)
+    sw    zero, 0x145c(s0)
+    lhu   v1, 0x70(s0)
+    nop
+    andi  v1, v1, 0xffe7
+    jal   F_ZERO
+    sh    v1, 0x70(s0)
+    move  a0, s0
+    jal   F_POS
+    lui   a1, 0x1f80
+    lui   v1, 0x1f80
+    lhu   v0, 0(v1)
+    lhu   v1, 8(v1)
+    sh    v0, 0x12(s0)
+    sh    v1, 0x1a(s0)
+    move  a0, s0
+    jal   F_TURN
+    ori   a1, zero, 0x800
+    lhu   v1, 0x70(s0)
+    nop
+    andi  v0, v1, 0x80
+    bnez  v0, t_face
+    ori   v0, v1, 4
+    andi  v0, v1, 0xfffb
+t_face:
+    sh    v0, 0x70(s0)
+    lbu   v0, 0x1518(s0)
+    lui   v1, %hi(T_DRIFT)
+    addiu v1, v1, %lo(T_DRIFT)
+    sll   v0, v0, 2
+    addu  v1, v1, v0
+    lw    v0, 0(v1)
+    addiu v1, zero, -8
+    sw    v1, 0x44(s0)
+    move  a0, s0
+    jal   F_VEL
+    sw    v0, 0x40(s0)
+    lbu   a1, 0x1518(s0)
+    move  a0, s0
+    jal   F_SETANIM
+    addiu a1, a1, T_ANIM
+    lhu   a1, 0x70(s0)
+    lbu   a0, 2(s0)
+    ori   a2, zero, VOICE_KICK
+    move  a3, zero
+    jal   F_VOICE
+    andi  a1, a1, 1
+    b     t_end
+    nop
+t_ground:
+    lh    v1, 0x1da(s0)
+    ori   v0, zero, T_TAKEOFF
+    bne   v1, v0, t_move
+    ori   v0, zero, 2
+    sb    v0, 5(s0)
+    lbu   v0, 0x1518(s0)
+    lui   v1, %hi(T_RISE)
+    addiu v1, v1, %lo(T_RISE)
+    sll   v0, v0, 2
+    addu  v1, v1, v0
+    lw    v0, 0(v1)
+    lui   v1, T_GRAVITY
+    sw    v0, 0x2c(s0)
+    sw    v1, 0x38(s0)
+t_move:
+    jal   F_INTEG
+    move  a0, s0
+    jal   F_ADV
+    move  a0, s0
+    b     t_end
+    nop
+t_air:
+    lh    v1, 0x1da(s0)
+    ori   v0, zero, T_AIR
+    bne   v1, v0, t_fly
+    ori   v0, zero, 3
+    sb    v0, 0x1513(s0)
+t_fly:
+    jal   F_INTEG
+    move  a0, s0
+    jal   F_ADV
+    move  a0, s0
+    move  a0, s0
+    ori   a1, zero, 0x12
+    jal   F_LANDBONE
+    addiu a2, zero, -0x60
+    beqz  v0, t_end
+    ori   v0, zero, 3
+    sb    v0, 5(s0)
+    jal   F_ZERO
+    move  a0, s0
+    move  a0, s0
+    jal   F_SETANIM
+    ori   a1, zero, 0x10c
+    b     t_end
+    nop
+t_land:
+    jal   F_ADV
+    move  a0, s0
+    lh    v0, 0x1da(s0)
+    nop
+    slti  v0, v0, T_LAND
+    bnez  v0, t_end
+    move  a0, s0
+    jal   F_RECOVER
+    ori   a1, zero, 0x11
+    b     t_end
+    nop
 """
 CALLS = {**M.CALLS, 0x8013ECEC: "F_ADV", 0x801A78B0: "F_INTEG", 0x8013DC14: "setanim"}     # ela nao usa a escala de tempo do EX2
 OVERRIDES = {0x8002F838: (0x24060009, 0x24060000 | VOICE_START, "fala do comeco")}
@@ -205,7 +421,11 @@ def side_code(side, files):
     d = SIDE_DELTA * side
     base = FREE + d
     syms = {**SYMS, "OLD_DECIDE": OLD_DECIDE + d, "OLD_SPECIALS": OLD_SPECIALS + d, "COMMAND": base}
-    code = base + 4 * len(COMMAND)
+    tensho = base + 4 * len(COMMAND)                        # comando e tabelas do Tenshoukyaku
+    extra = [*TENSHO_COMMAND, *(v << 12 for v in TENSHO_RISE), *TENSHO_DRIFT]
+    syms.update({"T_COMMAND": tensho, "T_RISE": tensho + 4 * len(TENSHO_COMMAND)})
+    syms["T_DRIFT"] = syms["T_RISE"] + 4 * len(TENSHO_RISE)
+    code = tensho + 4 * len(extra)
     words, _ = SP.asm(ASM, code, {**syms, "hazan": code, "reader": code})
     table = code + 4 * len(words)
     routine = table + 4 * 5
@@ -226,7 +446,7 @@ def side_code(side, files):
     labels = {**labels, "table": table, "hazan": routine, "reader": reader}
     kind, rest = divmod(PLAYER + PLAYER_STEP * side + READER_FIELD - READERS, 4)
     need(rest == 0 and kind < 0x10000, "tipo do leitor fora do alcance")
-    return [COMMAND[0] | kind, *COMMAND[1:]] + words + jumps + body, labels, base
+    return [COMMAND[0] | kind, *COMMAND[1:], *extra] + words + jumps + body, labels, base
 
 
 def move_data(files, at):
@@ -248,7 +468,9 @@ def move_data(files, at):
             fix.append((len(out) + 4, A.encode_pose(a["frames"][k], k == 0, a["move"])))
             out += struct.pack("<HBBI", dur, hands, 0, 0)
         out += struct.pack("<II", 0, 0x08000000 | {"stop": 0, "loop": 1}[a["end"]])
-    for pos, pose in fix:
+    pose_at = {}
+    for (pos, pose), key in zip(fix, ((i, k) for i in ANIMS for k in range(len(anims[i]["frames"])))):
+        pose_at[key] = len(out)
         struct.pack_into("<I", out, pos, (at + len(out)) & 0xFFFFFFFF)
         out += pose
     used = [H.used_indices(entries[i]) for i in ANIMS]
@@ -266,7 +488,29 @@ def move_data(files, at):
     rec_bytes[1::32] = bytes([HAZAN_LEVEL]) * len(recs)
     rec_bytes = bytes(rec_bytes)
     sphere_bytes = b"".join(hits[0][H.ATK_OFF + 8 * s:][:8] for s in spheres)
-    return bytes(out), anim_at, entry_at, (rec_map, rec_bytes), (sphere_map, sphere_bytes)
+    return bytes(out), anim_at, entry_at, (rec_map, rec_bytes), (sphere_map, sphere_bytes), pose_at
+
+
+def tensho_words(files, at, pose_at, sphere_map):
+    """(registro de animacao, tres entradas de colisao, [registros de golpe]) do Tenshoukyaku; `at`: posicao das poses do Hazan."""
+    pac = files["ex2_pac"]
+    bank = X.split_sections(pac)[3][0]
+    hands = {i: [h for _d, h in A._ex2_frames(pac, bank, u32(pac, bank + 4 * (i - 0x300)))] for i in ANIMS}
+    need(TENSHO_FRAMES[0][1] == 0 and all(k for _i, k in TENSHO_FRAMES[1:]), "so a primeira pose de uma animacao e absoluta")
+    need(TENSHO["T_LAND"] <= 13, "a queda (0x10C) termina no quadro 13")
+    out = bytearray(struct.pack("<HHI", len(TENSHO_FRAMES) - 1, 0, 0))
+    for i, k in TENSHO_FRAMES:
+        out += struct.pack("<HBBI", 1, hands[i][k], 0, (at + pose_at[i, k]) & 0xFFFFFFFF)
+    out += struct.pack("<II", 0, 0x08000000)
+    entries, records = [], []
+    for n, levels in enumerate(TENSHO_LEVELS):
+        first = TENSHO_REC_FIRST + 2 * n
+        head = [first, first + 1, 0xFF, *(sphere_map[s] for s in TENSHO_SPHERES)]
+        body = b"".join(bytes(w) for w in TENSHO_WINDOWS)
+        entries.append(bytes(head + [0xFF] * (13 - len(head))) + body + b"\xff\xff\xff")
+        for kick, level in zip(TENSHO_KICKS, levels):
+            records.append(kick[:1] + bytes([level]) + kick[2:] + bytes(32 - len(kick)))
+    return bytes(out), entries, records
 
 
 def check_sources(files, at):
@@ -277,10 +521,10 @@ def check_sources(files, at):
         for k in (0, 1):
             used[k] |= H.used_indices(e)[k]
     free = H.free_slots(s6[H.REC_OFF:H.ATK_OFF], 32, used[0], H.filler_record(s6))
-    need(set(REC_SLOTS) <= set(free), "vagas de registro ocupadas")
+    need(set(REC_SLOTS) | set(range(TENSHO_REC_FIRST, TENSHO_REC_FIRST + 6)) <= set(free), "vagas de registro ocupadas")
     spheres = H.free_slots(s6[H.ATK_OFF:H.XBODY_OFF], 8, used[1], bytes(8))
     need(set(range(SPHERE_FIRST, SPHERE_FIRST + 8)) <= set(spheres), "vagas de esfera ocupadas")
-    need(not any(u32(s7, 4 * i) for i in ANIMS), "entradas de colisao ocupadas")
+    need(not any(u32(s7, 4 * i) for i in ANIMS + TENSHO_ANIMS), "entradas de colisao ocupadas")
     for side, ovl in enumerate(files["ovl"]):
         need(align(len(ovl), 2048) == FREE - OVL_BASE, "tamanho do overlay da Chun-Li mudou")
         words = struct.unpack(f"<{len(ovl) // 4}I", ovl[:len(ovl) & ~3])
@@ -289,7 +533,7 @@ def check_sources(files, at):
             jump = (old + d) >> 2 & 0x3FFFFFF
             need([k for k, w in enumerate(words) if w in (old + d, 0x08000000 | jump, 0x0C000000 | jump)] == [slot],
                  "a decisao ou o despacho dela tem outro chamador")
-        need(not any(w & 0xFFFF in (0x1358, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
+        need(not any(w & 0xFFFF in (0x1358, 0x135C, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
 
 
 def kikosho_words(pac, at):
@@ -309,14 +553,28 @@ def build(files):
     for side in (0, 1):
         d, pac = SIDE_DELTA * side, PAC_BASE + SIDE_DELTA * side
         words, labels, base = side_code(side, files)
-        rec0 = align(base + 4 * len(words), 16)
+        labels["end"] = base + 4 * len(words)
+        length = align(8 * len(TENSHO_FRAMES) + 16 + 3 * (13 + 3 * len(TENSHO_WINDOWS) + 3))
+        rec0 = align(labels["end"] + length, 16)
         data = align(rec0 + at["rec0_size"], 16)
         bank = pac + at["bank"]
-        blob, anim_at, entry_at, recs, spheres = move_data(files, (data - bank) & 0xFFFFFFFF)
+        blob, anim_at, entry_at, recs, spheres, pose_at = move_data(files, (data - bank) & 0xFFFFFFFF)
+        record, entries, kicks = tensho_words(files, (data - bank) & 0xFFFFFFFF, pose_at, spheres[0])
+        extra = record + b"".join(entries)
+        extra += bytes(-len(extra) % 4)
+        need(len(extra) == length, "tamanho dos dados do Tenshoukyaku")
+        words = words + list(struct.unpack(f"<{length // 4}I", extra))
         need(data + len(blob) <= pac, f"sem espaco: passa {data + len(blob) - pac} bytes do PAC")
         index = [(pac + at["index"] + 4 * k, (data + anim_at[i] - bank) & 0xFFFFFFFF) for k, i in enumerate(ANIMS)]
-        index += [(pac + at["index"] + 4 * len(ANIMS), 0x08000000), (bank, (rec0 - bank) & 0xFFFFFFFF)]
+        index += [(pac + at["index"] + 4 * (i - ANIM_FIRST_FREE), (labels["end"] - bank) & 0xFFFFFFFF) for i in TENSHO_ANIMS]
+        index += [(pac + at["index"] + 4 * len(ANIMS + TENSHO_ANIMS), 0x08000000), (bank, (rec0 - bank) & 0xFFFFFFFF)]
         index += [(pac + at["sec7"] + 4 * i, (data + entry_at[i] - pac - at["sec7"]) & 0xFFFFFFFF) for i in ANIMS]
+        where = labels["end"] + len(record)
+        for i, entry in zip(TENSHO_ANIMS, entries):
+            index.append((pac + at["sec7"] + 4 * i, (where - pac - at["sec7"]) & 0xFFFFFFFF))
+            where += len(entry)
+        index += [(pac + at["sec6"] + H.REC_OFF + 32 * (TENSHO_REC_FIRST + n) + k, u32(kick, k))
+                  for n, kick in enumerate(kicks) for k in range(0, 16, 4)]
         index += [(pac + p, v) for p, v in kikosho_words(files["pac"], at)]
         rows = [(a, v, u32(files["pac"], a - pac)) for a, v in index]
         rows += [(a + d, v, old + d) for a, v, old in ((E_DECIDE, labels["decide"], OLD_DECIDE),
@@ -374,8 +632,8 @@ def emit_header(files):
         out += [f"    {{0x{a:08X}u, 0x{v:08X}u, 0x{old:08X}u}}," for a, v, old in s["rows"]] + ["};"]
     out += ["#ifdef CHL_BLOCKS   /* so para tools/xc_variant_images.py: comeco e fim de cada trecho de codigo, do lado 1 */",
             f"static const uint32_t chl_code[2][2] = {{{{0x{code['decide']:08X}u, 0x{code['table']:08X}u}}, "
-            f"{{0x{code['hazan']:08X}u, 0x{one['base'] + 4 * len(one['words']):08X}u}}}};",
-            f"static const uint32_t chl_entries[5] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'hazan', 'reader'))}}};",
+            f"{{0x{code['hazan']:08X}u, 0x{code['end']:08X}u}}}};",
+            f"static const uint32_t chl_entries[6] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'tensho', 'hazan', 'reader'))}}};",
             "#endif"]
     return "\n".join(out) + "\n"
 

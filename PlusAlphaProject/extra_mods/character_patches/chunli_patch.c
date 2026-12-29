@@ -1,5 +1,6 @@
 /* Chun-Li ("explusalpha.patch.chunli", Character Patches, offline Versus only): her super Hazan Tenshokyaku (214214+K) from
- * Street Fighter EX2 Plus. docs/PATCHES.md has the move; tools/chunli_patch_recipe.py, what is written and where.
+ * Street Fighter EX2 Plus, and the special Tenshokyaku (charge down, up+K) from the Alpha series, made with the super's
+ * poses. docs/PATCHES.md has the moves; tools/chunli_patch_recipe.py, what is written and where.
  *
  * The routine and the command are words of the recipe. The three animations and what they hit come from the player's own EX2
  * disc (the "ex2-disc" resource); without it she stays as she is. Everything is written once per load, right after her
@@ -7,8 +8,8 @@
  * checked first: with any byte that is neither the game's nor ours, nothing is written. No state is kept here, so
  * savestates carry the move in RAM. The last hit of her Kiko-Sho also changes, so that the Hazan connects after it.
  *
- * Her Command List gets the move too, on the side that has it: the game draws the list from data, so the plugin serves a
- * copy of her list with one more line, below the stack of the function that draws it (command_list.c explains the place). */
+ * Her Command List gets both moves too, on the side that has them: the game draws the list from data, so the plugin serves a
+ * copy of her list with two more lines, below the stack of the function that draws it (command_list.c explains the place). */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "character_patches.h"
@@ -124,13 +125,14 @@ static void put_word(uint8_t* p, uint32_t v) {
 }
 
 static void chunli_list(struct CPUState* cpu, uint32_t address) {
-    /* red line (super), 214 214 + K; the row ends with the pointer to the name */
-    static const uint8_t row[12] = {1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-    static const char name[] = "Hazan-Tensho-Kyaku";
+    /* the special goes before her supers (red lines) and the super after them; a row ends with the pointer to the name */
+    static const uint8_t special[12] = {0, 0x0F, 0x27, 0x0E, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};    /* charge 2, 8 + K */
+    static const uint8_t super[12] = {1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};      /* 214 214 + K */
+    static const char special_name[] = "Tensho-Kyaku", super_name[] = "Hazan-Tensho-Kyaku";
     const uint32_t offset = cpu->gpr[2], side = offset / CP_FIGHTER_STEP;
     const uint32_t base = (cpu->gpr[29] - CHL_STACK_SKIP - CHL_LIST_ROOM) & ~15u;
     uint8_t image[CHL_LIST_ROOM];
-    uint32_t n = 0, at = CHL_LIST_FIRST;
+    uint32_t n = 0, at = CHL_LIST_FIRST, special_at = 0;
     (void)address;
     if (offset % CP_FIGHTER_STEP || side >= 2 || cpu->gpr[3] != 4u * CHL_ID || psx_mod_read_byte(CP_MODE) != 1u) return;
     const uint32_t* entry = (side ? chl_patches_side2 : chl_patches_side1)[CHL_PATCHES - CHL_ENTRY_ROWS];
@@ -139,15 +141,23 @@ static void chunli_list(struct CPUState* cpu, uint32_t address) {
     const uint32_t list = psx_mod_read_word(CHL_LISTS + 4u * CHL_ID);
     memset(image, 0, sizeof(image));
     put_word(image, base + CHL_LIST_FIRST);
-    for (; n < CHL_LIST_ROWS && psx_mod_read_byte(list + 16u * n) != 0xFFu; ++n, at += 16)
+    for (; n < CHL_LIST_ROWS && psx_mod_read_byte(list + 16u * n) != 0xFFu; ++n, at += 16) {
+        if (!special_at && psx_mod_read_byte(list + 16u * n) == 1u) {
+            memcpy(image + at, special, sizeof(special));
+            special_at = at;
+            at += 16;
+        }
         for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));
-    if (n == CHL_LIST_ROWS) return;
-    memcpy(image + at, row, sizeof(row));
+    }
+    if (n == CHL_LIST_ROWS || !special_at) return;
+    memcpy(image + at, super, sizeof(super));
     put_word(image + at + 12, base + at + 32);
+    put_word(image + special_at + 12, base + at + 32 + (uint32_t)sizeof(super_name));
     at += 16;
     for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));     /* the end row */
-    memcpy(image + at + 16, name, sizeof(name));
-    if (!psx_mod_host_write_ram(base, image, at + 16 + (uint32_t)sizeof(name))) return;
+    memcpy(image + at + 16, super_name, sizeof(super_name));
+    memcpy(image + at + 16 + sizeof(super_name), special_name, sizeof(special_name));
+    if (!psx_mod_host_write_ram(base, image, at + 16 + (uint32_t)(sizeof(super_name) + sizeof(special_name)))) return;
     cpu->gpr[3] = base - CHL_LISTS;
     psx_mod_counter_add("patch.chunli_list", 1);
 }

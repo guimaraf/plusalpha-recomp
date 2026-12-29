@@ -1,5 +1,5 @@
 """Patch da Chun-Li (tools/chunli_patch_recipe.py e extra_mods/character_patches/chunli_patch.c): a decisao nova no simulador com a
-permissao real do executavel, a rotina do Hazan Tenshokyaku comparada com a do EX2, as animacoes lidas de volta pelo formato do
+permissao real do executavel, a rotina do Hazan Tenshokyaku comparada com a do EX2, a do Tenshoukyaku quadro a quadro, as animacoes lidas de volta pelo formato do
 alpha e o plugin em C comparado byte a byte com a receita. Precisa dos dois discos; a parte em C, de gcc."""
 import random
 import shutil
@@ -97,9 +97,9 @@ class ChunliPatch(unittest.TestCase):
         for side in (0, 1):
             ram = self.patched(side)
             bank = 0x4E800 + R.SIDE_DELTA * side + self.at["bank"]
-            for k in range(0x31):                                   # as dela continuam iguais; a sentinela mudou de lugar
+            for k in range(0x34):                                   # as dela continuam iguais; a sentinela mudou de lugar
                 self.assertNotEqual(R.u32(ram, bank + 4 * k), 0x08000000)
-            self.assertEqual(R.u32(ram, bank + 4 * 0x31), 0x08000000)
+            self.assertEqual(R.u32(ram, bank + 4 * 0x34), 0x08000000)
             got = {a["id"]: a for a in self.decode(ram, bank)}
             stock = {a["id"]: a for a in R.F.decode_anims(FILES["pac"])}
             for i in range(0x300, 0x32E):
@@ -107,11 +107,16 @@ class ChunliPatch(unittest.TestCase):
             for i in R.ANIMS:
                 self.assertEqual([(f["pos"], f["rot"]) for f in got[i]["frames"]], [(f["pos"], f["rot"]) for f in want[i]["frames"]])
                 self.assertEqual(got[i]["end"], want[i]["end"])
+            # o Tenshoukyaku: as poses do Hazan que a receita cita, nos tres ids
+            rots = [want[i]["frames"][k]["rot"] for i, k in R.TENSHO_FRAMES]
+            self.assertEqual([f["rot"] for f in got[0x331]["frames"]], rots)
+            self.assertEqual(got[0x331]["end"], "stop")
+            self.assertEqual([got[i]["same"] for i in R.TENSHO_ANIMS], [None, 0x331, 0x331])
 
     @staticmethod
     def decode(ram, bank):
         out, seen = [], {}
-        for k in range(0x31):
+        for k in range(0x34):
             off = R.u32(ram, bank + 4 * k)
             if off in seen:
                 out.append({"id": 0x300 + k, "same": seen[off]})
@@ -139,16 +144,36 @@ class ChunliPatch(unittest.TestCase):
             self.assertTrue(spheres and all(240 <= s < 248 for s in spheres))
             self.assertFalse(body)
 
+    def test_the_new_special_hits_exactly_twice(self):
+        for side in (0, 1):
+            ram = self.patched(side)
+            pac = 0x4E800 + R.SIDE_DELTA * side
+            sec7, recs = pac + self.at["sec7"], pac + self.at["sec6"] + R.H.REC_OFF
+            seen = []
+            for n, i in enumerate(R.TENSHO_ANIMS):
+                at = (sec7 + R.u32(ram, sec7 + 4 * i)) & 0xFFFFFFFF
+                entry = bytes(ram[at:at + R.H.entry_length(ram, at)])
+                first, windows = entry[:3], entry[13:entry.index(0xFF, 13)]
+                self.assertEqual(len(windows), 6)                       # dois chutes, um registro cada
+                self.assertEqual([windows[2] >> 6, windows[5] >> 6], [0, 1])
+                self.assertLess(windows[0] + windows[1], windows[3])
+                used = [bytes(ram[recs + 32 * k:recs + 32 * k + 32]) for k in first[:2]]
+                self.assertNotEqual(used[0][4] & 15, used[1][4] & 15)   # grupos diferentes: cada um acerta uma vez
+                self.assertEqual(tuple(u[1] for u in used), R.TENSHO_LEVELS[n])
+                seen += list(first[:2])
+            self.assertEqual(len(set(seen)), 6)
+
     def test_only_the_last_hit_of_her_kikosho_changes(self):
         for side in (0, 1):
             before, after = self.ram(side), self.patched(side)
             lo = 0x4E800 + R.SIDE_DELTA * side + self.at["sec6"] + R.H.REC_OFF
             changed = {i for i in range(256 * 32) if before[lo + i] != after[lo + i]}
-            self.assertEqual({i for i in changed if i < 240 * 32}, {32 * 61 + k for k in R.KIKOSHO})
+            self.assertEqual({i for i in changed if i < 240 * 32 or i >= 250 * 32}, {32 * 61 + k for k in R.KIKOSHO})
             self.assertEqual({after[lo + 32 * r + 1] for r in R.REC_SLOTS}, {R.HAZAN_LEVEL})
 
     # --- decisao de comando
-    def decide(self, side=0, match=1, **fields):
+    def decide(self, side=0, match=6, **fields):
+        """`match`: o estado cujo comando saiu (6 = Hazan, 7 = Tenshoukyaku, 0 = nenhum). Devolve (chamadas, estado)."""
         d = R.SIDE_DELTA * side
         sim = ExeSim()
         ram = self.patched(side)
@@ -157,12 +182,16 @@ class ChunliPatch(unittest.TestCase):
         sim.load(0x8015D718, FILES["exe"][0x800 + 0x8015D718 - EXE_LOAD:0x800 + 0x8015D8F0 - EXE_LOAD])
         calls = []
         E = R.M.EXE
-        sim.stubs[E["F_MATCH"]] = lambda s: calls.append(("match", s.r[5] - PLAYER, s.r[6], s.rd(s.r[29] + 0x10, 4))) or match
+        sim.stubs[E["F_MATCH"]] = lambda s: calls.append(("match", s.r[5] - PLAYER, s.r[6], s.rd(s.r[29] + 0x10, 4))) or int(match == s.rd(s.r[29] + 0x10, 4))
         sim.stubs[E["F_SETMODE"]] = lambda s: calls.append(("mode", s.r[5])) or 0
         sim.stubs[R.OLD_DECIDE + d] = lambda s: calls.append(("stock", s.r[4])) or 0
         for name, (offset, size) in {"flags": (0x70, 2), "mode": (0x1512, 1), "air": (0x1513, 1), "bar": (0x1515, 1),
                                      "state": (0x1517, 1), "cancel": (0x1521, 1)}.items():
             sim.poke(PLAYER + offset, size, fields.get(name, 0))
+        other = PLAYER + R.PLAYER_STEP
+        sim.poke(PLAYER + 0x68, 4, other)
+        sim.poke(other + 0x1514, 1, fields.get("life", 200))
+        sim.poke(0x801D39C4, 2, 1)
         sim.r[4], sim.r[16] = PLAYER, 0x1234
         pc = R.u32(ram, lo + 4)
         sim.r[29], sim.r[31] = SP, END
@@ -174,7 +203,14 @@ class ChunliPatch(unittest.TestCase):
             pc = sim.step(pc)
         self.assertEqual((sim.r[16], sim.r[29], pc), (0x1234, SP, END))
         self.assertEqual(calls[0], ("match", 0x1358, 0x80049800 + d, 6))
-        return calls[1:], sim.rd(PLAYER + 0x1517, 1)
+        self.after = {"bar": sim.rd(PLAYER + 0x1515, 1), "flags": sim.rd(PLAYER + 0x70, 2), "cancel": sim.rd(PLAYER + 0x1521, 1)}
+        rest = calls[1:]
+        if len(calls) > 1 and calls[1][0] == "match":               # o da carga, lido sempre que o Hazan nao sai
+            self.assertEqual(calls[1], ("match", 0x135C, 0x80049814 + d, 7))
+            rest = calls[2:]
+        else:
+            self.assertEqual(sim.rd(PLAYER + 0x1517, 1), 6)
+        return rest, sim.rd(PLAYER + 0x1517, 1)
 
     def test_the_command_starts_the_move_only_on_the_ground_and_with_a_bar(self):
         stock = ([("stock", PLAYER)], 0)
@@ -193,6 +229,73 @@ class ChunliPatch(unittest.TestCase):
         self.assertFalse(fires(mode=0x13, state=3, flags=0, cancel=0x10))            # especial no vazio
         self.assertFalse(fires(mode=0x13, state=6, flags=0x4000, cancel=0x10))       # nele mesmo
         self.assertFalse(fires(mode=0x1C))                          # apanhando
+
+    def test_the_special_needs_no_bar_and_cancels_only_her_normals(self):
+        go, stock = ([("mode", 0x13)], 7), ([("stock", PLAYER)], 0)
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, match=7), go)
+            self.assertEqual(self.after["bar"], R.TENSHO["T_BAR"])
+            self.assertEqual(self.decide(side, match=7, bar=0x95), go)
+            self.assertEqual(self.after["bar"], 0x96)
+            self.assertEqual(self.decide(side, match=7, bar=0x10, life=0xFF), go)        # adversario ja vencido: sem barra
+            self.assertEqual(self.after["bar"], 0x10)
+            self.assertEqual(self.decide(side, match=7, air=3), stock)
+        self.assertEqual(self.decide(match=7, mode=0x12, cancel=6), go)     # os normais que ja ligam nos especiais dela
+        self.assertEqual(self.decide(match=7, mode=0x12, cancel=7), stock)
+        for state in (1, 3, 4, 6, 7):                               # nem de especial nem de super
+            self.assertNotIn(("mode", 0x13), self.decide(match=7, mode=0x13, state=state, flags=0x4000, cancel=0xA)[0])
+
+    def test_nothing_cancels_the_special(self):
+        for air in (0, 3):
+            calls, state = self.decide(match=6, bar=0x96, mode=0x13, state=7, flags=0x4018, cancel=0x90, air=air)
+            self.assertEqual((calls, state), ([("stock", PLAYER)], 7))
+            self.assertEqual((self.after["flags"], self.after["cancel"]), (0x18, 0x10))  # as decisoes dela tambem ja nao veem a marca
+        self.decide(match=0, mode=0x13, state=4, flags=0x4018, cancel=0x90)
+        self.assertEqual((self.after["flags"], self.after["cancel"]), (0x4018, 0x90))    # os outros golpes ficam como sao
+
+    def test_the_special_goes_up_kicks_and_comes_down(self):
+        E = R.M.EXE
+        for side in (0, 1):
+            heights = []
+            for strength in range(3):
+                sim, log = ExeSim(), []
+                lo = 0x43000 + R.SIDE_DELTA * side
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                y = [0, 0]
+                rd32 = lambda o: s32(sim.rd(PLAYER + o, 4))
+
+                def integ(s):
+                    y[0] += rd32(0x2C)
+                    sim.poke(PLAYER + 0x2C, 4, (rd32(0x2C) + rd32(0x38)) & 0xFFFFFFFF)
+                    y[1] = max(y)
+                    return 0
+
+                def landed(s):
+                    if rd32(0x2C) > 0 or y[0] > 0:
+                        return 0
+                    sim.poke(PLAYER + 0x1513, 1, 0)
+                    return 1
+
+                def anim(s):
+                    log.append(s.r[5])
+                    sim.poke(PLAYER + 0x1DA, 2, 0)
+                    return 0
+                stubs = {"F_INTEG": integ, "F_LANDBONE": landed, "F_SETANIM": anim, "F_RECOVER": lambda s: log.append("fim") or 0,
+                         "F_ADV": lambda s: sim.poke(PLAYER + 0x1DA, 2, sim.rd(PLAYER + 0x1DA, 2) + 1) or 0}
+                for name in ("F_ZERO", "F_POS", "F_TURN", "F_VEL", "F_VOICE"):
+                    stubs[name] = lambda s: 0
+                for name, f in stubs.items():
+                    sim.stubs[E[name]] = f
+                sim.poke(PLAYER + 0x1518, 1, strength)
+                frames = 0
+                while "fim" not in log and frames < 200:
+                    sim.r[4] = PLAYER
+                    sim.run(self.sides[side]["labels"]["tensho"])
+                    frames += 1
+                self.assertEqual(log, [0x331 + strength, 0x10C, "fim"])
+                self.assertEqual(sim.rd(PLAYER + 0x151A, 1), R.TENSHO["T_INV"])
+                heights.append(y[1])
+            self.assertEqual(heights, sorted(set(heights)))             # cada forca sobe mais
 
     # --- leitor do comando: EX2 x traducao, com o combinador real de cada executavel
     def reader(self, ex2, side, frames):
@@ -344,7 +447,9 @@ class ChunliPatch(unittest.TestCase):
                 self.assertEqual(counts[4], 1)
                 rows = self.read_list(after, counts[5])
                 before = self.read_list(stock, R.u32(stock, (0x801B7CCC + 4 * 0x0E) & 0x1FFFFF))
-                self.assertEqual(rows[:-1], before)
+                special = (0, [0x0F, 0x27, 0x0E, 5, 1], "Tensho-Kyaku")
+                self.assertEqual([q for q in rows[:-1] if q != special], before)
+                self.assertEqual(rows[rows.index(special) + 1][2], "Kiko-Sho")
                 self.assertEqual(rows[-1], (1, [6, 6, 5, 1], "Hazan-Tensho-Kyaku"))
                 self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][4], 0)
 

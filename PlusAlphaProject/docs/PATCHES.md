@@ -6,6 +6,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 |---|---|---|
 | Pullum | Drill Purrus do chão (236 + chute) | aprovado no teste manual em 2026-12-28 |
 | Chun-Li | super novo: Hazan Tenshokyaku (214214 + chute), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Chun-Li | especial novo: Tenshoukyaku (carrega baixo, cima + chute), da série Alpha | aprovado no teste manual em 2026-12-29 |
 
 ## Pullum: Drill Purrus
 
@@ -133,7 +134,7 @@ Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Est
 | Hazan | Kikosho ou Senretsu | não: ela está no ar desde o primeiro acerto |
 | Hazan sem barra | - | sai o Hienshu, como no jogo original |
 
-**Ajuste do Kikosho (2026-12-29, pedido do usuário):** o Hazan saía depois do Kikosho, mas não acertava, porque o último acerto jogava o adversário longe. O registro 61 é igual no EX2, onde o link também não acerta com folga. No patch, o byte 0 (reação) vai de `0x14` para `0x0E`, o 3 (força) de `0xC9` para `0xA9` e o 5 (subida) de `6` para `7`. Medido na build, os 6 acertos pegam a 120 e a 300 de distância, com o Hazan começado até cerca de 22 quadros depois do último acerto (antes, cerca de 5). O dano do Kikosho sozinho não muda (61).
+**Ajuste do Kikosho (2026-12-29, pedido do usuário):** o Hazan saía depois do Kikosho, mas não acertava, porque o último acerto jogava o adversário longe. O registro 61 é igual no EX2, onde o link também não acerta com folga. No patch, o byte 0 (reação) vai de `0x14` para `0x0E`, o 3 (força) de `0xC9` para `0xA9` e o 5 (subida) de `6` para `7`. Medido na build, os 6 acertos pegam a 120 e a 300 de distância, com o Hazan começado até cerca de 22 quadros depois do último acerto (antes, cerca de 5). Contra a Chun-Li, que fica menos tempo no ar que o Ryu, a janela é cerca de 6 quadros menor. O dano do Kikosho sozinho não muda (61).
 
 ### Como foi feito
 
@@ -149,11 +150,42 @@ Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Est
   - Como chamar: o tipo da tabela de comando é um índice de `0x801B30F0`. O ponteiro da rotina nova fica no campo `+0x1360` da lutadora (contador que ela não usa), e o tipo é o índice que cai nele.
   - **Para os próximos golpes do EX2:** confira o tipo da tabela de comando antes de trocar pela do α.
 - **Entrada:** só duas palavras do overlay dela mudam, as entradas 1 (decisão) e 2 (despacho dos especiais). A decisão nova lê o 214214 + chute em todos os quadros e, se ele não sair, segue para a original.
-- **Memória:** 10.064 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`). Sobram 10.416.
+- **Memória:** 11.280 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`), com o Tenshoukyaku. Sobram 9.200.
 - **Animações `0x32E` a `0x330`:** têm os ids do EX2. O índice dela terminava na `0x32D`; para ele crescer, o registro da `0x300` foi copiado para a folga.
 - **Poses abaixo do banco:** o deslocamento fica negativo e tem o bit 27 ligado. Isso é aceito, porque o jogo só encerra a animação com os valores exatos `0x08000000`, `0x08000001` e `0x08000002` (`0x80116224`).
 - **Registros e esferas:** vagas 240 a 243 e 240 a 247 da seção 6.
 - **Guardas:** se alguma palavra trocada, vaga ou registro não for o do jogo nem o do patch, nada é escrito e conta `patch.chunli_guard`. A folga entre o overlay e o PAC não é conferida: nada do jogo a usa, e ela pode ter restos de outra carga. Os outros contadores são `patch.chunli_applied`, `patch.chunli_no_disc` e `patch.chunli_build_failed`.
+
+## Chun-Li: Tenshoukyaku
+
+Pedido do usuário em 2026-12-29: ela não tinha antiaéreo. É o golpe da série Alpha, com uma pernada só. Entra e sai com o mesmo liga e desliga do Hazan.
+
+- **Comando:** carrega baixo por cerca de 49 quadros e depois cima + chute, no chão, sem gastar barra. É o mesmo leitor de carga do Flash Kick do Guile (tipo 3, contador `+0x135C`).
+- **Acertos:** dois, sempre: a perna que sobe do chão e a segunda no ar.
+- **Cancelar:** nada o cancela, nem na queda (pedido do usuário). A decisão dela apaga a marca de acerto (`+0x70 & 0x4000` e `+0x1521 & 0x80`) antes de ler os comandos.
+- **Invencível** no começo da subida: valor 9 em `+0x151A` e `+0x151C`; o Flash Kick usa 7.
+- **Barra:** dá 5, como a do Lightning Kick dela.
+
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200):
+
+| Medida | Fraco | Médio | Forte |
+|---|---|---|---|
+| Primeiro acerto (quadros depois do começo) | 6 | 6 | 6 |
+| Altura da subida | 306 | 366 | 431, com a cabeça na barra de vida |
+| Livre no vazio (quadros depois do começo) | 53 | 56 | 60 |
+| Dano, a 90, 130 e 170 de distância | 19 | 24 | 28 |
+
+- **Altura:** a primeira versão subia 182, 240 e 306. O usuário pediu para ela subir mais, para ser punida sempre que errar: o fraco sobe agora o que o forte subia (2026-12-29).
+- **Antiaéreo:** ganhou os pulos testados do Ryu com chute forte caindo de frente, com os dois acertos e sem ela apanhar. Se o Ryu passa por cima da cabeça dela, erra.
+- **Defendido agachado (médio):** um contato, 2 de dano; ela só fica livre 58 quadros depois do começo.
+- **Links:** sai depois de LP, LK, MP e MK agachados, durante a carga (32 a 42 no total, com o forte).
+- **Depois dele:** o adversário cai deitado, e os supers, os normais e o Hienshu não o alcançam no ar.
+
+**Como foi feito** (`tensho` em `tools/chunli_patch_recipe.py`):
+
+- O golpe não vem de disco nenhum: a rotina é nova, com a estrutura do Flash Kick do alpha (`0x80044D98`), e as poses são as do Hazan, sem cópia. Por isso ele ocupa só 1.216 bytes.
+- As animações `0x331` a `0x333` (fraco, médio e forte) dividem um registro só, com 44 quadros. Cada uma tem a sua entrada de colisão e dois registros de golpe, nas vagas 244 a 249.
+- Para mudar os números: `TENSHO_RISE` (altura), `TENSHO_DRIFT` (avanço), `TENSHO_LEVELS` (dano) e `TENSHO` (invencibilidade, gravidade, queda). `T_LAND` não passa de 13, porque a animação da queda acaba nesse quadro e ela ficaria presa.
 
 ## Outro lutador
 

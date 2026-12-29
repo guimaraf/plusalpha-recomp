@@ -612,7 +612,7 @@ def chunli_window(disc, side, H):
     copy, data = h[f"CHL_REC0_SIDE{n}"], h[f"CHL_DATA_SIDE{n}"]
     end = base + 4 * len(words)
     code = [(lo + d, hi + d) for lo, hi in h["chl_code"]]
-    segments = [(lo, hi, CODE) for lo, hi in code] + [(base, code[0][0], DATA), (code[0][1], code[1][0], DATA)]
+    segments = [(lo, hi, CODE) for lo, hi in code] + [(base, code[0][0], DATA), (code[0][1], code[1][0], DATA), (code[1][1], end, DATA)]
     runtime = [(end, data + h["CHL_DATA_BYTES"])]           # com o alinhamento entre os blocos
     win = Window(side, stock_window_bytes(disc, "CHUNLI", side), segments + [(lo, hi, RUNTIME) for lo, hi in runtime])
     need(win.stock_end <= base and end <= copy and data + h["CHL_DATA_BYTES"] <= PAC_BASE[side], "bloco da Chun-Li invalido")
