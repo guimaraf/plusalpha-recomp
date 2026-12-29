@@ -1,4 +1,4 @@
-"""Testes de tools/ex2_texture_recipe.py e tools/model_view2/ex2_texture.py: a textura propria do Sagat, do Hayate e do Blanka.
+"""Testes de tools/ex2_texture_recipe.py e tools/model_view2/ex2_texture.py: a textura propria do Sagat, do Hayate, do Blanka e do Kairi.
 
 As partes puras usam dados sinteticos. As conferencias com o disco do EX2 (e, para o reimport, com os PNGs do dono em
 local/<lutador>_texture, fora do Git) sao puladas sem eles."""
@@ -140,7 +140,7 @@ class Pure(unittest.TestCase):
 
 
 class Real:
-    """O que vale para os tres; `name`, `area` (texels cobertos) e `palettes` (as do modelo) vem de cada classe."""
+    """O que vale para todos; `name`, `area` (texels cobertos) e `palettes` (as do modelo) vem de cada classe."""
     @classmethod
     def setUpClass(cls):
         cls.f = R.FIGHTERS[cls.name]
@@ -176,12 +176,12 @@ class Real:
             self.assertEqual(tim[:TX.CLUT_AT], out[:TX.CLUT_AT])
             changed = [(x, y) for y in range(256) for x in range(256) if TX.get_texel(page0, x, y) != TX.get_texel(page1, x, y)]
             self.assertTrue(changed)
-            area = set(self.first) | (set(R.margin(self.first)) if self.f.single else set())
+            area = set(self.first) | (set(R.margin(self.first)) if self.f.pad else set())
             self.assertTrue(all(xy in area for xy in changed))                    # fora dos poligonos: identico ao original
             if self.f.single:                                                           # uma borda sai igual em qualquer paleta
                 self.assertEqual(len({pal1[16 * p + 1:16 * p + 16] for p in range(self.palettes) if p not in self.f.original}), 1)
             else:
-                for i in range(80):
+                for i in range(16 * self.palettes):
                     self.assertEqual(pal0[i] & 0x8000, pal1[i] & 0x8000)                # o bit STP e o original
             self.assertTrue(all(len(c) == 16 for c in self.edits["roupas"][k]["paletas"].values()))
             for (x, y), covers in self.every.items():
@@ -331,6 +331,18 @@ class Blanka(Real, unittest.TestCase):
             diff = [(x, y) for y in range(64) for x in range(64) if face[y][x] != TX.get_texel(out, x, y)]
             self.assertTrue(diff)
             self.assertTrue(all(16 <= y < 32 for _x, y in diff), (k, diff[:3], diff[-3:]))      # so a faixa dos olhos
+
+
+@unittest.skipUnless(HAVE_DISCS, "precisa de disc-a e disc-ex2")
+class Kairi(Real, unittest.TestCase):
+    name, area, palettes = "kairi", 26417, 6
+
+    def test_fringe_and_trouser_hem_keep_the_ex2_cutouts(self):
+        for k in range(3):
+            out = TX.apply_edits(self.stock["tims"][k], self.edits, k)[0]
+            page, pals = TX.page_of(out), struct.unpack_from("<256H", out, TX.CLUT_AT)
+            clear = Counter(p for t, p in self.first.items() if pals[16 * p + TX.get_texel(page, *t)] == 0)
+            self.assertEqual(clear, {1: 327, 4: 53})
 
 
 if __name__ == "__main__":

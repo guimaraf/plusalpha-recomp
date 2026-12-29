@@ -32,7 +32,7 @@ def tmp():
 
 @unittest.skipUnless(shutil.which("gcc") and HAVE_DISCS, "precisa de gcc e dos discos")
 class PairParity(unittest.TestCase):
-    def check(self, ex2_id, slot, painted=True):
+    def check(self, ex2_id, slot):
         exe_a, exe_e = T.read_disc(T.DISC_A, T.EXE_A), T.read_disc(T.DISC_E, T.EXE_E)
         slot_pac = T.read_disc(T.DISC_A, f"PL/P{slot:02X}.PAC")
         ex2_pac = T.read_disc(T.DISC_E, X.pac_path(ex2_id))
@@ -48,7 +48,7 @@ class PairParity(unittest.TestCase):
                                     overlay=overlay)
                 (d / f"{c}.pac").write_bytes(pac)
                 tex, tinfo = T.build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, c, common=common, overlay=overlay)
-                self.assertEqual(tinfo["textura"], "aplicada" if painted else None)
+                self.assertEqual(tinfo["textura"], "aplicada")
                 (d / f"{c}.tex").write_bytes(tex)
                 (d / f"{c}.poses").write_bytes(b"".join(info["poses"]))
                 (d / f"{c}.redir").write_bytes(b"".join(struct.pack("<HH", a, b) for a, b in info["redirects"].items()))
@@ -59,7 +59,7 @@ class PairParity(unittest.TestCase):
                                   f"{slot:X}"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertEqual(out.stdout.count(" pac 0 poses 0 desvios 0 "), 3, out.stdout)
-        for c in range(3 if painted else 0):
+        for c in range(3):
             self.assertIn(f"textura {c} aplicada 1 diferencas 0 adulterada_recusada 1", out.stdout)
         return out.stdout, info
 
@@ -95,7 +95,7 @@ class PairParity(unittest.TestCase):
             self.assertEqual([(i, shown.get(i)) for _, i in cited], [(i, e) for e, i in cited])
 
     def test_kairi_on_his_own_slot(self):
-        out, info = self.check(0x00, 0x00, painted=False)
+        out, info = self.check(0x00, 0x00)
         self.assertFalse(info["arvore_propria"])
         self.assertEqual((info["redirects"], sorted(info["golpes"]["registros_arremesso"])), ({}, list(range(0x14))))
         shown = dict((int(a, 16), int(b, 16)) for a, b in re.findall(r"^id (\w+)=(\w+)$", out, re.M))

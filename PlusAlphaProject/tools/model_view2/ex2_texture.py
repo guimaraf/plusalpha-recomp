@@ -25,6 +25,7 @@ EDITS = {                    # (lutador do EX2, slot do alpha) -> arquivo de dif
     (0x16, 0x0C): HERE.parent / "sagat_texture_edits.json",
     (0x1E, 0x01): HERE.parent / "hayate_texture_edits.json",
     (0x10, 0x08): HERE.parent / "blanka_texture_edits.json",
+    (0x00, 0x00): HERE.parent / "kairi_texture_edits.json",
 }
 FORMAT = 1
 CLUT_AT = 20                 # primeira paleta da TIM do slot (cabecalho de 8 bytes + bloco CLUT de 12 + 512)

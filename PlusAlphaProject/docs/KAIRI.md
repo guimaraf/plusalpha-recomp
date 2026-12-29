@@ -1,8 +1,8 @@
 # Kairi do EX2 no EX Plus Alpha
 
 > **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos; ajustes, resistência e tela do
-> Kyouja-Renbu aprovados pelo dono do projeto. **Faltam** duas artes dele: o rosto 48x30 da seleção (hoje é a miniatura do EX2) e as
-> texturas do modelo.
+> Kyouja-Renbu aprovados pelo dono do projeto. O rosto da seleção e as texturas das três roupas, artes dele, entraram no mesmo dia e
+> foram aprovadas por ele.
 
 Quarto lutador importado do Street Fighter EX2 Plus (id `0x00`). Entra na própria célula do **Kairi** (`0x00`), segurando Select,
 só no Versus offline e com o disco do EX2 do jogador (recurso `ex2-disc`). O Kairi normal não muda.
@@ -11,7 +11,7 @@ O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e e
 [ROTEIRO_PROXIMO_LUTADOR_EX2.md](ROTEIRO_PROXIMO_LUTADOR_EX2.md). Aqui fica só o que é dele.
 
 Na seleção, na barra de vida e na folha de golpes ele aparece como **Kairi X2** (pedido do usuário em 2026-12-29), para não se confundir com o
-Kairi do jogo. O rosto ainda é a miniatura do EX2, até a arte do dono.
+Kairi do jogo. O rosto da seleção é arte do dono.
 
 ## Golpes e comandos
 
@@ -84,6 +84,16 @@ Nenhum nível 3 passa de 65% da vida. Por isso os registros 6 e 7 da aura usam n
   `PLTEX/KAO_00.DP`, guarda num canto vazio o quadro 32x32 da página comum do EX2 (`MOG16/GEF2.D`) e põe as 32 paletas nas linhas
   96 a 127.
 
+## Textura do corpo
+
+As três roupas foram repintadas pelo dono (2026-12-29) e passam por `tools/ex2_texture_recipe.py` (lutador `kairi`), no modo por paleta: cada
+uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textura antes da folha de efeitos.
+
+- **Recortes:** os PNGs vieram sem transparência e com as 16 cores ocupadas. Os 380 texels que o EX2 deixa transparentes (327 nas pontas da franja,
+  53 na barra rasgada da calça) continuam transparentes (`cutout`); sem isso a franja viraria uma faixa inteira.
+- **Cabelo da roupa 3:** no EX2 é preto; na arte do dono é branco, como nas outras.
+- **Contadores:** `kairi.texture_applied` (uma vez por roupa montada); `kairi.texture_guard_fail` deve ficar ausente.
+
 ## Vozes
 
 - Banco e falas do EX2 (`PLSND/P00S.PAC`). O cabeçalho de três programas tem `0x1020` bytes, o mesmo dos maiores bancos do alpha.
@@ -147,7 +157,8 @@ Para pegar o autor, abra o jogo com `PSX_EXIT_HALT=1` (ele para em vez de fechar
 
 | Arquivo | Papel |
 |---|---|
-| `extra_mods/extra_characters/kairi/kairi_model.c` | modelo, folha de efeitos |
+| `extra_mods/extra_characters/kairi/kairi_model.c` | modelo, textura, folha de efeitos |
+| `kairi_texture_recipe.h` | textura do corpo (gerado por `tools/ex2_texture_recipe.py` a partir de `tools/kairi_texture_edits.json`) |
 | `kairi_moves.c`, `kairi_moves_recipe.h` | golpes (cabeçalho gerado por `tools/kairi_moves_recipe.py`) |
 | `kairi_ball_shock.h` | o estouro dele contra as magias do outro lado |
 | `kairi_voice.c` | vozes, fala de vitória e o corte da voz em laço |
@@ -156,6 +167,7 @@ Para pegar o autor, abra o jogo com `PSX_EXIT_HALT=1` (ele para em vez de fechar
 
 ```
 python tools/kairi_moves_recipe.py check
-python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_kairi_ball_shock tools.tests.test_ex2_pair_parity tools.tests.test_xc_variant_images
+python tools/ex2_texture_recipe.py check kairi
+python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_kairi_ball_shock tools.tests.test_ex2_pair_parity tools.tests.test_ex2_texture_recipe tools.tests.test_xc_variant_images
 python tools/xc_probe.py --build-dir <build> --p1 00K --p2 0C --out <pasta> --script <roteiro.json> --mosaic
 ```

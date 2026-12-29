@@ -7,6 +7,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "kairi.h"
+#include "kairi_texture_recipe.h"
 #include "../ex2/ex2_side.h"
 
 #include <stdint.h>
@@ -68,8 +69,10 @@ static int kairi_slot_pac(const uint8_t** data, uint32_t* size) {
 #define KA_KAO_IMAGE     0x4000u
 #define KA_KAO_PALETTES  0xA600u
 
+/* Before it, the owner's repaint over the EX2 page of the body (tools/ex2_texture_recipe.py). */
 static void kairi_finish(Ex2Pac* pac, uint32_t costume) {
-    (void)costume;
+    psx_mod_counter_add(ex2_texture_apply(pac->data, pac->size, costume, &kairi_texture) ? "kairi.texture_applied"
+                                                                                         : "kairi.texture_guard_fail", 1);
     Ex2Disc disc;
     const uint8_t *kao, *common;
     uint32_t kao_size, common_size, at;

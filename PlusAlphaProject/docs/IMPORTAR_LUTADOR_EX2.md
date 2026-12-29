@@ -653,7 +653,7 @@ python tools/ex2_texture_recipe.py preview sagat <pasta>    # PNGs da textura fi
 
 ### Textura própria do Hayate e do Blanka (2026-12-25)
 
-O dono repintou as três roupas dos dois. A ferramenta e a aplicação são as do Sagat, agora comuns (`<lutador>` = `sagat`, `hayate` ou `blanka`):
+O dono repintou as três roupas dos dois. A ferramenta e a aplicação são as do Sagat, agora comuns (`<lutador>` = `sagat`, `hayate`, `blanka` ou, desde 2026-12-29, `kairi`, descrito em [KAIRI.md](KAIRI.md)):
 
 ```
 python tools/ex2_texture_recipe.py import|check|header|preview <lutador>

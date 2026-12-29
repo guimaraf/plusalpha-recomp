@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Receita da textura propria dos lutadores importados do EX2 Plus (mod Extra Characters): Sagat, Hayate e Blanka.
+"""Receita da textura propria dos lutadores importados do EX2 Plus (mod Extra Characters): Sagat, Hayate, Blanka e Kairi.
 
 O dono do projeto repintou a textura das tres roupas de cada um e exportou a pagina de cada roupa como PNG composto (256x256, 16 cores):
 cada texel aparece com a paleta do poligono que o cobre. Esta ferramenta transforma esses PNGs em diferencas sobre os dados que o jogo
@@ -8,18 +8,21 @@ paletas novas e os indices novos dos texels da area do modelo (`tools/<lutador>_
 
 O que muda: so os texels cobertos por poligonos da malha convertida (a mesma rasterizacao do Model View, `raster` em
 `tools/model_view/web/app.js`: primeiro poligono que cobre o texel vence a paleta) e as paletas que o modelo usa.
-O que fica como no EX2: os texels que nenhum poligono cobre (menos a margem de `margin`, no modo de paleta unica; metade de baixo da pagina: sprites e marcas) e as outras paletas.
+O que fica como no EX2: os texels que nenhum poligono cobre (menos a margem de `margin`, com `pad`; metade de baixo da pagina: sprites e marcas) e as outras paletas.
 
 Dois modos de paleta:
-  - por paleta (Sagat): cada paleta do modelo recebe as cores dos seus texels, perto dos indices originais;
+  - por paleta (Sagat e Kairi): cada paleta do modelo recebe as cores dos seus texels, perto dos indices originais;
   - unica (`single`, Hayate e Blanka): o PNG inteiro tem ate 16 cores, entao todas as paletas do modelo recebem as mesmas. Um texel de
     borda, coberto por poligonos de duas paletas, sai igual nas duas. O indice 0 e o transparente. Um texel transparente no PNG que era
     opaco no EX2 (preto pintado com o indice transparente) fica preto opaco: nas paletas sem texel transparente o indice 0 e preto.
 
+Os PNGs do Kairi vieram sem transparencia e com as 16 cores ocupadas: `cutout` mantem transparentes os texels que ja eram no EX2 (as
+pontas da franja e a barra rasgada da calca).
+
 O Blanka troca o rosto durante a eletricidade (KAO + 0x8000, um rosto que nao esta na pagina): `rosto` leva cada indice original ao novo
 mais usado no lugar dele no rosto pintado; o jogo monta o rosto do choque com isso (blanka_effects.c).
 
-Uso (<lutador> = sagat, hayate ou blanka):
+Uso (<lutador> = sagat, hayate, blanka ou kairi):
   python tools/ex2_texture_recipe.py import <lutador> [pasta]    le <lutador>_roupa1.png..3.png (padrao local/<lutador>_texture)
   python tools/ex2_texture_recipe.py check <lutador>             confere o JSON contra o disco do EX2 e a malha
   python tools/ex2_texture_recipe.py header <lutador> [saida.h]  gera extra_mods/extra_characters/<lutador>/<lutador>_texture_recipe.h
@@ -51,7 +54,7 @@ import formats as F  # noqa: E402
 SIZE = 256
 FACE = 64                    # rosto do Blanka: canto de cima, a esquerda, da pagina
 FACE_AT = 0x8000             # KAO: tira de dois rostos de 64x64, o normal (igual ao da pagina) e o do choque
-PADDING = 2                  # texels em volta do modelo que repetem a borda (modo `single`)
+PADDING = 2                  # texels em volta do modelo que repetem a borda (`pad`)
 BLACK = 0x0421               # preto opaco (0x0000 e transparente)
 NOPAL = 0xFF
 LUMA = (0.3, 0.59, 0.11)
@@ -62,9 +65,11 @@ class RecipeError(ValueError):
 
 
 class Fighter:
-    def __init__(self, name, ex2_id, slot, single, face=False, alike=(), original=()):
+    def __init__(self, name, ex2_id, slot, single, face=False, alike=(), original=(), cutout=False):
         self.name, self.ex2_id, self.slot, self.single, self.face = name, ex2_id, slot, single, face
         self.original = original          # paletas que ficam como no EX2, com os texels delas
+        self.cutout = cutout              # o PNG nao traz a transparencia: vale a do EX2
+        self.pad = single or cutout       # repete a borda em volta do modelo (`margin`)
         self.alike = alike                # [((x, y, largura, altura) do pedaco, o mesmo do modelo)]
         self.src_dir = PROJECT / "local" / f"{name}_texture"
         self.png_names = tuple(f"{name}_roupa{k}.png" for k in (1, 2, 3))
@@ -74,7 +79,8 @@ class Fighter:
 
 FIGHTERS = {f.name: f for f in (Fighter("sagat", 0x16, 0x0C, single=False), Fighter("hayate", 0x1E, 0x01, single=True,
                                         alike=(((224, 80, 32, 32), (32, 64, 32, 32)),), original=(11,)),
-                                Fighter("blanka", 0x10, 0x08, single=True, face=True))}
+                                Fighter("blanka", 0x10, 0x08, single=True, face=True),
+                                Fighter("kairi", 0x00, 0x00, single=False, cutout=True))}
 
 
 # ------------------------------------------------------------------ dados do disco e malha
@@ -175,7 +181,7 @@ def png_colors(path):
 
 def repaint(fighter, stock, k, png):
     """O PNG da roupa `k` com os pedacos de `fighter.alike` refeitos (o resto igual)."""
-    if not fighter.alike and not fighter.original:
+    if not (fighter.alike or fighter.original or fighter.cutout):
         return png
     out = dict(png)
     first, _every = raster(stock["polys"])
@@ -183,6 +189,8 @@ def repaint(fighter, stock, k, png):
     for t, p in first.items():
         if p in fighter.original:
             out[t] = pals[16 * p + TX.get_texel(page, *t)] & 0x7FFF or None
+        elif fighter.cutout and pals[16 * p + TX.get_texel(page, *t)] == 0:
+            out[t] = None
     for part, model in fighter.alike:
         area, source = ([(x, y) for y in range(y0, y0 + h) for x in range(x0, x0 + w) if (x, y) in first] for x0, y0, w, h in (part, model))
         p = first[area[0]]
@@ -319,7 +327,7 @@ def shock_face(kao, page, out_page, table):
 # ------------------------------------------------------------------ import
 
 def plan_each(page, pals, first, every, png, name):
-    """O mesmo resultado de `plan_single`, uma paleta de cada vez (modo do Sagat)."""
+    """O mesmo resultado de `plan_single`, uma paleta de cada vez (modo do Sagat e do Kairi)."""
     counts, colors = defaultdict(Counter), defaultdict(set)
     for (x, y), p in first.items():
         counts[p][(TX.get_texel(page, x, y), png[(x, y)])] += 1
@@ -364,7 +372,7 @@ def build_edits(fighter, stock, pngs):
             new_pals, assign = plan_each(page, pals, first, every, png, f"roupa {k + 1}")
         rows = defaultdict(dict)
         target = {t: assign[p][png[t]] if p in assign else TX.get_texel(page, *t) for t, p in first.items()}
-        if fighter.single:
+        if fighter.pad:
             target.update({t: target[o] for t, o in margin(first).items()})
         for (x, y), idx in target.items():
             if idx != TX.get_texel(page, x, y):
@@ -442,7 +450,7 @@ def check_edits(fighter, stock, edits):
     bad = []
     first, every = raster(stock["polys"])
     used = set(first.values())
-    area = set(first) | (set(margin(first)) if fighter.single else set())
+    area = set(first) | (set(margin(first)) if fighter.pad else set())
     if (edits["ex2_id"], edits["slot"]) != (fighter.ex2_id, fighter.slot):
         bad.append(f"par lutador/slot diferente de (0x{fighter.ex2_id:02X}, 0x{fighter.slot:02X})")
     if edits["pagina_crc32"] != TX.crc(TX.page_of(stock["tims"][0])):
