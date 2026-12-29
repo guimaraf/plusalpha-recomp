@@ -16,6 +16,7 @@ int kairi_pac_live(uint32_t side);
 int kairi_moves_live(uint32_t side);            /* kairi_moves.c: the side's overlay has his moves */
 int kairi_own_code(uint32_t ra);                /* a return address (side 1 terms) in his code */
 void kairi_moves_reset(void);
+void kairi_moves_register(const char* id);      /* his blasts against fireballs */
 void kairi_moves_sync(uint32_t side);           /* after a state load, like the next one */
 void kairi_voice_sync(uint32_t side);
 void kairi_voice_register(const char* id);      /* kairi_voice.c */

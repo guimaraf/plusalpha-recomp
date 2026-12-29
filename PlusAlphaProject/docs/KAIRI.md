@@ -1,13 +1,16 @@
 # Kairi do EX2 no EX Plus Alpha
 
-> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos. **Falta o teste
-> manual do dono do projeto** e a arte dele para o rosto na seleção.
+> **Estado em 2026-12-29:** golpes, arremessos, supers, níveis 3 e ligações medidos com o robô nos dois jogos. O dono do projeto jogou
+> cerca de dez partidas com a versão corrigida, sem queda. **Falta** a aprovação final dele e a arte dele para o rosto na seleção.
 
 Quarto lutador importado do Street Fighter EX2 Plus (id `0x00`). Entra na própria célula do **Kairi** (`0x00`), segurando Select,
 só no Versus offline e com o disco do EX2 do jogador (recurso `ex2-disc`). O Kairi normal não muda.
 
 O processo geral está em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) e em
 [ROTEIRO_PROXIMO_LUTADOR_EX2.md](ROTEIRO_PROXIMO_LUTADOR_EX2.md). Aqui fica só o que é dele.
+
+Na seleção, na barra de vida e na folha de golpes ele aparece como **Kairi X2** (pedido do usuário em 2026-12-29), para não se confundir com o
+Kairi do jogo. O rosto ainda é a miniatura do EX2, até a arte do dono.
 
 ## Golpes e comandos
 
@@ -85,6 +88,14 @@ Nenhum nível 3 passa de 65% da vida. Por isso os registros 6 e 7 da aura usam n
 - Banco e falas do EX2 (`PLSND/P00S.PAC`). O cabeçalho de três programas tem `0x1020` bytes, o mesmo dos maiores bancos do alpha.
 - **Vitória:** como no EX2, silêncio no fim do round e uma fala do segundo banco (`PLWSND/P00W.PAC`) no fim da partida.
 
+- **Contra as magias do jogo:** o Shinki-Hatsudou estoura na altura do Hadouken (-305 contra -304), mas pelas regras do EX2 só choca por
+  5 quadros e com raio 40, e a magia do outro passava por dentro (retorno do usuário em 2026-12-29). `kairi_ball_shock.h` faz o estouro
+  valer enquanto está na tela, com raio 96 (`KBS_RADIUS`), só na passada de magia contra magia. O acerto no lutador não muda.
+- **Fala em laço:** o Shouki-Hatsudou toca a fala `0x12` do EX2, que repete sem parar. O objeto da aura reserva a voz da SPU
+  (`voice_next`: 4 a 7 no lado 1, 8 a 11 no 2) e a desliga quando a aura encolhe ou some (`0x801A34E8`, `SsUtKeyOffV`). Se o
+  adversário cai dentro da aura, o jogo apaga a magia no começo do replay sem passar por ali; nesse caso `kairi_voice_vblank`
+  (`kairi_voice.c`) solta a voz, e conta `kairi.loop_cut`. Sem isso o som seguia pelo replay (retorno do usuário em 2026-12-29).
+
 ## Memória (lado 1; o lado 2 soma `0x49A00`)
 
 | Faixa | Uso |
@@ -93,7 +104,9 @@ Nenhum nível 3 passa de 65% da vida. Por isso os registros 6 e 7 da aura usam n
 | `0x8004E700..0x8004E800` | falas |
 | `0x80044458..0x80047420`, `0x80048190..0x800498DC` | rotinas e tabelas, sobre os golpes e as magias do Kairi do alpha |
 | `0x80043060..0x8004334C`, `0x800498F4..0x8004992C` | tabelas |
-| `0x80047420..0x80048190`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
+| `0x80047618..0x80048190` | efeitos dos golpes antigos do alpha, que ninguém mais chama: 2.936 bytes livres |
+| `0x80047420..0x80047618`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
+| `0x8004334C..0x80044458` | tabelas do alpha para a CPU jogar com ele, vivas |
 
 Campos do lutador usados além dos comuns: `+0x1354..+0x136C` e `+0x1468..+0x1484`; os rascunhos dos golpes ficam em
 `+0x1394..+0x13A8`, os mesmos que os golpes do Kairi do alpha usam. **Nunca** `+0x1370..+0x1393`: o motor guarda ali a posição anterior dos
@@ -102,9 +115,26 @@ pontos de acerto.
 ## Diferenças em relação ao EX2
 
 - Sem as luzes `0x2C`, `0x45` e `0x72` do EX2 (o clarão ao soltar a magia e os anéis da aura), que o alpha não tem.
+- **Kyouja-Renbu:** no EX2 a tela fica preta, com kanjis, e os dois lutadores somem por 80 quadros. O alpha não tem essa tela, e só o
+  sumiço parecia defeito (retorno do usuário em 2026-12-29). Aqui os dois ficam à vista.
 - As câmeras de arremesso e de super são as do alpha.
 - A aura tem uma esfera de acerto em vez de duas; ela percorre as mesmas posições, e o número de acertos é o mesmo (32 contra 33).
 - A pose de vitória é a rotina do alpha com as animações do EX2.
+
+## Em aberto: a queda de 2026-12-29
+
+Numa sessão longa do usuário com ele, o jogo fechou no quadro 55555, cerca de um segundo depois de começar o round seguinte a um nocaute com
+replay. **A causa não foi encontrada.** O que o relatório da queda permite dizer:
+
+- O código da BIOS em RAM foi sobrescrito em `0xD5C` (lido como `0x65009AFC`) e, por dedução, até perto de `0x20D8`. A primeira exceção depois
+  disso não voltou mais.
+- Descartados: falta de espaço, pilha das tarefas, lista de desenho em ciclo, dado vindo cru dos discos e objeto criado com a lista cheia (todas
+  as criações do jogo, dos lutadores, dele e dos cinco patches conferem antes de usar).
+- O robô não reproduziu na mesma versão, mesmo em luta contínua com replay.
+- O usuário jogou depois cerca de dez partidas com a versão corrigida e ela não voltou.
+
+Para pegar o autor, abra o jogo com `PSX_EXIT_HALT=1` (ele para em vez de fechar, com a porta de depuração viva) e
+`PSX_WTRACE_BOOT_RANGES=0xC80-0x5000` (guarda quem grava nessa faixa).
 
 ## Arquivos
 
@@ -112,12 +142,13 @@ pontos de acerto.
 |---|---|
 | `extra_mods/extra_characters/kairi/kairi_model.c` | modelo, folha de efeitos |
 | `kairi_moves.c`, `kairi_moves_recipe.h` | golpes (cabeçalho gerado por `tools/kairi_moves_recipe.py`) |
-| `kairi_voice.c` | vozes e fala de vitória |
+| `kairi_ball_shock.h` | o estouro dele contra as magias do outro lado |
+| `kairi_voice.c` | vozes, fala de vitória e o corte da voz em laço |
 
 ## Verificação
 
 ```
 python tools/kairi_moves_recipe.py check
-python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_ex2_pair_parity tools.tests.test_xc_variant_images
+python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_kairi_ball_shock tools.tests.test_ex2_pair_parity tools.tests.test_xc_variant_images
 python tools/xc_probe.py --build-dir <build> --p1 00K --p2 0C --out <pasta> --script <roteiro.json> --mosaic
 ```

@@ -1,6 +1,6 @@
 # Rosto e nome dos lutadores extras na seleção do Versus
 
-Com **Select** segurado na célula de um lutador extra, o painel do lado mostra o rosto e o nome dele (E.SAKURA, SAGAT, HAYATE, BLANKA, KAIRI), além da moldura amarela. Depois da confirmação eles continuam até a tela de carregamento. A célula da grade continua com o rosto do lutador original. Faz parte do mod **Extra Characters** e só existe no Versus offline.
+Com **Select** segurado na célula de um lutador extra, o painel do lado mostra o rosto e o nome dele (E.SAKURA, SAGAT, HAYATE, BLANKA, KAIRI X2), além da moldura amarela. Depois da confirmação eles continuam até a tela de carregamento. A célula da grade continua com o rosto do lutador original. Faz parte do mod **Extra Characters** e só existe no Versus offline.
 
 ## Trocar um rosto
 

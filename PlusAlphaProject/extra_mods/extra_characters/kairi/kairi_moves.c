@@ -8,6 +8,7 @@
 #include "cpu_state.h"
 #include "kairi.h"
 #include "kairi_moves_recipe.h"
+#include "kairi_ball_shock.h"
 
 #include <stdint.h>
 
@@ -73,3 +74,27 @@ void kairi_moves_sync(uint32_t side) {
 }
 
 void kairi_moves_reset(void) { s_moves[0] = s_moves[1] = 0; }
+
+/* His blasts erase the other side's fireballs: around the ball x ball pass, the same two sites as Sagat's (sagat_ball_shock.h). */
+#define KM_SITE_CLASH     0x80122900u /* jal 0x80122404 */
+#define KM_WORD_CLASH     0x0C048901u
+#define KM_SITE_CLASH_END 0x80122908u /* lui a0,0x1F80 */
+#define KM_WORD_CLASH_END 0x3C041F80u
+
+static void kairi_clash_enter(struct CPUState* cpu, uint32_t address) {
+    (void)cpu;
+    (void)address;
+    kairi_ball_shock_enter(s_moves);
+}
+
+static void kairi_clash_leave(struct CPUState* cpu, uint32_t address) {
+    (void)cpu;
+    (void)address;
+    const uint32_t n = kairi_ball_shock_leave();
+    if (n) psx_mod_counter_add("kairi.ball_clash", n);
+}
+
+void kairi_moves_register(const char* id) {
+    xc_site(id, KM_SITE_CLASH, KM_WORD_CLASH, kairi_clash_enter);
+    xc_site(id, KM_SITE_CLASH_END, KM_WORD_CLASH_END, kairi_clash_leave);
+}

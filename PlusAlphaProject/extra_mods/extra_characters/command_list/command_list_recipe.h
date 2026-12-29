@@ -89,7 +89,7 @@ static const ClFighter cl_fighters[CL_COUNT] = {
     {"EVIL SAKURA", cl_esaku, 11},
     {"HAYATE", cl_hayate, 10},
     {"BLANKA", cl_blanka, 12},
-    {"KAIRI", cl_kairi, 12},
+    {"KAIRI X2", cl_kairi, 12},
 };
 
 #endif

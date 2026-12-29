@@ -150,4 +150,5 @@ void kairi_register(const char* id) {
     xc_site(id, KA_SITE_ROOM_B, KA_WORD_ROOM_B, kairi_packet_room);
     xc_site(id, KA_SITE_ROOM_C, KA_WORD_ROOM_C, kairi_packet_room);
     kairi_voice_register(id);
+    kairi_moves_register(id);
 }

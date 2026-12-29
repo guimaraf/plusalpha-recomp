@@ -35,6 +35,7 @@ static Ex2Voice s_voice;
 static Ex2Victory s_victory;        /* nlines = 0: he stays silent */
 static uint8_t s_failed;
 static uint8_t s_bank[2], s_lines[2];
+static uint8_t s_loop[2];           /* SPU voice of the side's aura while its line loops; 0 = none */
 
 static uint32_t kv_data(uint32_t side) { return KM_VOICE_AREA + (es_ovl_base[side] - es_ovl_base[0]); }
 
@@ -134,8 +135,37 @@ static void kairi_pain_line(struct CPUState* cpu, uint32_t address) {
     psx_mod_counter_add("kairi.pain_played", 1);
 }
 
+/* The aura of his level 3 plays line 0x12, a sample that loops until the aura's own routine keys it off (voice_next in the recipe). When
+ * the opponent falls inside it, the game wipes the ball objects at the start of the replay and that routine never runs: the voice
+ * went on through the replay and into the next round. Here, an aura that vanished before turning its voice off has it keyed off. */
+#define KV_BALLS      0x801DF158u   /* side * 0x2188 + index * 0x10C4, two per side */
+#define KV_SIDE_STEP  0x2188u
+#define KV_BALL_STEP  0x10C4u
+#define KV_AURA       4u            /* its ball type; +4 state (5 on = over), +6 phase, +7 = its voice is off, +0xBE = the voice */
+#define KV_SPU_KOFF   0x1F801D8Cu
+
+void kairi_voice_vblank(void) {
+    for (uint32_t side = 0; side < 2; ++side) {
+        if (!s_loop[side] && !s_lines[side]) continue;
+        uint8_t voice = 0, over = 0;
+        for (uint32_t i = 0; i < 2 && s_lines[side]; ++i) {
+            const uint32_t obj = KV_BALLS + side * KV_SIDE_STEP + i * KV_BALL_STEP;
+            if (!psx_mod_read_byte(obj) || psx_mod_read_byte(obj + 2) != KV_AURA || !psx_mod_read_byte(obj + 6)) continue;
+            if (psx_mod_read_byte(obj + 4) >= 5u || psx_mod_read_byte(obj + 7)) over = 1;
+            else voice = psx_mod_read_byte(obj + 0xBE);
+        }
+        if (voice < 4u + 4u * side || voice > 7u + 4u * side) voice = 0;
+        if (!voice && !over && s_loop[side]) {
+            psx_mod_write_half(KV_SPU_KOFF, (uint16_t)(1u << s_loop[side]));
+            psx_mod_counter_add("kairi.loop_cut", 1);
+        }
+        s_loop[side] = voice;
+    }
+}
+
 /* After a state load: the sound memory came back with the state; his lines are in RAM when their pointer is. */
 void kairi_voice_sync(uint32_t side) {
+    s_loop[side] = 0;
     const uint32_t data = kv_data(side);
     s_bank[side] = s_lines[side] = kairi_moves_live(side) && psx_mod_read_word(data + KV_CELL_OFF) == data + KV_LINES_OFF &&
                                    (s_voice.nlines || kairi_voice_load());
@@ -145,6 +175,7 @@ void kairi_voice_reset(void) {
     s_failed = 0;
     memset(s_bank, 0, sizeof(s_bank));
     memset(s_lines, 0, sizeof(s_lines));
+    memset(s_loop, 0, sizeof(s_loop));
 }
 
 void kairi_voice_register(const char* id) {

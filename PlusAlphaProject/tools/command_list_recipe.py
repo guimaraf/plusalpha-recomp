@@ -97,7 +97,7 @@ FIGHTERS = {
         (SUPER, "Jungle Beat", "4 charge 6 64 + K"),
         (SUPER, "Super Electricity", "236 236 + K K K lv3"),
     ]),
-    "kairi": ("KAIRI", [
+    "kairi": ("KAIRI X2", [
         (MOVE, "Ryobu", "6 + M K"),
         (MOVE, "Ryujin-Kyaku", "air 2 + M K or H K"),
         (MOVE, "Forward Maku-Shihai", "623 + P P P or K K K"),

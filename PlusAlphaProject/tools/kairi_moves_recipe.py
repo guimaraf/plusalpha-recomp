@@ -29,7 +29,8 @@ HEADER_PATH = TOOLS_DIR.parent / "extra_mods" / "extra_characters" / "kairi" / "
 EX2_ID, SLOT = 0x00, 0x00
 VOICE_AREA = 0x8004E700                    # ate o PAC (0x8004E800): as linhas de voz (kairi_voice.c)
 # 0x800498DC a 0x800498F4 e a tabela da vitoria do alpha, que fica; 0x80043060 a 0x8004334C, as tabelas dos golpes que saem
-REGIONS = ((0x8004A000, VOICE_AREA), (0x80044458, 0x80047420), (0x80048190, 0x800498DC), (0x80043060, 0x8004334C), (0x800498F4, 0x8004992C))
+REGIONS = ((0x8004A000, VOICE_AREA), (0x80044458, 0x80047420), (0x80048190, 0x800498DC), (0x80043060, 0x8004334C), (0x800498F4, 0x8004992C),
+           (0x80047618, 0x80048190))       # efeitos dos golpes antigos: so as rotinas substituidas os chamavam. Quase tudo livre
 
 ENTRIES = 0x80043000                       # normais, decisao, especiais, arremessos
 ENTRIES_OLD = (0x80044458, 0x800448D8, 0x80044F50, 0x800466C0)
@@ -70,8 +71,9 @@ UNITS = (
     U("aura_over", 0x80039204, 0x8003920C, _O), U("aura_draw", 0x8003920C, 0x80039A90, _O),
 )
 # objetos: chamadas entre as rotinas, a rotacao e a escala; o alpha nao tem os efeitos de luz 0x2C, 0x45 e 0x72 (0x801442C0)
+# a fala 0x12 da aura toca em laco: o objeto guarda a voz da SPU (voice_next) e a desliga no fim (SsUtKeyOffV, 0x801A34E8)
 CALLS.update({u.start: u.name for u in UNITS if u.start >= 0x80036348})
-CALLS.update({0x80037CB8: "make_in", 0x801C8A58: 0x8019E1B0, 0x801C8448: 0x8019D610, 0x801B6444: T.ZERO, 0x801B6424: None})
+CALLS.update({0x80037CB8: "make_in", 0x801C8A58: 0x8019E1B0, 0x801C8448: 0x8019D610, 0x801B6444: "voice_next", 0x801B6424: 0x801A34E8})
 GLOBALS.update({0x801E5F18 + k: 0x801D19A8 + k for k in range(0, 0x7C, 4)})
 GLOBALS.update({0x801EECA8: 0x801DF158})
 TABLES = {
@@ -134,6 +136,16 @@ in_go:
 in_run:
     jr    t2
     nop
+voice_next:                         # a voz da SPU que F_VOICE vai usar para o lado a0: 4 a 7 no lado 1, 8 a 11 no 2
+    lui   v1, 0x801c
+    addu  v1, v1, a0
+    lbu   v1, 0x5a8(v1)
+    sll   a0, a0, 2
+    addiu v1, v1, 1
+    andi  v1, v1, 3
+    addu  v0, v1, a0
+    jr    ra
+    addiu v0, v0, 4
 perm:                               # o EX2 pede 0x11 nos supers, que o alpha recusa a partir de especial (modo 0x13): la o limite e 0xF
     ori   v0, zero, 0x11
     bne   a1, v0, pe_go
@@ -279,6 +291,10 @@ OVERRIDES = {
     0x80032550: (0xA46200AE, 0, "objeto do EX2"),
     0x8003255C: (0xA46200B2, 0, "objeto do EX2"),
     0x80031C5C: (0x90424F03, 0x24020001, "camera"),
+    # Kyouja-Renbu: o EX2 apaga o fundo e esconde os dois lutadores durante os golpes. O alpha nao apaga o fundo, e eles so sumiam
+    # (retorno do usuario, 2026-12-29): aqui ficam a vista. O campo do fundo (0x801E6698) tambem nao existe no alpha.
+    0x800322D8: (0x34420001, 0x34420000, "nao esconde o Kairi"), 0x800322EC: (0x34420001, 0x34420000, "nao esconde o adversario"),
+    **{a: (0xA4620028, 0, "fundo do EX2") for a in (0x800322CC, 0x800323F4, 0x800325A4)},
     0x80032238: (0x3C02801E, 0x3C02801D, "camera do alpha"), 0x80032258: (0x24526540, 0x24523520, "camera do alpha"),
     **{a: (0x3C030020, 0x24030000, "barra livre do EX2: no alpha o bit 0x200000 de +0x70 e parte do registro do golpe (+0x72)")
        for a in (0x8002E804, 0x8002E8A0, 0x8002E960, 0x8002ED80, 0x8002EE1C, 0x8002F178)},

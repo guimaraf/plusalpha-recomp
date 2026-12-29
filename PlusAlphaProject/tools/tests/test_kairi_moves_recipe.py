@@ -377,6 +377,13 @@ class Moves(unittest.TestCase):
                     state.setdefault((1, 0x17AA, 1), 0)
             a, b = (self.run_side(rec, name, alpha, seed, fields, dict(state), objstate, params) for alpha in (False, True))
             tag = f"{name} lado {rec.side + 1} #{k} (semente {seed})"
+            if name == "throw_kyouja":                           # so o EX2 apaga o fundo (0x801E6698) e esconde os dois (bit 0 de +1)
+                for key in [q for q in a[1] if q[1] == "0x1" and a[1][q] != b[1].get(q)]:
+                    self.assertEqual(a[1][key], b[1][key] | 1, tag)
+                    a[1][key] = b[1][key]
+                for out in (a[2], b[2]):
+                    out.pop("0x801e6698", None)
+                    out.pop("0x801e6699", None)
             for what, x, y in zip(("chamadas", "lutadores", "globais", "efeitos", "magia"), a, b):
                 if x != y:
                     if isinstance(x, dict):

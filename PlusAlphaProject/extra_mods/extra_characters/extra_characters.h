@@ -86,6 +86,7 @@ void kairi_reset(void);
 void kairi_sync(uint32_t side);                       /* after a state load */
 void kairi_apply_pac(uint32_t side);                  /* fighter PAC, right after the read */
 void kairi_apply_moves(uint32_t side);                /* fighter overlay, right after the read, then: */
+void kairi_voice_vblank(void);                        /* every vblank: the aura's looping voice, cut when the aura is wiped */
 void kairi_apply_voice(uint32_t side);
 
 /* fight HUD names (fighter_names/fighter_names.c) */
