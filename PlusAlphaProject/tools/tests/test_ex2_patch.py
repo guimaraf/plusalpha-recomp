@@ -14,6 +14,7 @@ PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 
 import ex2_patch as P  # noqa: E402
+import guile_patch_recipe  # noqa: E402
 import pullum_patch_recipe  # noqa: E402
 import pullum_wind_recipe  # noqa: E402
 from mips_sim import END, SimFull, s32  # noqa: E402
@@ -323,6 +324,20 @@ class PullumWind(Base, unittest.TestCase):
                     pc = sim.step(pc)
                 self.assertEqual((pc, log), (END, [0x13]) if kept == 10 else (0x80047060 + d, []))
                 self.assertEqual(sim.rd(PLAYER + 0x1517, 1), 10 if kept == 10 else 0)
+
+
+class Guile(Base, unittest.TestCase):
+    S, PLUGIN, STATES = guile_patch_recipe, "explusalpha.patch.guile", {4}
+    LIST = [(1, [0x0C, 0x27, 0x0D, 0x1E, 5, 0, 0, 0, 0x28], "Sonic Boom Typhoon")]
+
+    def test_the_level_3(self):
+        self.check_level_3(4, 0x980, 0x100)
+
+    def test_it_needs_the_second_ball_of_the_side(self):
+        for flags in (0, 1):
+            ready = dict(bar=0x96, now=0x980, flags=flags)
+            self.assertEqual(self.decide(match=4, balls=(1, 0), **ready)[1], 4)         # com um Sonic Boom na tela, sai
+            self.assertEqual(self.decide(match=4, balls=(0, 1), **ready), ([("stock", 0x980)], 0))
 
 
 if __name__ == "__main__":

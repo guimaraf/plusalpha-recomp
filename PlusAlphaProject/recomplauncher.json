@@ -41,6 +41,7 @@
       "--launcher",
       "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}",
+      "--mod-resource=explusalpha.versus.character-patches/guile/ex2-disc={input:ex2}",
       "--mod-resource=explusalpha.versus.character-patches/pullum/ex2-disc={input:ex2}"
     ]
   },
@@ -330,6 +331,31 @@
           "label": "Off",
           "args": [
             "--mod=explusalpha.versus.character-patches/chun-li=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_guile",
+      "label": "Patch: Guile",
+      "group": "Mods",
+      "help": "Gives Guile the level 3 Sonic Boom Typhoon from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/guile=on"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod=explusalpha.versus.character-patches/guile=off"
           ]
         }
       ]

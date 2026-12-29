@@ -1,0 +1,38 @@
+/* Moves from Street Fighter EX2 Plus for the game's own fighters, one plugin each (Character Patches, offline Versus only). Without
+ * the player's EX2 disc the fighter stays as he is. docs/PATCHES.md has the moves; tools/<fighter>_patch_recipe.py, what is written
+ * and where; ex2_patch.c, how.
+ *
+ *  Guile ("explusalpha.patch.guile"): level 3 Sonic Boom Typhoon (charge back, 6 4 6 + the three punches). */
+#include "mod_plugins.h"
+#include "cpu_state.h"
+#include "ex2_patch.h"
+
+#include "guile_patch_recipe.h"
+
+#include <stdint.h>
+
+#define ROWS(rows) rows, sizeof(rows) / sizeof((rows)[0])
+
+/* The hooks of a fighter: the runtime calls back without a context, so each one has its own five. */
+#define EX2_FIGHTER(who, patch, rows, specials) \
+    static Ex2PatchState s_##who; \
+    static void who##_activate(void) { ex2_patch_reset(&s_##who); } \
+    static void who##_pac1(struct CPUState* cpu, uint32_t address) { (void)cpu; (void)address; ex2_patch_sheet(&patch, 0); } \
+    static void who##_pac2(struct CPUState* cpu, uint32_t address) { (void)cpu; (void)address; ex2_patch_sheet(&patch, 1); } \
+    static void who##_overlay(struct CPUState* cpu, uint32_t address) { \
+        (void)address; \
+        (void)ex2_patch_overlay(&patch, &s_##who, cp_side(cpu, patch.fighter)); \
+    } \
+    static void who##_list(struct CPUState* cpu, uint32_t address) { (void)address; ex2_patch_list(&patch, cpu, ROWS(rows), specials); } \
+    PSX_MOD_CONSTRUCTOR(psx_register_##who##_patch_plugin) { \
+        static const char id[] = "explusalpha.patch." #who; \
+        (void)psx_mod_register_activation_plugin(id, who##_activate); \
+        (void)psx_mod_register_instruction_plugin(id, EP_SITE_PAC1, EP_WORD_PAC, who##_pac1); \
+        (void)psx_mod_register_instruction_plugin(id, EP_SITE_PAC2, EP_WORD_PAC, who##_pac2); \
+        (void)psx_mod_register_instruction_plugin(id, CP_SITE_OVL, CP_WORD_OVL, who##_overlay); \
+        (void)psx_mod_register_instruction_plugin(id, EP_SITE_LIST, EP_WORD_LIST, who##_list); \
+    }
+
+static const Ex2PatchRow k_guile_rows[] = {
+    {{1, 0x0C, 0x27, 0x0D, 0x1E, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF}, "Sonic Boom Typhoon"}};   /* charge 4, 6 4 6 + P P P lv3 */
+EX2_FIGHTER(guile, glp_patch, k_guile_rows, 0)

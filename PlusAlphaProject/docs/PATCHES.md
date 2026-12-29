@@ -10,6 +10,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | nível 3 novo: Kikosho Goku (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
+| Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
 
 ## Pullum: Drill Purrus
 
@@ -271,6 +272,23 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | LP, MK ou HK no ar, Kind Wind | combo: 44, 48 e 57 no total |
 | Drill Purrus do ar, Kind Wind | sai, mas o vento passa por cima do adversário no chão |
 | No chão ou sem barra | não sai |
+
+## Guile: Sonic Boom Typhoon
+
+- **Comando:** carrega trás, frente, trás, frente + os três socos, no chão, com três barras. No EX2 são três chutes. Com um ou dois socos, ou sem as três barras, sai o Opening Gambit; sem a segunda volta, o Sonic Boom.
+- **O golpe:** uma bola grande que anda devagar. Usa a segunda vaga de bola do lado, então sai mesmo com um Sonic Boom na tela.
+- **Falas:** a 1 (supers) e a 17 (Sonic Boom).
+
+**Medido no jogo em 2026-12-29** (robô, contra a Pullum e o Ryu, nos dois lados, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Acertos e dano | 10, de 126 no total (63%), a 150, 300 e 500 de distância |
+| Barra | de 150 para 0 |
+| Defendido | 29 de dano |
+| Agachado LP, MP, LK ou MK, Typhoon | combo |
+
+Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo não tem esses efeitos.
 
 ## Outro lutador
 
