@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e dos lutadores do jogo com um patch, para o AOT (build estatico).
+"""Imagens de codigo das variantes Sagat, Evil Sakura, Hayate, Blanka e Kairi, e dos lutadores do jogo com um patch, para o AOT (build estatico).
 
 O plugin `extra_mods/extra_characters` reescreve a janela de codigo do overlay do lutador
 (base .. base+0xB800) uma vez por carga, no gancho 0x8018ED60. Os bytes finais sao
@@ -11,7 +11,7 @@ ordem e com as mesmas palavras do C, o conteudo da janela e grava, por variante 
 
 Duas imagens por lutador: SAGAT_1, SAGAT_2 (OVL/PL0C_1.OVL em 0x80043000, OVL2/PL0C_2.OVL em 0x8008CA00),
 EVIL_SAKURA_1 e EVIL_SAKURA_2 (OVL/PL19_1.OVL e OVL2/PL19_2.OVL), HAYATE_1 e HAYATE_2 (OVL/PL01_1.OVL e
-OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL), PULLUM_1 e PULLUM_2 (OVL/PL04_1.OVL e
+OVL2/PL01_2.OVL), BLANKA_1 e BLANKA_2 (OVL/PL08_1.OVL e OVL2/PL08_2.OVL), KAIRI_1 e KAIRI_2 (OVL/PL00_1.OVL e OVL2/PL00_2.OVL), PULLUM_1 e PULLUM_2 (OVL/PL04_1.OVL e
 OVL2/PL04_2.OVL; plugin `extra_mods/character_patches`, mesmo gancho), CHUNLI_1 e CHUNLI_2 (OVL/PL0E_1.OVL e
 OVL2/PL0E_2.OVL, mesmo plugin) e os lutadores com golpes do EX2 pela receita comum (EX2_PATCHES). O pipeline AOT
 (`aot_overlay_pipeline.py`, metodo `generated_image_files`) le esses arquivos por `--generated-dir`;
@@ -61,6 +61,7 @@ HEADERS = {
     "voice": EXTRA / "sagat" / "sagat_voice_recipe.h",
     "hayate": EXTRA / "hayate" / "hayate_moves_recipe.h",
     "blanka": EXTRA / "blanka" / "blanka_moves_recipe.h",
+    "kairi": EXTRA / "kairi" / "kairi_moves_recipe.h",
     "pullum": PROJECT / "extra_mods" / "character_patches" / "pullum_patch_recipe.h",
     "chunli": PROJECT / "extra_mods" / "character_patches" / "chunli_patch_recipe.h",
     "pullum_wind": PROJECT / "extra_mods" / "character_patches" / "pullum_wind_recipe.h",
@@ -75,13 +76,14 @@ STOCK_FILE = {
     "EVIL_SAKURA": ("OVL/PL19_1.OVL", "OVL2/PL19_2.OVL"),
     "HAYATE": ("OVL/PL01_1.OVL", "OVL2/PL01_2.OVL"),
     "BLANKA": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
+    "KAIRI": ("OVL/PL00_1.OVL", "OVL2/PL00_2.OVL"),
     "PULLUM": ("OVL/PL04_1.OVL", "OVL2/PL04_2.OVL"),
     "CHUNLI": ("OVL/PL0E_1.OVL", "OVL2/PL0E_2.OVL"),
     "GUILE": ("OVL/PL09_1.OVL", "OVL2/PL09_2.OVL"),
     "RYU": ("OVL/PL0C_1.OVL", "OVL2/PL0C_2.OVL"),
     "CJACK": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "KAIRI", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -95,8 +97,7 @@ EXTRA_ENTRIES = {"SAGAT": (0x80045A7C, 0x8004823C, 0x80048280, 0x80048368, 0x800
                  # de estoque, alcancadas so por `j`, os tres handlers que saltam para elas, o fim do teste do Haru-Ichiban e
                  # o fim comum da decisao, para onde ele salta; e o fim do teste do Hadouken, para onde o do ar salta
                  "EVIL_SAKURA": (0x80044618, 0x80044624, 0x8004468C, 0x80044698, 0x800446E4, 0x80044700, 0x8004470C, 0x80044A84, 0x80044D6C, 0x80044ECC)}
-REASON_RUNTIME = ("depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, "
-                  "sagat_voice.c); zero placeholder")
+REASON_RUNTIME = "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder"
 
 
 class GeneratorError(ValueError):
@@ -555,8 +556,8 @@ def es_window(disc, side, H, rec):
 DATA_LABELS = ("air_proj", "a_vel", "air_tilt", "shk_proj", "shk_len", "shk_cmd")
 
 
-# --- Hayate e Blanka (lutadores do EX2 com receita de golpes) ----------------------------------------------------
-IMPORTED = {"HAYATE": ("hayate", "hm", "HM"), "BLANKA": ("blanka", "bm", "BM")}   # cabecalho, prefixos
+# --- Hayate, Blanka e Kairi (lutadores do EX2 com receita de golpes) ----------------------------------------------------
+IMPORTED = {"HAYATE": ("hayate", "hm", "HM"), "BLANKA": ("blanka", "bm", "BM"), "KAIRI": ("kairi", "km", "KM")}   # cabecalho, prefixos
 
 
 def imported_window(disc, side, H, name):

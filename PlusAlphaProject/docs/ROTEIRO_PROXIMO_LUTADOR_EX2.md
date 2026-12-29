@@ -6,6 +6,8 @@ O segundo foi o **Hayate**, no slot da Hokuto, concluído em 2026-12-25 ([HAYATE
 
 O terceiro é o **Blanka**, no slot do C. Jack, desde 2026-12-25, refinado no mesmo dia ([BLANKA.md](BLANKA.md)). Com ele a receita de golpes virou motor comum (`tools/ex2_moves_recipe.py`): a do lutador novo só declara rotinas, tabelas, comandos e exceções.
 
+O quarto é o **Kairi**, na própria célula, desde 2026-12-29 ([KAIRI.md](KAIRI.md)). É o primeiro com objetos (magias) traduzidos pelo tradutor de `tools/ex2_patch.py` dentro do motor de golpes: molde para lutadores com projétil (`TRANSLATOR`, `COMMAND_TYPES`, `EXE_UNITS`, folha de efeitos no `finish` do modelo).
+
 Este roteiro serve para o próximo lutador, **no futuro (sem data)**. Ele diz o que já está pronto e só precisa de parâmetros (genérico), o que muda a cada lutador (próprio), a ordem do trabalho e o que deu errado no Sagat. Os detalhes técnicos de cada ponto estão em [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md) (citado abaixo como "o guia", com o título da seção); aqui não se repetem.
 
 Documentos vizinhos: [MODEL_VIEW2.md](MODEL_VIEW2.md) (formatos do EX2), [EVIL_SAKURA.md](EVIL_SAKURA.md) (variante com Select), `extra_mods/README.md` (pastas e ligações de um personagem novo).

@@ -1,5 +1,5 @@
 /* Internal interface shared by the files of the Extra Characters plugin
- * (extra_characters.c is the core; ex2/, sagat/, hayate/, blanka/, evil_sakura/,
+ * (extra_characters.c is the core; ex2/, sagat/, hayate/, blanka/, kairi/, evil_sakura/,
  * fighter_names/, select_faces/ and command_list/ hold one character or feature each). Nothing here is public to the rest of the
  * port. */
 #pragma once
@@ -11,11 +11,12 @@
 #define XC_RYU           0x0Cu       /* the cell Sagat's variant hangs on */
 #define XC_HOKUTO        0x01u       /* the cell Hayate's variant hangs on */
 #define XC_CJACK         0x08u       /* the cell Blanka's variant hangs on */
+#define XC_KAIRI_ID      0x00u       /* the cell of the EX2 Kairi: his own */
 #define ES_PLAYER        0x801D4EA0u /* fighter struct, side 1; +2 = fighter id */
 #define ES_PLAYER_STEP   0x1528u
 #define ES_OVL_WINDOW    0xB800u     /* overlay base .. fighter PAC base */
 
-enum { XC_NONE, XC_EVIL_SAKURA, XC_SAGAT, XC_HAYATE, XC_BLANKA };
+enum { XC_NONE, XC_EVIL_SAKURA, XC_SAGAT, XC_HAYATE, XC_BLANKA, XC_KAIRI };
 
 extern const uint32_t es_ovl_base[2];   /* overlay base per side */
 extern const uint32_t es_pac_base[2];   /* fighter PAC base per side */
@@ -31,6 +32,10 @@ extern uint8_t hayate_failed;
 /* and for Blanka (blanka/blanka_model.c) */
 extern uint8_t blanka_side_live[2];
 extern uint8_t blanka_failed;
+
+/* and for the EX2 Kairi (kairi/kairi_model.c) */
+extern uint8_t kairi_side_live[2];
+extern uint8_t kairi_failed;
 
 /* core (extra_characters.c) */
 int xc_ex2_disc(Ex2Disc* disc);                       /* the optional "ex2-disc" resource, when present */
@@ -74,6 +79,14 @@ void blanka_sync(uint32_t side);                      /* after a state load */
 void blanka_apply_pac(uint32_t side);                 /* fighter PAC, right after the read */
 void blanka_apply_moves(uint32_t side);               /* fighter overlay, right after the read, then: */
 void blanka_apply_voice(uint32_t side);
+
+/* The EX2 Kairi (kairi/) */
+void kairi_register(const char* id);
+void kairi_reset(void);
+void kairi_sync(uint32_t side);                       /* after a state load */
+void kairi_apply_pac(uint32_t side);                  /* fighter PAC, right after the read */
+void kairi_apply_moves(uint32_t side);                /* fighter overlay, right after the read, then: */
+void kairi_apply_voice(uint32_t side);
 
 /* fight HUD names (fighter_names/fighter_names.c) */
 void fighter_names_register(const char* id);

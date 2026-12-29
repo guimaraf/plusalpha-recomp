@@ -1,5 +1,5 @@
-"""Paridade C x Python do conversor nos pares sem harness proprio: Hayate (EX2 1E) no slot da Hokuto (alpha 01) e Blanka
-(EX2 10) no slot do C. Jack (alpha 08).
+"""Paridade C x Python do conversor nos pares sem harness proprio: Hayate (EX2 1E) no slot da Hokuto (alpha 01), Blanka
+(EX2 10) no slot do C. Jack (alpha 08) e Kairi (EX2 00) no proprio slot (alpha 00).
 
 Compila ex2_fighter.c com test_ex2_pair_parity.c e compara, nas tres roupas, o PAC, a tabela de poses e os desvios de
 animacao byte a byte com os do ex2_to_alpha.py; depois, o PAC com a textura propria de cada um. Pula sem gcc ou sem os discos."""
@@ -32,7 +32,7 @@ def tmp():
 
 @unittest.skipUnless(shutil.which("gcc") and HAVE_DISCS, "precisa de gcc e dos discos")
 class PairParity(unittest.TestCase):
-    def check(self, ex2_id, slot):
+    def check(self, ex2_id, slot, painted=True):
         exe_a, exe_e = T.read_disc(T.DISC_A, T.EXE_A), T.read_disc(T.DISC_E, T.EXE_E)
         slot_pac = T.read_disc(T.DISC_A, f"PL/P{slot:02X}.PAC")
         ex2_pac = T.read_disc(T.DISC_E, X.pac_path(ex2_id))
@@ -48,7 +48,7 @@ class PairParity(unittest.TestCase):
                                     overlay=overlay)
                 (d / f"{c}.pac").write_bytes(pac)
                 tex, tinfo = T.build(slot_pac, exe_a, slot, ex2_pac, kao, exe_e, ex2_id, c, common=common, overlay=overlay)
-                self.assertEqual(tinfo["textura"], "aplicada")
+                self.assertEqual(tinfo["textura"], "aplicada" if painted else None)
                 (d / f"{c}.tex").write_bytes(tex)
                 (d / f"{c}.poses").write_bytes(b"".join(info["poses"]))
                 (d / f"{c}.redir").write_bytes(b"".join(struct.pack("<HH", a, b) for a, b in info["redirects"].items()))
@@ -59,7 +59,7 @@ class PairParity(unittest.TestCase):
                                   f"{slot:X}"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertEqual(out.stdout.count(" pac 0 poses 0 desvios 0 "), 3, out.stdout)
-        for c in range(3):
+        for c in range(3 if painted else 0):
             self.assertIn(f"textura {c} aplicada 1 diferencas 0 adulterada_recusada 1", out.stdout)
         return out.stdout, info
 
@@ -93,6 +93,17 @@ class PairParity(unittest.TestCase):
             cited = [(int(e, 16), int(i, 16)) for e, i in re.findall(r"\{0x(\w+)u, 0x(\w+)u\}", table)]
             self.assertTrue(cited)
             self.assertEqual([(i, shown.get(i)) for _, i in cited], [(i, e) for e, i in cited])
+
+    def test_kairi_on_his_own_slot(self):
+        out, info = self.check(0x00, 0x00, painted=False)
+        self.assertFalse(info["arvore_propria"])
+        self.assertEqual((info["redirects"], sorted(info["golpes"]["registros_arremesso"])), ({}, list(range(0x14))))
+        shown = dict((int(a, 16), int(b, 16)) for a, b in re.findall(r"^id (\w+)=(\w+)$", out, re.M))
+        self.assertEqual({i: shown.get(i) for i in range(0x301, 0x333)}, {i: i for i in range(0x301, 0x333)})
+        table = (EX2.parent / "kairi" / "kairi_moves_recipe.h").read_text(encoding="utf-8").split("km_anims[", 1)[1].split("};", 1)[0]
+        cited = [(int(e, 16), int(i, 16)) for e, i in re.findall(r"\{0x(\w+)u, 0x(\w+)u\}", table)]
+        self.assertGreater(len(cited), 30)
+        self.assertEqual([(i, shown.get(i)) for _, i in cited], [(i, e) for e, i in cited])
 
 
 if __name__ == "__main__":

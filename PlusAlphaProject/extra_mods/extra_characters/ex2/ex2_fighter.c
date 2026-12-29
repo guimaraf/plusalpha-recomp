@@ -573,6 +573,17 @@ static const uint16_t k_extra_blanka_cjack[] = {
     0x340, 0x341, 0x342, 0x343, 0x344, 0x349, 0x34B, 0x34C, 0x34F, 0x354, 0x358, 0x35B, 0x36B, 0x36C,
 };
 
+/* Kairi on his own cell: the same fighter in both games, so each id shows the EX2 animation of the same number. */
+#define K2(i) {(i), (i)}, {(i) + 1, (i) + 1}, {(i) + 2, (i) + 2}, {(i) + 3, (i) + 3}
+static const uint16_t k_map_kairi_kairi[][2] = {
+    K2(0x300), K2(0x304), K2(0x308), K2(0x30C), K2(0x310), K2(0x314), K2(0x318), K2(0x31C), K2(0x320), K2(0x324), K2(0x328),
+    K2(0x32C), {0x330, 0x330}, {0x331, 0x331}, {0x332, 0x332},
+};
+#undef K2
+static const uint16_t k_extra_kairi_kairi[] = {0x334, 0x338, 0x33C, 0x33D};
+/* Kairi: the aura of the level 3 (records 6 and 7, 32 hits) takes 114 of 200 instead of 171: no level 3 goes over 65%. */
+static const uint8_t k_levels_kairi[][2] = {{6, 1}, {7, 0}};
+
 static const struct {
     uint32_t ex2, slot;
     const uint16_t (*pairs)[2];
@@ -595,17 +606,22 @@ static const struct {
     int common;                         /* slot ids >= 0x300 mapped to common animations get a copy (COMMON_PAIRS) */
     uint32_t packet_extra;              /* PACKET_EXTRA */
     int own_hits;                       /* no move of the slot is used: build_own_hits */
+    const uint8_t (*levels)[2];         /* {record, damage level} other than the EX2's (OWN_LEVELS), with own_hits */
+    uint32_t nlevels;
 } k_mappings[] = {
     {0x16, 0x0C, k_map_sagat_ryu, sizeof(k_map_sagat_ryu) / sizeof(k_map_sagat_ryu[0]), k_split_sagat_ryu,
      sizeof(k_split_sagat_ryu) / sizeof(k_split_sagat_ryu[0]), k_throw_anims_sagat, k_throw_recs_sagat,
      k_extra_sagat_ryu, sizeof(k_extra_sagat_ryu) / sizeof(k_extra_sagat_ryu[0]), 4, k_special_anims_sagat,
-     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat, k_hold_recs_sagat, 0x300, 1, 0, 0, 0},
+     k_special_recs_sagat, k_super_anims_sagat, k_super_recs_sagat, k_hold_recs_sagat, 0x300, 1, 0, 0, 0, NULL, 0},
     {0x1E, 0x01, k_map_hayate_hokuto, sizeof(k_map_hayate_hokuto) / sizeof(k_map_hayate_hokuto[0]), NULL, 0, NULL, NULL,
      k_extra_hayate_hokuto, sizeof(k_extra_hayate_hokuto) / sizeof(k_extra_hayate_hokuto[0]), 0, NULL, NULL, NULL, NULL,
-     NULL, 0x30A, 0, 1, 0x2000, 1},
+     NULL, 0x30A, 0, 1, 0x2000, 1, NULL, 0},
     {0x10, 0x08, k_map_blanka_cjack, sizeof(k_map_blanka_cjack) / sizeof(k_map_blanka_cjack[0]), NULL, 0, NULL, NULL,
      k_extra_blanka_cjack, sizeof(k_extra_blanka_cjack) / sizeof(k_extra_blanka_cjack[0]), 0, NULL, NULL, NULL, NULL,
-     NULL, 0x301, 0, 0, 0x400, 1},
+     NULL, 0x301, 0, 0, 0x400, 1, NULL, 0},
+    {0x00, 0x00, k_map_kairi_kairi, sizeof(k_map_kairi_kairi) / sizeof(k_map_kairi_kairi[0]), NULL, 0, NULL, NULL,
+     k_extra_kairi_kairi, sizeof(k_extra_kairi_kairi) / sizeof(k_extra_kairi_kairi[0]), 0, NULL, NULL, NULL, NULL,
+     NULL, 0x300, 0, 0, 0, 1, k_levels_kairi, sizeof(k_levels_kairi) / sizeof(k_levels_kairi[0])},
 };
 
 typedef struct PoseSet {
@@ -1464,7 +1480,8 @@ static int build_hits(const uint8_t* slot_pac, const uint32_t so[], const uint8_
 
 /* Hit data of a fighter who uses none of the slot's moves (ex2_hits.build_own_hits): the EX2 records (translated) and
  * spheres at their own indices, and the EX2 entry of what each id shows. */
-static int build_own_hits(const uint8_t* ex2, uint32_t ex2_size, const uint16_t src_of[H_IDS], Buf* sec6, Buf* sec7) {
+static int build_own_hits(const uint8_t* ex2, uint32_t ex2_size, const uint16_t src_of[H_IDS], const uint8_t (*levels)[2],
+                          uint32_t nlevels, Buf* sec6, Buf* sec7) {
     uint32_t a0, a1, b0, b1;
     if (!ex2_section(ex2, ex2_size, 0, &a0, &a1) || !ex2_section(ex2, ex2_size, 1, &b0, &b1)) return 0;
     if (a1 - a0 != H_SEC6_SIZE) return 0;
@@ -1474,8 +1491,13 @@ static int build_own_hits(const uint8_t* ex2, uint32_t ex2_size, const uint16_t 
     if (!entry_table(e7, b1 - b0, te)) { free(te); return 0; }
     buf_put(sec6, ex2 + a0, H_SEC6_SIZE);
     int ok = !sec6->fail;
-    for (uint32_t i = 0; ok && i < H_SLOTS; ++i)
-        ok = hit_translate(sec6->p + H_REC_OFF + i * H_REC_SIZE, 0, 0, 0);
+    for (uint32_t i = 0; ok && i < H_SLOTS; ++i) {
+        uint8_t* rec = sec6->p + H_REC_OFF + i * H_REC_SIZE;
+        for (uint32_t k = 0; k < nlevels; ++k)
+            if (levels[k][0] == i) rec[1] = levels[k][1];
+        if (rec[1] >= 0x40u && rec[1] <= 0x44u) rec[1] = 0x3Fu;         /* Kairi's level 3: the alpha's strongest row */
+        ok = hit_translate(rec, 0, 0, 0);
+    }
     Buf body = {0};
     uint32_t table[H_IDS], first[H_IDS], nfirst = 0;
     for (uint32_t i = 0; ok && i < H_IDS; ++i) {
@@ -2129,7 +2151,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
                         out, src_of, late_id, &nlate))
             FAIL("anim bank");
         if (k_mappings[m].own_hits) {
-            if (!build_own_hits(pac, pac_size, src_of, &hit6, &hit7)) FAIL("hit data");
+            if (!build_own_hits(pac, pac_size, src_of, k_mappings[m].levels, k_mappings[m].nlevels, &hit6, &hit7)) FAIL("hit data");
         } else if (!build_hits(slot->pac, so, pac, pac_size, src_of, k_mappings[m].throw_recs, late_id, nlate,
                         k_mappings[m].nextras_last, k_mappings[m].special_recs, k_mappings[m].super_recs, k_mappings[m].hold_recs, out, &hit6, &hit7))
             FAIL("hit data");

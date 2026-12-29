@@ -82,6 +82,11 @@ int main(int argc, char** argv) {
                c, dp, ds, dr, out.size, out.resident, out.skeleton, out.tree, out.packet_extra, out.nskin, out.npose);
         for (int k = 0; c == 0 && k < 0x100; ++k)
             if (out.ex2_of[k]) printf("id %X=%X\n", 0x300 + k, out.ex2_of[k]);
+        if (ex2_id == 0) {                                                  /* Kairi: no texture of his own */
+            bad |= dp || ds || dr;
+            ex2_pac_free(&out);
+            continue;
+        }
         const Ex2Texture* texture = ex2_id == 0x10 ? &blanka_texture : &hayate_texture;
         uint8_t* page = ex2_texture_page(out.data, out.size);
         page[5000] ^= 0x11;                                                 /* pagina adulterada: recusada */

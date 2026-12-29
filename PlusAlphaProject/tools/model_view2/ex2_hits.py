@@ -138,14 +138,16 @@ class Rules:
     throw: regra 7 (com `throw_reactions`); cannon: regra 9; hold: regras 13 e 15; k2 e k1: regras 12 e 14.
     own: o lutador troca todos os golpes do slot; as secoes 6 e 7 sao as dele (build_own_hits), sem alocar vagas."""
 
-    def __init__(self, throw=(), throw_reactions=None, cannon=(), hold=(), k2=(), k1=(), own=False):
-        self.own = own
+    def __init__(self, throw=(), throw_reactions=None, cannon=(), hold=(), k2=(), k1=(), own=False, levels=None):
+        self.own, self.levels = own, levels or {}
         self.throw, self.throw_reactions, self.cannon = throw, throw_reactions or {}, cannon
         self.hold, self.k2, self.k1 = hold, k2, k1
 
 
 HAYATE_RECORDS = (0, 1, 2, 3)                     # registros que o codigo dos arremessos do Hayate cita por indice
 BLANKA_RECORDS = tuple(range(0x14))              # idem, Blanka: os que a secao 7 dele nao cita
+KAIRI_RECORDS = tuple(range(0x14))               # idem, Kairi: arremessos, magias e o nivel 3
+KAIRI_LEVELS = {6: 1, 7: 0}                       # aura do nivel 3 (32 acertos): 114 de 200 em vez de 171; o teto e 65%
 
 
 def rules_for(ex2_id, slot_id):
@@ -155,6 +157,8 @@ def rules_for(ex2_id, slot_id):
         return Rules(HAYATE_RECORDS, own=True)
     if (ex2_id, slot_id) == (0x10, 0x08):
         return Rules(BLANKA_RECORDS, own=True)
+    if (ex2_id, slot_id) == (0x00, 0x00):
+        return Rules(KAIRI_RECORDS, own=True, levels=KAIRI_LEVELS)
     raise HitError(f"sem regras de golpe para 0x{ex2_id:02X} no slot 0x{slot_id:02X}")
 
 
@@ -169,6 +173,7 @@ B1_MAP = {
     0x30: 0x06, 0x31: 0x06, 0x32: 0x00, 0x33: 0x09, 0x34: 0x0A, 0x35: 0x0C, 0x36: 0x0D, 0x37: 0x0E,
     0x38: 0x11, 0x39: 0x12, 0x3A: 0x14, 0x3B: 0x15, 0x3C: 0x16, 0x3D: 0x17, 0x3E: 0x17, 0x3F: 0x17,
 }
+B1_TOP = 0x44                                     # 0x40 a 0x44 (build_own_hits: so o nivel 3 do Kairi): a linha mais forte do alpha
 
 
 class HitError(ValueError):
@@ -315,7 +320,10 @@ def build_own_hits(slot_pac, ex2_pac, mapping, anim_info, redirects, rules):
     sec6 = bytearray(e6)
     for i in range(N_SLOTS):
         o = REC_OFF + REC_SIZE * i
-        sec6[o:o + REC_SIZE] = translate_record(e6[o:o + REC_SIZE], rules.throw_reactions if i in rules.throw else None)
+        sec6[o + 1] = rules.levels.get(i, sec6[o + 1])
+        if 0x40 <= sec6[o + 1] <= B1_TOP:
+            sec6[o + 1] = 0x3F
+        sec6[o:o + REC_SIZE] = translate_record(sec6[o:o + REC_SIZE], rules.throw_reactions if i in rules.throw else None)
     table, body, where = [0] * 0x400, bytearray(), {}
     for i in sorted(sources):
         entry = entries.get(sources[i])

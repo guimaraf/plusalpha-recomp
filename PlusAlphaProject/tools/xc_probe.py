@@ -10,7 +10,7 @@ estado, subestado, x, y, vida e barra; tira fotos; e no fim escreve resumo.json.
   python tools/xc_probe.py --build-dir ... --p1 0CS --p2 01 --out <pasta> --script roteiro.json [--keep-open]
   python tools/xc_probe.py --mosaic --out <pasta>             (so refaz o contato a partir das fotos)
 
-Lutadores: id hexadecimal (00..19); "01H" = Hayate, "08B" = Blanka, "0CS" = Sagat, "19E" = Evil Sakura (Select na celula);
+Lutadores: id hexadecimal (00..19); "01H" = Hayate, "08B" = Blanka, "00K" = Kairi do EX2, "0CS" = Sagat, "19E" = Evil Sakura (Select na celula);
 ":1", ":2", ":3" escolhe a roupa ("01H:2").
 
 Roteiro: lista JSON de passos {"nome", "estado": "luta"|"barra", "p1": [[direcao numpad, [botoes], quadros], ...],
@@ -49,6 +49,7 @@ SIDES = ("p1", "p2")
 # Variantes pelo Select (extra_characters.c). O contador de um lutador nao existe na build sem o mod dele.
 VARIANTS = {"01H": {"nome": "Hayate", "slot": 0x01, "contador": "hayate.selected"},
             "08B": {"nome": "Blanka", "slot": 0x08, "contador": "blanka.selected"},
+            "00K": {"nome": "Kairi (EX2)", "slot": 0x00, "contador": "kairi.selected"},
             "0CS": {"nome": "Sagat", "slot": 0x0C, "contador": "sagat.selected"},
             "19E": {"nome": "Evil Sakura", "slot": 0x19, "contador": "evil_sakura.selected"}}
 # roupa -> botao de confirmacao (conferido no jogo pelo byte +3: fraco = 0, medio = 1, forte = 2; X = fraco)

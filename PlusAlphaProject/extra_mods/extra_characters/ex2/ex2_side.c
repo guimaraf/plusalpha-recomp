@@ -353,3 +353,14 @@ int ex2_side_pose(Ex2Side* s, struct CPUState* cpu, uint32_t address) {
     }
     return 0;
 }
+
+/* The game's own voice function (0x80168844): the volume in steps of 16 times the level of the options; then the library's
+ * program and tone volumes and its square law. */
+int ex2_private_play(unsigned slot, uint32_t bank, const Ex2Sample* sample) {
+    const uint32_t steps = ((uint32_t)(sample->volume & 0x7Fu) >> 4) * (psx_mod_read_byte(0x801D78F3u) & 0xFu);
+    uint32_t level = steps * 0x3FFFu / 127u * sample->tone_volume / 127u;
+    level = level * level / 0x3FFFu;
+    const uint16_t start = (uint16_t)(sample->offset >> 3);
+    const uint16_t regs[8] = {(uint16_t)level, (uint16_t)level, sample->pitch, start, sample->adsr_lo, sample->adsr_hi, 0, start};
+    return psx_mod_spu_private_voice_play(slot, bank, regs, 0);
+}

@@ -120,7 +120,7 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
  * short reason) when anything is not what the plugin was built for: the bank must fit the loader's scratch buffer. */
 #define EX2_VOICE_LINES_MAX 0x20u
 #define EX2_BANK_MAX        0x1E800u   /* 61 sectors: the largest bank the alpha reads into 0x8008CA00 */
-#define EX2_VH_MAX          0xFF0u     /* the alpha's VAB header buffer holds 0x1020 bytes at most */
+#define EX2_VH_MAX          0x1020u   /* three programs, the largest VAB header of the alpha's own banks (its buffer is 0x2000 bytes) */
 
 typedef struct Ex2Voice {
     const uint8_t* bank;

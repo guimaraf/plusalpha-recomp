@@ -209,8 +209,13 @@ class Translator(T.Translator):
             kind = st.get(rs)
             if p in self.overrides:
                 continue
-            if kind == "F" and (op in T.LOADS or op in T.STORES) and T.field(im, self.extra) >= FIGHTER_BYTES:
-                raise T.TranslateError(f"0x{p:08X}: campo +0x{im:X} alem do lutador do alpha")
+            if kind == "F" and (op in T.LOADS or op in T.STORES):
+                try:
+                    beyond = T.field(im, self.extra) >= FIGHTER_BYTES
+                except T.TranslateError as error:
+                    raise T.TranslateError(f"0x{p:08X}: {error}") from None
+                if beyond:
+                    raise T.TranslateError(f"0x{p:08X}: campo +0x{im:X} alem do lutador do alpha")
             if op in (0x32, 0x3A) and kind in ("F", "O"):
                 raise T.TranslateError(f"0x{p:08X}: GTE direto sobre um campo")
             if kind == "O" and (op in T.LOADS or op in T.STORES or op == 9) and im >= 0x74:

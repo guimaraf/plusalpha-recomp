@@ -64,7 +64,7 @@ def validate_interior(disc, p1, p2):
 
 
 def generated_images(disc):
-    """Uma spec `generated_image_files` por imagem gerada (SAGAT_1/2, EVIL_SAKURA_1/2, HAYATE_1/2, BLANKA_1/2)."""
+    """Uma spec `generated_image_files` por imagem gerada (SAGAT_1/2, EVIL_SAKURA_1/2, HAYATE_1/2, BLANKA_1/2, KAIRI_1/2...)."""
     import xc_variant_images as xc
     specs = []
     for filename, (_body, manifest, _win, _cls) in sorted(xc.generate(disc).items()):
@@ -122,7 +122,7 @@ def build_profile(disc):
         # 59 imagens de estoque + as geradas (xc_variant_images.VARIANTS: 2 por lutador).
         # strict_bounds: obrigatorio para excluded_ranges das imagens geradas.
         'strict_bounds': True,
-        'expected_records': 77,
+        'expected_records': 79,
         'images': images,
     }
 

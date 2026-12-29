@@ -1,4 +1,4 @@
-"""Testes de tools/xc_variant_images.py: imagens de codigo das variantes Sagat, Evil Sakura, Hayate e Blanka, e da Pullum com o patch, para o AOT.
+"""Testes de tools/xc_variant_images.py: imagens de codigo das variantes Sagat, Evil Sakura, Hayate, Blanka e Kairi, e da Pullum com o patch, para o AOT.
 
 Os testes de cabecalho nao precisam de disco. As conferencias das imagens precisam de disc-a (so le o disco;
 o disco do EX2 nao e usado) e sao puladas sem ele."""
@@ -56,7 +56,7 @@ class GeneratedImages(unittest.TestCase):
 
     def test_two_images_per_fighter_with_the_expected_names_and_bases(self):
         self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "CJACK_1.bin", "CJACK_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "GUILE_1.bin", "GUILE_2.bin",
-                                             "HAYATE_1.bin", "HAYATE_2.bin", "PULLUM_1.bin", "PULLUM_2.bin", "RYU_1.bin", "RYU_2.bin",
+                                             "HAYATE_1.bin", "HAYATE_2.bin", "KAIRI_1.bin", "KAIRI_2.bin", "PULLUM_1.bin", "PULLUM_2.bin", "RYU_1.bin", "RYU_2.bin",
                                              "SAGAT_1.bin", "SAGAT_2.bin"])
         self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), len(X.VARIANTS))
         for name, (body, manifest, win, _cls) in self.first.items():
@@ -209,6 +209,9 @@ class GeneratedImages(unittest.TestCase):
 
     def test_blanka_words_match_the_header(self):
         self.check_imported("BLANKA")
+
+    def test_kairi_words_match_the_header(self):
+        self.check_imported("KAIRI")
 
     def check_imported(self, name):
         key, p, up = X.IMPORTED[name]

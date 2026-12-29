@@ -16,6 +16,7 @@
 #include "cpu_state.h"
 #include "sagat.h"
 #include "sagat_voice_recipe.h"
+#include "../ex2/ex2_side.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -34,10 +35,7 @@ static uint8_t s_launch_wait[2];  /* the shot was announced and has not left yet
 #define XC_SND_BUFFER    0x8008CA00u /* scratch the bank loader (0x80168348) reads the fighter's sound file into */
 #define XC_SPEECH_SILENT_LINE 0x003C0000u /* {program 0, tone 0, note 0x3C, volume 0}: bytes 00 00 3C 00 as a word */
 
-#define SV_PHASE         0x801D39B9u /* phase of the match (EX2 0x801E6671): 7 = end of the round, 8 = end of the match */
-#define SV_PHASE_MATCH   8u
-#define SV_LEVEL         0x801D78F3u /* the game's volume of voices and effects, low nibble */
-#define SV_BANK_VICTORY  1u          /* private sample banks of the SPU */
+#define SV_BANK_VICTORY  1u          /* private sample banks of the SPU (3 is Kairi's) */
 #define SV_BANK_LAUNCH   2u
 #define SV_LAUNCH_EFFECT 0x2Au       /* EX2 0x8002F058 (Tiger Shot, substate 3) and 0x8002F884 (Tiger Cannon, substate 2) */
 #define SV_MODE_SPECIAL  0x13u
@@ -68,15 +66,8 @@ static int sagat_voice_load(void) {
     return 1;
 }
 
-/* A sample on a private voice, as loud as the game's own voice function would play the same line (0x80168844: the volume in
- * steps of 16 times the level of the options; then the library's program and tone volumes and its square law). */
 static void sagat_play(unsigned slot, uint32_t bank, const Ex2Sample* sample) {
-    const uint32_t steps = ((uint32_t)(sample->volume & 0x7Fu) >> 4) * (psx_mod_read_byte(SV_LEVEL) & 0xFu);
-    uint32_t level = steps * 0x3FFFu / 127u * sample->tone_volume / 127u;
-    level = level * level / 0x3FFFu;
-    const uint16_t start = (uint16_t)(sample->offset >> 3);
-    const uint16_t regs[8] = {(uint16_t)level, (uint16_t)level, sample->pitch, start, sample->adsr_lo, sample->adsr_hi, 0, start};
-    if (psx_mod_spu_private_voice_play(slot, bank, regs, 0)) psx_mod_counter_add("sagat.private_played", 1);
+    if (ex2_private_play(slot, bank, sample)) psx_mod_counter_add("sagat.private_played", 1);
 }
 
 /* The bank loader just read the side's sound file (SND/P0CS.PAC for Ryu) into 0x8008CA00; s1 = slot (2 = side 1, 3 =
@@ -168,7 +159,7 @@ static uint32_t sv_pick(const uint8_t* set, uint32_t count) {
 
 /* The one line of a victory pose: only at the end of the match, from the victory bank (the EX2 is silent after a round). */
 static void sagat_victory_line(uint32_t side, uint32_t index) {
-    if (psx_mod_read_byte(SV_PHASE) != SV_PHASE_MATCH || index >= s_victory.nlines) return;
+    if (psx_mod_read_byte(EX2_PHASE) != EX2_PHASE_MATCH || index >= s_victory.nlines) return;
     sagat_play(side, SV_BANK_VICTORY, &s_victory.line[index]);
     psx_mod_counter_add("sagat.victory_played", 1);
 }

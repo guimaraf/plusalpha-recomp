@@ -77,6 +77,9 @@ MAPPINGS = {
         0x346: 0x364,                                           # fim do outro arremesso
         0x11F: 0x306, 0x120: 0x307, 0x121: 0x308,               # puxado quando os dois se afastam demais: corre de quatro
     },
+    # Kairi (EX2 00) no slot do Kairi do alpha (00): o mesmo lutador. Cada id mostra a animacao do EX2 de mesmo numero (41 das
+    # 51 sao identicas nos dois jogos); as que so o EX2 tem (0x333 em diante) vao para ids extras.
+    (0x00, 0x00): {i: i for i in range(0x300, 0x333)},
 }
 
 # Animacoes do EX2 que o jogo reinicia no meio: (EX2, slot) -> {animacao canonica do EX2: quadro do recomeco}.
@@ -111,6 +114,8 @@ EXTRA_ALIASES = {
     # tem entrada embora o dono tenha (0x342..0x344 da 0x30E, 0x34B da 0x348, 0x35B da 0x321): o id extra deles fica sem.
     (0x10, 0x08): (0x31F, 0x320, 0x322, 0x323, 0x333, 0x334, 0x335, 0x336, 0x337, 0x338, 0x33C, 0x33D, 0x33E, 0x33F,
                    0x340, 0x341, 0x342, 0x343, 0x344, 0x349, 0x34B, 0x34C, 0x34F, 0x354, 0x358, 0x35B, 0x36B, 0x36C),
+    # Kairi: repetem a 0x331, a 0x322, a 0x336 e a 0x337, com entrada de colisao ou papel proprio.
+    (0x00, 0x00): (0x334, 0x338, 0x33C, 0x33D),
 }
 
 

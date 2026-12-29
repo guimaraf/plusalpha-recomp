@@ -12,7 +12,7 @@ extra_mods/
     extra_characters.c / .h            núcleo: seleção (Select + confirmar), variante por lado, despacho dos passos
                                        de carga (PAC e overlay), reset na ativação e o único PSX_MOD_CONSTRUCTOR;
                                        o .h é a interface interna compartilhada
-    ex2/ex2_fighter.c / .h             conversor de um lutador do EX2 em PAC do alpha (usado pelo Sagat, pelo Hayate e pelo Blanka)
+    ex2/ex2_fighter.c / .h             conversor de um lutador do EX2 em PAC do alpha (usado pelo Sagat, pelo Hayate, pelo Blanka e pelo Kairi)
     ex2/ex2_side.c / .h                o que os lutadores do EX2 têm em comum em tempo de execução (esqueleto, pele, animações, poses)
     sagat/                             sagat_model.c (PAC, esqueleto, pele, animações), sagat_moves.c (arremessos,
                                        especiais, supers, esfera de choque), sagat_voice.c (voz), sagat.h (interno)
@@ -21,6 +21,8 @@ extra_mods/
                                        teto do Orochi-Fujin), hayate_effects.c (ondas e rastro), hayate_voice.c (voz), hayate.h; docs/HAYATE.md
     blanka/                            blanka_model.c (PAC, esqueleto, taco desligado), blanka_moves.c + blanka_moves_recipe.h (golpes, dano e
                                        pausa de acerto), blanka_effects.c (raios e vítima do choque), blanka_voice.c (voz), blanka.h; docs/BLANKA.md
+    kairi/                             Kairi do EX2, na célula do Kairi: kairi_model.c (modelo e folha de efeitos), kairi_moves.c (golpes),
+                                       kairi_voice.c (voz e fala de vitória), kairi.h; docs/KAIRI.md
     evil_sakura/                       evil_sakura.c e evil_sakura_recipe.h; evil_sakura_growl.h e evil_sakura_growl_recipe.h (rosnado do Shakunetsu)
     fighter_names/                     fighter_names.c e fighter_names_recipe.h (nomes da HUD de luta)
     command_list/                      command_list.c e command_list_recipe.h (folha de golpes da pausa); docs/FOLHA_DE_GOLPES.md

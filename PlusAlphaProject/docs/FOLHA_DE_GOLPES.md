@@ -1,6 +1,6 @@
 # Folha de golpes dos lutadores extras (Command List)
 
-A folha de golpes da pausa (Start → **Command List**) mostra os golpes do Sagat, da Evil Sakura, do Hayate e do Blanka quando
+A folha de golpes da pausa (Start → **Command List**) mostra os golpes do Sagat, da Evil Sakura, do Hayate, do Blanka e do Kairi do EX2 quando
 eles estão em jogo. Antes ela mostrava a do dono da casa: Ryu, Sakura, Hokuto e C. Jack. Vale por lado: um Ryu normal contra o
 Sagat vê a folha do Ryu, e o Sagat a dele. Faz parte do mod **Extra Characters** (só no Versus offline).
 

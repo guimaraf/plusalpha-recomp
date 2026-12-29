@@ -97,6 +97,20 @@ FIGHTERS = {
         (SUPER, "Jungle Beat", "4 charge 6 64 + K"),
         (SUPER, "Super Electricity", "236 236 + K K K lv3"),
     ]),
+    "kairi": ("KAIRI", [
+        (MOVE, "Ryobu", "6 + M K"),
+        (MOVE, "Ryujin-Kyaku", "air 2 + M K or H K"),
+        (MOVE, "Forward Maku-Shihai", "623 + P P P or K K K"),
+        (MOVE, "Backward Maku-Shihai", "421 + P P P or K K K"),
+        (SPECIAL, "Shinki-Hatsudou", "236 + P"),
+        (SPECIAL, "Maryu-Rekkou", "623 + P"),
+        (SPECIAL, "Mouryo-Kasen", "214 + K ( multiple 4 + K )"),
+        (SUPER, "Shinki-Hatsudou-Kai", "air 236 236 + P"),
+        (SUPER, "Sairou-Kyoushu", "214 214 + P"),
+        (SUPER, "Garyu-Messhu", "air 236 236 + K"),
+        (SUPER, "Kyouja-Renbu", "L P L P 6 L K H P lv3"),
+        (SUPER, "Shouki-Hatsudou", "236 236 + P P P lv3"),
+    ]),
 }
 
 

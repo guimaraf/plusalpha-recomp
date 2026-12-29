@@ -1,9 +1,12 @@
-"""Motor comum das receitas de golpes dos lutadores do EX2 (Hayate, Blanka): as rotinas do overlay do EX2 sao traduzidas
+"""Motor comum das receitas de golpes dos lutadores do EX2 (Hayate, Blanka, Kairi): as rotinas do overlay do EX2 sao traduzidas
 por ex2_translate.py, colocadas nas areas livres do overlay do slot e gravadas num cabecalho C, com as trocas guardadas.
 
 O que e de um lutador fica no modulo dele (hayate_moves_recipe.py e o molde), passado aqui como `S`:
 EX2_ID, SLOT, REGIONS, UNITS, TABLES, TABS, COMMANDS, ASM (ASM_COMMON mais o que e dele), ASM_CONSTS, HIT_RECORDS, MOTION,
 MOTION_EX2, CALLS, GLOBALS, EXTRA_FIELDS, OVERRIDES, ANIM_MAP, NAME, PREFIX, HEADER_PATH, DEFINES e patches(where, labels).
+Opcionais: TRANSLATOR (o tradutor; o de ex2_patch.py entende objetos) e COMMAND_TYPES(lado), para as tabelas do tipo "cmd" (comandos
+do EX2 lidos pela decisao traduzida): {endereco do comando no EX2: tipo novo}. EXE_UNITS: rotinas do executavel do EX2 traduzidas
+junto, com EXE_CALLS {chamada: nome ou endereco} e EXE_OVERRIDES.
 
 ANIM_MAP: as rotinas somam a forca do golpe ao id da animacao (0x31E + forca), e os ids servidos nao sao seguidos. Com ele o
 codigo continua com os ids do EX2 e as rotinas locais que pedem animacao consultam a tabela ANIM_MAP."""
@@ -308,6 +311,7 @@ def load_files(S):
     slot_pac = C.read_disc(C.DISC_A, f"PL/P{S.SLOT:02X}.PAC")
     return {"ex2_ovl": C.read_disc(C.DISC_E, f"OVL/PL{S.EX2_ID:02X}_1.OVL"), "ex2_pac": ex2_pac, "slot_pac": slot_pac,
             "ovl": tuple(C.read_disc(C.DISC_A, f"OVL{d}/PL{S.SLOT:02X}_{n}.OVL") for d, n in (("", 1), ("2", 2))),
+            "exe_e": C.read_disc(C.DISC_E, C.EXE_E) if getattr(S, "EXE_UNITS", ()) else None,
             "common": C.read_disc(C.DISC_E, C.COMMON_BANK), "exe_a": C.read_disc(C.DISC_A, C.EXE_A)}
 
 
@@ -347,7 +351,7 @@ class Recipe:
         self.S = S
         self.side, self.d = side, SIDE_DELTA * side
         self.ids, self.recs, self.ovl = ids, recs, files["ex2_ovl"]
-        self.slot_ovl = files["ovl"][0]
+        self.slot_ovl, self.exe = files["ovl"][0], files["exe_e"]
         self._build()
 
     def _place(self, name, size):
@@ -363,11 +367,12 @@ class Recipe:
         S = self.S
         self.free = [[a + self.d, b + self.d] for a, b in S.REGIONS]
         self.where, self.blocks, self.logs = {}, {}, {}
-        later = ["REC_MAP", "ANIM_MAP", "COMMAND_ROWS", *S.symbols(self.d), *S.TABS, *(f"tab_{a:08X}" for a in S.TABLES), *(u.name for u in S.UNITS)]
+        later = ["REC_MAP", "ANIM_MAP", "COMMAND_ROWS", *S.symbols(self.d), *S.TABS, *(f"tab_{a:08X}" for a in S.TABLES), *(u.name for u in (*S.UNITS, *getattr(S, "EXE_UNITS", ())))]
         dummy = {**EXE, **{k: 0x80040000 for k in later}, **S.ASM_CONSTS, "F_ADV_LO": 1}
         local_words, _ = SP.asm(S.ASM, 0x80040000, dummy)
         local_at = self._place("locais", 4 * len(local_words))
-        for u in sorted(S.UNITS, key=lambda u: u.start - u.end):
+        exe_units = getattr(S, "EXE_UNITS", ())
+        for u in sorted((*S.UNITS, *exe_units), key=lambda u: u.start - u.end):
             self._place(u.name, u.end - u.start)
         tables = {}
         for start, (size, kind, unit) in S.TABLES.items():
@@ -387,13 +392,18 @@ class Recipe:
         words, labels = SP.asm(S.ASM, local_at, syms)
         self.labels = labels
         self.blocks["locais"] = (local_at, words)
-        calls = {k: v if v in (None, T.ZERO) else EXE.get(v) or labels.get(v) or self.where[v] for k, v in S.CALLS.items()}
-        tr = T.Translator(self.ovl, EX2_BASE, calls, tables, S.GLOBALS, {i: i for i in range(0x300, 0x400)} if S.ANIM_MAP else self.ids,
+        calls = {k: v if v in (None, T.ZERO) or isinstance(v, int) else EXE.get(v) or labels.get(v) or self.where[v] for k, v in S.CALLS.items()}
+        tr = getattr(S, "TRANSLATOR", T.Translator)(self.ovl, EX2_BASE, calls, tables, S.GLOBALS, {i: i for i in range(0x300, 0x400)} if S.ANIM_MAP else self.ids,
                           S.EXTRA_FIELDS, S.OVERRIDES)
         for u in S.UNITS:
             tr.log = []
             self.blocks[u.name] = (self.where[u.name], tr.translate(u, self.where[u.name]))
             self.logs[u.name] = tr.log
+        if exe_units:
+            local = {k: self.where.get(v, v) for k, v in S.EXE_CALLS.items()}
+            tr = T.Translator(self.exe[0x800:], 0x80130000, local, {}, {}, {}, overrides=S.EXE_OVERRIDES)
+            for u in exe_units:
+                self.blocks[u.name] = (self.where[u.name], tr.translate(u, self.where[u.name]))
         for start, (size, kind, _unit) in S.TABLES.items():
             raw = bytearray(self.ovl[start - EX2_BASE:start - EX2_BASE + size])
             if kind == "code":
@@ -404,6 +414,9 @@ class Recipe:
                 for o in range(0, size, 2):
                     i = struct.unpack_from("<H", raw, o)[0]
                     struct.pack_into("<H", raw, o, self.ids[i] if i >= 0x300 else i)
+            elif kind == "cmd":
+                for a, t in S.COMMAND_TYPES(self.side).items():
+                    struct.pack_into("<H", raw, a - start, t)
             elif kind == "chain":                            # cadeias: {quadro, botoes, chao/ar, animacao, quadro inicial, estado}
                 for o in range(6, size, 12):
                     i = struct.unpack_from("<H", raw, o)[0]
@@ -425,7 +438,7 @@ class Recipe:
         self.motion = [(S.MOTION + d + 4 * k, u32(self.ovl, S.MOTION_EX2 - EX2_BASE + 4 * k),
                         u32(self.slot_ovl, S.MOTION - OVL_BASE[0] + 4 * k)) for k in range(MOTION_WORDS)]
         self.motion = [m for m in self.motion if m[1] != m[2]]
-        self.patches = [(a + d, new, old + d) for a, new, old in S.patches(self.where, labels)]
+        self.patches = [(a + d, new, old + d if 0x80000000 <= old < 0xFFFFFFFF else old) for a, new, old in S.patches(self.where, labels)]
 
     def _data(self, name, raw):
         raw = bytes(raw) + bytes(-len(raw) % 4)
@@ -510,7 +523,7 @@ def emit_header(S, files):
         out += [f"    {{0x{a:08X}u, 0x{v:08X}u, 0x{o:08X}u}}," for a, v, o in r.motion] + ["};", ""]
     out.append(f"#ifdef {up}_BLOCKS   /* so para tools/xc_variant_images.py: {{endereco, palavras, 1 = codigo}} */")
     for r in recipes:
-        code = {"locais"} | {u.name for u in S.UNITS}
+        code = {"locais"} | {u.name for u in (*S.UNITS, *getattr(S, "EXE_UNITS", ()))}
         rows = [(at, len(w), int(name in code)) for name, (at, w) in sorted(r.blocks.items(), key=lambda kv: kv[1][0])]
         out.append(f"static const uint32_t {p}_blocks_side{r.side + 1}[{len(rows)}][3] = {{")
         out += [f"    {{0x{at:08X}u, {n}u, {c}u}}," for at, n, c in rows] + ["};"]

@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 77,
+  "expected_records": 79,
   "images": [
     {
       "method": "fixed_address_files",
@@ -336,13 +336,13 @@
         {
           "start": "0x80044a00",
           "end": "0x80047800",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "a5c0e37a6ba1219bc061630fe056b35f046fed334645689817a10f4be1ec5fa0"
         },
         {
           "start": "0x80047a80",
           "end": "0x80048380",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "cfc335996cfae29fdf14fd2db7ea853366d350a5d387aa3c322616e81dacd56b"
         },
         {
@@ -360,7 +360,7 @@
         {
           "start": "0x8004e700",
           "end": "0x8004e800",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
         }
       ]
@@ -514,13 +514,13 @@
         {
           "start": "0x8008e400",
           "end": "0x80091200",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "a5c0e37a6ba1219bc061630fe056b35f046fed334645689817a10f4be1ec5fa0"
         },
         {
           "start": "0x80091480",
           "end": "0x80091d80",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "cfc335996cfae29fdf14fd2db7ea853366d350a5d387aa3c322616e81dacd56b"
         },
         {
@@ -538,7 +538,7 @@
         {
           "start": "0x80098100",
           "end": "0x80098200",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
         }
       ]
@@ -610,7 +610,7 @@
         {
           "start": "0x8004ba48",
           "end": "0x8004dbb0",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5e9fae97821b550878ea55b6b0f9d96f61e08f08b04e3205c6a0e4d744047f0d"
         }
       ]
@@ -682,7 +682,7 @@
         {
           "start": "0x80095448",
           "end": "0x800975b0",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5e9fae97821b550878ea55b6b0f9d96f61e08f08b04e3205c6a0e4d744047f0d"
         }
       ]
@@ -738,7 +738,7 @@
         {
           "start": "0x8004b42c",
           "end": "0x8004d59c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "430f8803b9d04ad772f03401ecacd95a64cc6a941c0f44cee42dfbae9a5f06d0"
         }
       ]
@@ -794,7 +794,7 @@
         {
           "start": "0x80094e2c",
           "end": "0x80096f9c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "430f8803b9d04ad772f03401ecacd95a64cc6a941c0f44cee42dfbae9a5f06d0"
         }
       ]
@@ -1096,7 +1096,7 @@
         {
           "start": "0x8004aa2c",
           "end": "0x8004c2ac",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "27e252c16d2f3c861b57f34cb9d769a3e4ff93a1adf73af6970fda1294d88d0f"
         }
       ]
@@ -1160,7 +1160,7 @@
         {
           "start": "0x8009442c",
           "end": "0x80095cac",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "27e252c16d2f3c861b57f34cb9d769a3e4ff93a1adf73af6970fda1294d88d0f"
         }
       ]
@@ -1307,13 +1307,13 @@
         {
           "start": "0x8004ad00",
           "end": "0x8004ba00",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "6bb4877dfebc6d4f819999f0f8b65d06aa540746bc63b7c1261282636efcaa15"
         },
         {
           "start": "0x8004e700",
           "end": "0x8004e800",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
         }
       ]
@@ -1460,13 +1460,363 @@
         {
           "start": "0x80094700",
           "end": "0x80095400",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "6bb4877dfebc6d4f819999f0f8b65d06aa540746bc63b7c1261282636efcaa15"
         },
         {
           "start": "0x80098100",
           "end": "0x80098200",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "KAIRI_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "20d5451fbfc6617334d8e14c9075dc59533ca8d8d3c2487b0557cbe09ea45638",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80044458",
+        "0x800444a8",
+        "0x80044570",
+        "0x80044628",
+        "0x800447e8",
+        "0x800448a4",
+        "0x80044954",
+        "0x80044db8",
+        "0x80044df8",
+        "0x80044e9c",
+        "0x80044f5c",
+        "0x8004501c",
+        "0x80045108",
+        "0x80045164",
+        "0x8004518c",
+        "0x800451dc",
+        "0x80045210",
+        "0x80045254",
+        "0x800452a0",
+        "0x8004532c",
+        "0x80045480",
+        "0x800455ec",
+        "0x80045644",
+        "0x80045a1c",
+        "0x80045d7c",
+        "0x80045dbc",
+        "0x80045e28",
+        "0x80045f98",
+        "0x80045fd0",
+        "0x80046014",
+        "0x8004603c",
+        "0x8004607c",
+        "0x8004608c",
+        "0x800460cc",
+        "0x800461b8",
+        "0x80046264",
+        "0x800462c4",
+        "0x80046330",
+        "0x8004638c",
+        "0x800463dc",
+        "0x80046488",
+        "0x8004655c",
+        "0x800465d4",
+        "0x80046624",
+        "0x8004666c",
+        "0x800466ac",
+        "0x80046708",
+        "0x800467ac",
+        "0x80046850",
+        "0x800468b8",
+        "0x80046910",
+        "0x80046940",
+        "0x80046c04",
+        "0x80046ea4",
+        "0x800470e4",
+        "0x80047188",
+        "0x80047190",
+        "0x800471a0",
+        "0x800471b0",
+        "0x800471c0",
+        "0x80047318",
+        "0x800473cc",
+        "0x80048190",
+        "0x800483b4",
+        "0x800485d0",
+        "0x800487c4",
+        "0x80048820",
+        "0x80048944",
+        "0x80048998",
+        "0x80048ad4",
+        "0x80048bfc",
+        "0x80048c70",
+        "0x80048c78",
+        "0x80048c88",
+        "0x80048c98",
+        "0x80048ca8",
+        "0x80048cb8",
+        "0x80048d24",
+        "0x80048e1c",
+        "0x80048f10",
+        "0x80048fec",
+        "0x800490c0",
+        "0x80049158",
+        "0x800491d0",
+        "0x8004923c",
+        "0x800492a8",
+        "0x80049300",
+        "0x8004934c",
+        "0x80049388",
+        "0x800493c4",
+        "0x800493fc",
+        "0x8004942c",
+        "0x8004945c",
+        "0x80049480",
+        "0x8004a000",
+        "0x8004a038",
+        "0x8004a074",
+        "0x8004a0cc",
+        "0x8004a0e8",
+        "0x8004a16c",
+        "0x8004a1d4",
+        "0x8004a1ec",
+        "0x8004a22c",
+        "0x8004a26c",
+        "0x8004a27c",
+        "0x8004a30c",
+        "0x8004a334",
+        "0x8004a340",
+        "0x8004a348",
+        "0x8004a36c",
+        "0x8004a3a8",
+        "0x8004a3bc",
+        "0x8004a3e0",
+        "0x8004a438",
+        "0x8004a49c",
+        "0x8004a4fc",
+        "0x8004b310",
+        "0x8004bdb4",
+        "0x8004bdf8",
+        "0x8004bec0",
+        "0x8004bf60",
+        "0x8004c1d0",
+        "0x8004c41c",
+        "0x8004c4dc",
+        "0x8004c674",
+        "0x8004c70c",
+        "0x8004cf90",
+        "0x8004d7d0",
+        "0x8004ddfc",
+        "0x8004e378",
+        "0x8004e6f4"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80043060",
+          "end": "0x80043278",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "e044a9ceb0e5ab95fc73f6a87c88c13f4b65b952761f755bcc6eb2249ae2c3df"
+        },
+        {
+          "start": "0x80049488",
+          "end": "0x800498dc",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "387503d84f793597be0976538f4251923e2369c027c9bbe7fd65f48744c5f7f3"
+        },
+        {
+          "start": "0x8004e6fc",
+          "end": "0x8004e700",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+        },
+        {
+          "start": "0x8004e700",
+          "end": "0x8004e800",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "KAIRI_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "ae3bc71b725d2415bee59e175a92c68406e8b8ab4f47954040e00ed3e6b71500",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x8008de58",
+        "0x8008dea8",
+        "0x8008df70",
+        "0x8008e028",
+        "0x8008e1e8",
+        "0x8008e2a4",
+        "0x8008e354",
+        "0x8008e7b8",
+        "0x8008e7f8",
+        "0x8008e89c",
+        "0x8008e95c",
+        "0x8008ea1c",
+        "0x8008eb08",
+        "0x8008eb64",
+        "0x8008eb8c",
+        "0x8008ebdc",
+        "0x8008ec10",
+        "0x8008ec54",
+        "0x8008eca0",
+        "0x8008ed2c",
+        "0x8008ee80",
+        "0x8008efec",
+        "0x8008f044",
+        "0x8008f41c",
+        "0x8008f77c",
+        "0x8008f7bc",
+        "0x8008f828",
+        "0x8008f998",
+        "0x8008f9d0",
+        "0x8008fa14",
+        "0x8008fa3c",
+        "0x8008fa7c",
+        "0x8008fa8c",
+        "0x8008facc",
+        "0x8008fbb8",
+        "0x8008fc64",
+        "0x8008fcc4",
+        "0x8008fd30",
+        "0x8008fd8c",
+        "0x8008fddc",
+        "0x8008fe88",
+        "0x8008ff5c",
+        "0x8008ffd4",
+        "0x80090024",
+        "0x8009006c",
+        "0x800900ac",
+        "0x80090108",
+        "0x800901ac",
+        "0x80090250",
+        "0x800902b8",
+        "0x80090310",
+        "0x80090340",
+        "0x80090604",
+        "0x800908a4",
+        "0x80090ae4",
+        "0x80090b88",
+        "0x80090b90",
+        "0x80090ba0",
+        "0x80090bb0",
+        "0x80090bc0",
+        "0x80090d18",
+        "0x80090dcc",
+        "0x80091b90",
+        "0x80091db4",
+        "0x80091fd0",
+        "0x800921c4",
+        "0x80092220",
+        "0x80092344",
+        "0x80092398",
+        "0x800924d4",
+        "0x800925fc",
+        "0x80092670",
+        "0x80092678",
+        "0x80092688",
+        "0x80092698",
+        "0x800926a8",
+        "0x800926b8",
+        "0x80092724",
+        "0x8009281c",
+        "0x80092910",
+        "0x800929ec",
+        "0x80092ac0",
+        "0x80092b58",
+        "0x80092bd0",
+        "0x80092c3c",
+        "0x80092ca8",
+        "0x80092d00",
+        "0x80092d4c",
+        "0x80092d88",
+        "0x80092dc4",
+        "0x80092dfc",
+        "0x80092e2c",
+        "0x80092e5c",
+        "0x80092e80",
+        "0x80093a00",
+        "0x80093a38",
+        "0x80093a74",
+        "0x80093acc",
+        "0x80093ae8",
+        "0x80093b6c",
+        "0x80093bd4",
+        "0x80093bec",
+        "0x80093c2c",
+        "0x80093c6c",
+        "0x80093c7c",
+        "0x80093d0c",
+        "0x80093d34",
+        "0x80093d40",
+        "0x80093d48",
+        "0x80093d6c",
+        "0x80093da8",
+        "0x80093dbc",
+        "0x80093de0",
+        "0x80093e38",
+        "0x80093e9c",
+        "0x80093efc",
+        "0x80094d10",
+        "0x800957b4",
+        "0x800957f8",
+        "0x800958c0",
+        "0x80095960",
+        "0x80095bd0",
+        "0x80095e1c",
+        "0x80095edc",
+        "0x80096074",
+        "0x8009610c",
+        "0x80096990",
+        "0x800971d0",
+        "0x800977fc",
+        "0x80097d78",
+        "0x800980f4"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8008ca60",
+          "end": "0x8008cc78",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "f6d04e9867c3b330dd8b15659eb25a4328e9d2472651831066563aa6eb3bdf0d"
+        },
+        {
+          "start": "0x80092e88",
+          "end": "0x800932dc",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "af93f1722108f750831b279e8bd97424c6c3dd19c81bb27e7d1ed9f9ae5d6548"
+        },
+        {
+          "start": "0x800980fc",
+          "end": "0x80098100",
+          "reason": "unwritten tail: stale RAM",
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+        },
+        {
+          "start": "0x80098100",
+          "end": "0x80098200",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
         }
       ]
@@ -1523,7 +1873,7 @@
         {
           "start": "0x8004b3fc",
           "end": "0x8004c36c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "e4cbebfa02ab4cd20e14ce3e7ea773e1413d10ea7a0f1870b010edae93b86ff5"
         }
       ]
@@ -1580,7 +1930,7 @@
         {
           "start": "0x80094dfc",
           "end": "0x80095d6c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "e4cbebfa02ab4cd20e14ce3e7ea773e1413d10ea7a0f1870b010edae93b86ff5"
         }
       ]
@@ -1627,7 +1977,7 @@
         {
           "start": "0x8004d73c",
           "end": "0x8004e20c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "ec5e098511f8ba7b974422f9bfa76e3f1fe350ccb70401174671c5eb5e50b74e"
         }
       ]
@@ -1674,7 +2024,7 @@
         {
           "start": "0x8009713c",
           "end": "0x80097c0c",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "ec5e098511f8ba7b974422f9bfa76e3f1fe350ccb70401174671c5eb5e50b74e"
         }
       ]
@@ -1822,7 +2172,7 @@
         {
           "start": "0x8004e420",
           "end": "0x8004e490",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }
       ]
@@ -1970,7 +2320,7 @@
         {
           "start": "0x80097e20",
           "end": "0x80097e90",
-          "reason": "depends on the EX2 disc at run time (Sagat voice cell, pain and voice lines, sagat_voice.c); zero placeholder",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
           "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }
       ]

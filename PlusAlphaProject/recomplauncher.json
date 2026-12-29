@@ -19,7 +19,7 @@
     {
       "id": "ex2",
       "label": "Street Fighter EX2 Plus disc (USA, SLUS-01105): the .cue with its .bin beside it",
-      "help": "Only for Sagat, Hayate and Blanka (Extra Characters) and for Chun-Li's patch. The game plays without it.",
+      "help": "Only for Sagat, Hayate, Blanka and the EX2 Kairi (Extra Characters) and for Chun-Li's patch. The game plays without it.",
       "role": "other",
       "optional": true,
       "formats": [
@@ -191,7 +191,7 @@
       "id": "extra_characters",
       "label": "Extra Characters",
       "group": "Mods",
-      "help": "Adds Evil Sakura, Sagat, Hayate and Blanka to offline Versus. Hold Select on Sakura, Ryu, Hokuto or C. Jack. Sagat, Hayate and Blanka need your EX2 Plus disc.",
+      "help": "Adds Evil Sakura, Sagat, Hayate, Blanka and the EX2 Kairi to offline Versus. Hold Select on Sakura, Ryu, Hokuto, C. Jack or Kairi. All but Evil Sakura need your EX2 Plus disc.",
       "in": "args",
       "choices": [
         {

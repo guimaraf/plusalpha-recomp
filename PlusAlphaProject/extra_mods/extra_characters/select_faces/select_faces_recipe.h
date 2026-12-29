@@ -27,10 +27,10 @@
 #define SF_EX2_CLUT 20u
 #define SF_EX2_PIXELS 544u
 #define SF_EX2_STRIDE 240u
-#define SF_COUNT 4
+#define SF_COUNT 5
 #define SF_MAX_LETTERS 6
 
-enum { SF_ESAKU, SF_SAGAT, SF_HAYATE, SF_BLANKA };
+enum { SF_ESAKU, SF_SAGAT, SF_HAYATE, SF_BLANKA, SF_KAIRI };
 
 /* art: letra desenhada, indices de cor; 0 = a letra sai do atlas, na celula (u, v). */
 typedef struct { uint8_t u, v, span[SF_GLYPH_ROWS][2]; const uint8_t (*art)[SF_ART_W]; } SfGlyph;
@@ -139,10 +139,11 @@ static const SfName sf_names[SF_COUNT] = {
     /* sagat */ {86, 5, {{0,-3}, {1,-2}, {2,19}, {1,31}, {3,48}}},
     /* hayate */ {98, 6, {{5,-18}, {1,-3}, {6,-8}, {1,27}, {3,44}, {4,19}}},
     /* blanka */ {96, 6, {{7,-16}, {8,-16}, {1,9}, {9,-9}, {10,34}, {1,56}}},
+    /* kairi */ {68, 5, {{10,-26}, {1,-4}, {14,-38}, {16,13}, {14,-14}}},
 };
 
 /* Miolo de 36x36 da miniatura do EX2: coluna e linha. */
-static const uint16_t sf_ex2_cell[SF_COUNT][2] = {{2, 2}, {42, 122}, {202, 122}, {162, 82}};
+static const uint16_t sf_ex2_cell[SF_COUNT][2] = {{2, 2}, {42, 122}, {202, 122}, {162, 82}, {2, 2}};
 
 typedef struct { uint16_t at, color; } SfEdit;
 static const SfEdit sf_edits_esaku[1440] = {
@@ -873,6 +874,6 @@ static const SfEdit sf_edits_blanka[1440] = {
     {1424,0x0C83},{1425,0x0CA4},{1426,0x0CC4},{1427,0x0CE4},{1428,0x0CE5},{1429,0x10C4},{1430,0x0CC4},{1431,0x0CA4},
     {1432,0x0CA4},{1433,0x10C4},{1434,0x1146},{1435,0x0DC9},{1436,0x0DEA},{1437,0x0DE9},{1438,0x0DC9},{1439,0x0DC9},
 };
-static const struct { const SfEdit* edit; uint32_t count; } sf_edits[SF_COUNT] = {{sf_edits_esaku, 1440}, {sf_edits_sagat, 1440}, {sf_edits_hayate, 1439}, {sf_edits_blanka, 1440}};
+static const struct { const SfEdit* edit; uint32_t count; } sf_edits[SF_COUNT] = {{sf_edits_esaku, 1440}, {sf_edits_sagat, 1440}, {sf_edits_hayate, 1439}, {sf_edits_blanka, 1440}, {0, 0}};
 
 #endif

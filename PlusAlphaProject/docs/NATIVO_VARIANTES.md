@@ -1,4 +1,4 @@
-# Variantes nativas dos lutadores modificados (Sagat, Evil Sakura, Hayate e Blanka)
+# Variantes nativas dos lutadores modificados (Sagat, Evil Sakura, Hayate, Blanka e Kairi do EX2)
 
 Em 2026-12-18, o código que o mod Extra Characters grava nos overlays de lutador passou a rodar compilado (AOT), e não mais no interpretador.
 
@@ -9,7 +9,8 @@ O plugin grava código nos overlays do lutador, na RAM, logo depois de o overlay
 - o Sagat, no overlay do Ryu (`PL0C`);
 - a Evil Sakura, no overlay da Sakura (`PL19`);
 - o Hayate, no overlay da Hokuto (`PL01`), desde 2026-12-25;
-- o Blanka, no overlay do C. Jack (`PL08`), desde 2026-12-25.
+- o Blanka, no overlay do C. Jack (`PL08`), desde 2026-12-25;
+- o Kairi do EX2, no overlay do próprio Kairi (`PL00`), desde 2026-12-29 (`KAIRI_1.bin` e `KAIRI_2.bin`; 0 PCs interpretados no lado 1).
 
 Ele grava nos lados 1 (`0x80043000`) e 2 (`0x8008CA00`).
 
@@ -97,7 +98,7 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 
 ## Lutadores com golpes do EX2 pelo motor comum (2026-12-29, build `build-auto-blanka`)
 
-- As imagens saem de `EX2_PATCHES` em `tools/xc_variant_images.py`: `PULLUM` (com o Drill Purrus e o Kind Wind), `GUILE`, `RYU` e `CJACK`, duas de cada. O perfil tem 77 registros. Os dados do EX2 ficam em `excluded_ranges`.
+- As imagens saem de `EX2_PATCHES` em `tools/xc_variant_images.py`: `PULLUM` (com o Drill Purrus e o Kind Wind), `GUILE`, `RYU` e `CJACK`, duas de cada. O perfil tem 79 registros (com o Kairi do EX2). Os dados do EX2 ficam em `excluded_ranges`.
 - Versus no monitor 1, Pullum e Ryu, Ryu e Guile, Guile e Pullum, C. Jack e Ryu, com o golpe novo sozinho, em ligação e na folha de golpes: **0 PCs interpretados** nas janelas dos overlays de lutador.
 - Na primeira medida do Guile havia 1 PC interpretado (`0x8004A6B4`): o alvo de um `j` traduzido virava raiz no meio da rotina de desenho. O motor agora troca esse `j` por desvio.
 
@@ -106,7 +107,7 @@ As funções que o mod não altera continuam casando com a variante de estoque. 
 O executável da release já inclui as variantes compiladas, como os demais overlays. O jogador continua informando:
 
 - o disco do Plus Alpha;
-- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc`: no pacote Extra Characters, para o Sagat, o Hayate e o Blanka; no Character Patches, para a Chun-Li, a Pullum (Kind Wind), o Guile, o Ryu e o C. Jack.
+- opcionalmente, o próprio disco do EX2 Plus, no recurso `ex2-disc`: no pacote Extra Characters, para o Sagat, o Hayate, o Blanka e o Kairi do EX2; no Character Patches, para a Chun-Li, a Pullum (Kind Wind), o Guile, o Ryu e o C. Jack.
 
 Nenhum dado do EX2 é distribuído.
 

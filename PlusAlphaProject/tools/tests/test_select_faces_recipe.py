@@ -97,7 +97,8 @@ class SelectFaces(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("gcc"), "precisa do gcc")
     def test_plugin_draws_the_same_names(self):
-        names = {"esaku": letters("QVWX"), "sagat": letters("VULCANO"), "hayate": letters("SHARON"), "blanka": letters("GEIST.")}
+        names = {"esaku": letters("QVWX"), "sagat": letters("VULCANO"), "hayate": letters("SHARON"), "blanka": letters("GEIST."),
+                 "kairi": letters("AREA")}
         root = F.PROJECT.parent / ".tmp" / "claude"
         for table in (F.NAMES, names):
             with tempfile.TemporaryDirectory(dir=root if root.is_dir() else None) as tmp, mock.patch.object(F, "NAMES", table):

@@ -49,5 +49,11 @@ int ex2_side_draw(Ex2Side* s, struct CPUState* cpu);            /* 0x8010C1E0 */
 int ex2_side_anim_lookup(Ex2Side* s, struct CPUState* cpu, uint32_t address);   /* 0x8011562C, 0x80115870 */
 int ex2_side_pose(Ex2Side* s, struct CPUState* cpu, uint32_t address);          /* the four pose readers */
 
+/* A sample on a private voice of the SPU, as loud as the game would play the same line. The fighters that talk at the end of the
+ * match use it: the EX2 keeps those lines in a second bank, with no room in the sound memory next to the fight's. */
+#define EX2_PHASE       0x801D39B9u     /* phase of the match (EX2 0x801E6671): 7 = end of the round, 8 = end of the match */
+#define EX2_PHASE_MATCH 8u
+int ex2_private_play(unsigned slot, uint32_t bank, const Ex2Sample* sample);
+
 void ex2_mat_mul(const Ex2Mat* a, const Ex2Mat* b, Ex2Mat* o);
 int ex2_mat_inverse(const Ex2Mat* a, Ex2Mat* o);

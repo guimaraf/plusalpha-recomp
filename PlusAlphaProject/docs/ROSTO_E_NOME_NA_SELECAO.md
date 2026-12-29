@@ -1,6 +1,6 @@
 # Rosto e nome dos lutadores extras na seleção do Versus
 
-Com **Select** segurado na célula de um lutador extra, o painel do lado mostra o rosto e o nome dele (E.SAKURA, SAGAT, HAYATE, BLANKA), além da moldura amarela. Depois da confirmação eles continuam até a tela de carregamento. A célula da grade continua com o rosto do lutador original. Faz parte do mod **Extra Characters** e só existe no Versus offline.
+Com **Select** segurado na célula de um lutador extra, o painel do lado mostra o rosto e o nome dele (E.SAKURA, SAGAT, HAYATE, BLANKA, KAIRI), além da moldura amarela. Depois da confirmação eles continuam até a tela de carregamento. A célula da grade continua com o rosto do lutador original. Faz parte do mod **Extra Characters** e só existe no Versus offline.
 
 ## Trocar um rosto
 
@@ -30,7 +30,7 @@ O painel de cada lado é refeito a cada quadro por `0x8017A79C` (`s2` = painel, 
 
 - **VRAM:** um canto de 64x48 por lado, que a seleção não lê: `(832,464)`, logo abaixo do atlas da HUD, e `(960,464)`, na seção 7 de `TEX/EFFT.PAC`, reenviada antes de cada luta. Rosto em 15 bits (sem paleta), 50x30 com uma coluna de folga de cada lado; nome em 4 bits, 17 linhas, com a paleta da fonte.
 - **Nomes:** montados na hora com as letras da fonte da própria tela, lida de `SEL2/CS_SEL.TIM` no disco do jogador. A receita guarda só a posição de cada letra, linha a linha. As que a fonte não tem (`Q V W X`) são desenho do dono do projeto e vão inteiras na receita (`DRAWN`, `sf_art_*`). Largura máxima de 128 pixels.
-- **Base dos rostos:** a miniatura 36x36 de `SEL2/SELFACE.TIM` do disco do EX2 (Sagat, Hayate, Blanka) e a Sakura de `SEL2/BO_DEC.TIM`, escurecida, para a Evil Sakura. Python e C fazem a mesma conta, inteira.
+- **Base dos rostos:** a miniatura 36x36 de `SEL2/SELFACE.TIM` do disco do EX2 (Sagat, Hayate, Blanka, Kairi; o do Kairi ainda é essa miniatura, sem arte do dono) e a Sakura de `SEL2/BO_DEC.TIM`, escurecida, para a Evil Sakura. Python e C fazem a mesma conta, inteira.
 - **Envio:** quando o lado passa a mostrar outra variante, quando a tela volta a ser montada e depois de carregar um savestate.
 - **Contadores:** `faces.sent`, `faces.names_sent`, `faces.failed` (deve ficar ausente). Se um arquivo não puder ser lido, a parte correspondente fica com a arte original.
 

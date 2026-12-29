@@ -8,7 +8,7 @@ celula. O rosto e um sprite de 48x30 pixels e o nome um sprite de 20 linhas na f
 - **Nomes:** montados no jogo com as letras do atlas de nomes do disco do jogador (`SEL2/CS_SEL.TIM`). A receita guarda
   so as posicoes: de onde sai cada letra, linha a linha, e onde ela entra no nome. Q, V, W e X nao existem no atlas:
   sao desenho do dono do projeto e vao inteiras na receita (`DRAWN`).
-- **Rostos:** a base vem dos discos do jogador (miniatura do EX2 para Sagat, Hayate e Blanka; a Sakura escurecida para a
+- **Rostos:** a base vem dos discos do jogador (miniatura do EX2 para Sagat, Hayate, Blanka e Kairi; a Sakura escurecida para a
   Evil Sakura). O dono do projeto edita o PNG exportado e `import` guarda em `tools/select_faces_edits.json` so os
   pixels que mudaram. O rosto deve olhar para a ESQUERDA: o jogo espelha o do lado 1. A tela tem 512 pixels de
   largura, entao os 48x30 aparecem quadrados.
@@ -33,7 +33,7 @@ EDITS_FILE = TOOLS_DIR / "select_faces_edits.json"
 HEADER = PROJECT / "extra_mods" / "extra_characters" / "select_faces" / "select_faces_recipe.h"
 
 FACE_W, FACE_H = 48, 30
-FIGHTERS = ("esaku", "sagat", "hayate", "blanka")          # ordem de XC_EVIL_SAKURA.. em extra_characters.h
+FIGHTERS = ("esaku", "sagat", "hayate", "blanka", "kairi")  # ordem de XC_EVIL_SAKURA.. em extra_characters.h
 
 FONT_FILE = "SEL2/CS_SEL.TIM"
 FONT_PIXELS = 0x38 + 8 + 12 + 512 + 12                     # primeiro pixel do atlas 256x256 de 4 bits
@@ -45,7 +45,7 @@ SAKURA_FILE, SAKURA_SIZE = "SEL2/BO_DEC.TIM", 88300       # atlas de rostos de 4
 SAKURA_CELL, SAKURA_STRIDE, SAKURA_CLUT = 0x9B14, 120, 0x9920
 EX2_FILE, EX2_SIZE = "SEL2/SELFACE.TIM", 58144             # grade de celulas 40x40 de 8 bits, 240 por linha
 EX2_CLUT, EX2_PIXELS, EX2_STRIDE = 20, 8 + 0x20C + 12, 240
-EX2_CELLS = {"sagat": (1, 3), "hayate": (5, 3), "blanka": (4, 2)}
+EX2_CELLS = {"sagat": (1, 3), "hayate": (5, 3), "blanka": (4, 2), "kairi": (0, 0)}
 NAME_W = 128                                               # largura maxima do nome em pixels
 
 # letra -> (u, v da celula no atlas, corte da esquerda, corte da direita). Os cortes sao colunas aproximadas sem a
@@ -141,6 +141,7 @@ NAMES = {
     "sagat": [("S", 0), ("A", 0), ("G", 0), ("A", 0), ("T", 0)],
     "hayate": [("H", 0), ("A", 0), ("Y", 0), ("A", 0), ("T", 0), ("E", 1)],
     "blanka": [("B", 0), ("L", 1), ("A", 0), ("N", 1), ("K", 1), ("A", 0)],
+    "kairi": [("K", 0), ("A", 0), ("I", 1), ("R", 1), ("I", 1)],
 }
 
 
@@ -412,7 +413,7 @@ def check(src):
 
 def preview(src, path):
     from PIL import Image
-    scale, sheet = 6, Image.new("RGB", ((NAME_W + 52) * 6, 4 * 32 * 6), (40, 40, 160))
+    scale, sheet = 6, Image.new("RGB", ((NAME_W + 52) * 6, len(FIGHTERS) * 32 * 6), (40, 40, 160))
     tone = {1: (0, 0, 0), 13: (170, 170, 170), 14: (210, 210, 210), 15: (255, 255, 255)}
     for i, name in enumerate(FIGHTERS):
         im = Image.new("RGB", (FACE_W, FACE_H))
