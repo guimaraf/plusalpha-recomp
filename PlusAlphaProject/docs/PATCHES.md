@@ -1,6 +1,6 @@
 # Patches de personagens (Character Patches)
 
-Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher, cada lutador tem um liga e desliga: **Mods → Patches**. Tudo vem desligado e só vale no **Versus offline**, nos dois lados. Arcade, os outros modos e as partidas online ficam com o lutador original.
+Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher há um item só, **Mods → Patches → Character Patches**, desligado de início: a descrição de cada lutador, uma caixa por lutador (todas vêm marcadas; a pessoa desmarca o que não quer) e **um** campo para o disco do EX2, que serve a todos. Lutador desmarcado fica original. Tudo só vale no **Versus offline**, nos dois lados. Arcade, os outros modos e as partidas online ficam com o lutador original.
 
 | Lutador | O que muda | Situação |
 |---|---|---|
@@ -117,7 +117,7 @@ O pulo dela dura cerca de 37 quadros (o do Ryu, 40), mas anda menos: 208 contra 
 Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Este é o primeiro. Do resto dela, só muda o último acerto do Kikosho (abaixo).
 
 - **Comando:** 214214 + chute, no chão, com uma barra. As três forças são iguais, como no EX2.
-- **Disco do EX2:** as animações e os golpes são lidos do disco do jogador (recurso `ex2-disc` da opção Chun-Li). Sem o disco, ela fica original.
+- **Disco do EX2:** as animações e os golpes são lidos do disco do jogador (recurso `ex2-disc` do item Character Patches). Sem o disco, ela fica original.
 - **Folha de golpes:** a lista da pausa ganha a linha do golpe, só no lado que o tem.
 - **Falas:** as vozes dela foram regravadas no EX2. O golpe usa falas que ela já tem no jogo: a 10 no começo, a do clarão dos supers (7) e a 2 no último chute.
 
@@ -165,7 +165,7 @@ Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Est
 
 ## Chun-Li: Tenshoukyaku
 
-Pedido do usuário em 2026-12-29: ela não tinha antiaéreo. É o golpe da série Alpha, com uma pernada só. Entra e sai com o mesmo liga e desliga do Hazan.
+Pedido do usuário em 2026-12-29: ela não tinha antiaéreo. É o golpe da série Alpha, com uma pernada só. Entra e sai com a mesma caixa do Hazan.
 
 - **Comando:** carrega baixo por cerca de 49 quadros e depois cima + chute, no chão, sem gastar barra. É o mesmo leitor de carga do Flash Kick do Guile (tipo 3, contador `+0x135C`).
 - **Acertos:** dois, sempre: a perna que sobe do chão e a segunda no ar.
@@ -196,7 +196,7 @@ Pedido do usuário em 2026-12-29: ela não tinha antiaéreo. É o golpe da séri
 
 ## Chun-Li: Kikosho Goku
 
-Pedido do usuário em 2026-12-28. Usa o mesmo liga e desliga dos outros golpes novos dela.
+Pedido do usuário em 2026-12-28. Usa a mesma caixa dos outros golpes novos dela.
 
 - **Comando:** 236236 + os três socos juntos, no chão, com três barras. Com um ou dois socos, ou sem as três barras, sai o Kikosho de sempre: é a regra do Tiger Storm do Sagat, em que o nível 3 é testado antes do super comum.
 - **Dano:** 129 de 200 (64,5%). Com os níveis de dano do EX2 daria 135. O usuário aprovou o teto de 65%, o mesmo do Orochi-Fujin do Hayate.
@@ -224,7 +224,7 @@ Pedido do usuário em 2026-12-28. Usa o mesmo liga e desliga dos outros golpes n
 
 ## Chun-Li: Kikoken
 
-Pedido do usuário em 2026-12-29: a magia dela na série Alpha. Usa o mesmo liga e desliga dos outros golpes novos dela.
+Pedido do usuário em 2026-12-29: a magia dela na série Alpha. Usa a mesma caixa dos outros golpes novos dela.
 
 - **Comando:** 41236 + soco, no chão, sem gastar barra. A decisão dela roda antes, para que um 236236 feito depois de andar para trás dê o Kikosho, e não a magia.
 - **Dano:** os números do Hadou-Ken do Ryu (registros 26 a 28 dele, iguais nas três forças).
@@ -252,6 +252,7 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Testes | `tools/tests/test_ex2_patch.py` e `test_ex2_patch.c` |
 
 - **Disco do EX2:** poses, registros de golpe e imagens são lidos do disco do jogador. Sem ele, o lutador fica original (a Pullum fica só com o Drill Purrus novo).
+- **Tabelas do EX2** (velocidades, roteiros e invencibilidade das rotinas novas; hoje no Ryu e no C. Jack): também não vão para o repositório. Na receita, a constante vale `P.DISC` e `DATA` dá o endereço dela no overlay do EX2; o cabeçalho leva zeros no lugar, mais arquivo, posição, tamanho e CRC, e o plugin as lê do disco. Se o CRC não bater, nada é escrito e conta `patch.<nome>_build_failed`. `tools/xc_variant_images.py` as lê do disco do EX2 para montar as imagens nativas.
 - **Campos do lutador:** nunca use `+0x1370..+0x1393`. O motor guarda ali a posição anterior dos pontos de acerto; o leitor de comando do C. Jack ficou nessa área até 2026-12-29. A ferramenta recusa de `+0x1370` a `+0x13BB`.
 - **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o Blanka, o do C. Jack: o PAC deles não passa nas guardas, e o lado deles não muda.
 - **Três botões:** o nível 3 é lido antes do super comum. Vale com os três seguros ou apertados com até três leituras de diferença; senão, sai o super de uma barra.
@@ -345,6 +346,6 @@ O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas p
 
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
 2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.
-3. Registre um plugin próprio (`explusalpha.patch.<lutador>`) para ele ter o seu liga e desliga: `EX2_FIGHTER` em `ex2_fighters.c`, ou `character_patches.c` para ajuste sem o disco do EX2.
-4. Acrescente uma `[[feature]]` com `group = "Patches"` e o `[[plugin]]` no manifesto, e a opção em `recomplauncher.json`.
+3. Registre um plugin próprio (`explusalpha.patch.<lutador>`): `EX2_FIGHTER` em `ex2_fighters.c`, ou `character_patches.c` para ajuste sem o disco do EX2.
+4. No manifesto, acrescente uma `[[option]]` (`type = "boolean"`, `default = "true"`, `group = "Fighters"`, em ordem alfabética) e o `[[plugin]]` com `when = { <lutador> = "true" }`, os dois da feature `character-patches`. Não crie outra `[[feature]]` nem outro `[[resource]]`: o disco do EX2 é um só. Some o bloco do lutador à descrição do item (em inglês, menos de 2048 bytes, o limite do launcher) e a escolha em `recomplauncher.json`.
 5. Se o código do overlay mudar, acrescente a imagem em `tools/xc_variant_images.py`, atualize `expected_records` e rode `aot/gen_profile.py`.

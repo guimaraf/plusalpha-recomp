@@ -20,9 +20,15 @@ static const uint32_t cjp_rooms[][3] = {
     {0x80089F9Cu, 10852u, 0x00000000u},
     {0x80085EBCu, 5760u, 0x9DE0D869u},
 };
+/* tabelas do EX2 lidas do disco do jogador: arquivo, posicao nele, bytes, posicao em words (zeradas aqui) */
+static const Ex2PatchFill cjp_fill[] = {
+    {"OVL/PL08_1.OVL", 0x410u, 20u, 5u},
+    {"OVL/PL08_1.OVL", 0x450u, 8u, 10u},
+    {"OVL/PL08_1.OVL", 0x458u, 8u, 12u},
+};
 static const uint32_t cjp_words_side1[] = {
-    0x00068C8Cu, 0x60004000u, 0x40002000u, 0x20006000u, 0x00000980u, 0x01A00003u, 0x01CC0008u, 0x00C80011u,
-    0x00000019u, 0x00000063u, 0x00C00009u, 0x00000063u, 0x00600009u, 0x00000063u, 0x8004A6E0u, 0x8004A7CCu,
+    0x00068C8Cu, 0x60004000u, 0x40002000u, 0x20006000u, 0x00000980u, 0x00000000u, 0x00000000u, 0x00000000u,
+    0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x8004A6E0u, 0x8004A7CCu,
     0x8004A934u, 0x8004A9D8u, 0x8004AA9Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu,
     0x8004AAFCu, 0x8004AB9Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu,
     0x8004B08Cu, 0x8004B08Cu, 0x8004AC98u, 0x8004AD24u, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu, 0x8004B08Cu,
@@ -210,8 +216,8 @@ static const uint32_t cjp_patches_side1[][3] = {
     {0x80049C08u, 0x0C0128D1u, 0x92831517u},
 };
 static const uint32_t cjp_words_side2[] = {
-    0x000691D6u, 0x60004000u, 0x40002000u, 0x20006000u, 0x00000980u, 0x01A00003u, 0x01CC0008u, 0x00C80011u,
-    0x00000019u, 0x00000063u, 0x00C00009u, 0x00000063u, 0x00600009u, 0x00000063u, 0x800940E0u, 0x800941CCu,
+    0x000691D6u, 0x60004000u, 0x40002000u, 0x20006000u, 0x00000980u, 0x00000000u, 0x00000000u, 0x00000000u,
+    0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x800940E0u, 0x800941CCu,
     0x80094334u, 0x800943D8u, 0x8009449Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu,
     0x800944FCu, 0x8009459Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu,
     0x80094A8Cu, 0x80094A8Cu, 0x80094698u, 0x80094724u, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu, 0x80094A8Cu,
@@ -406,6 +412,7 @@ static const Ex2Patch cjp_patch = {
     .aliases = cjp_aliases, .naliases = 3u, .rooms = cjp_rooms, .nrooms = 2u,
     .sheet = cjp_sheet, .nsheet = 0u, .sheet_crc = 0x00000000u,
     .data_bytes = 8300u, .data_crc = 0x1271A786u, .hits_crc = 0xE6BABB81u,
+    .fill = cjp_fill, .nfill = 3u, .fill_crc = 0xEECA15C2u,
     .nwords = 1291u, .npatches = 22u, .nentries = 3u,
     .side = {
         {0x8004A000u, 0x8004B430u, 0x8004B530u, cjp_words_side1, cjp_patches_side1},

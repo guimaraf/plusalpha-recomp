@@ -1,5 +1,5 @@
-/* Character Patches (offline Versus only): balance changes to the game's own fighters, one plugin per fighter so each
- * can be turned on and off by itself in the launcher (group "Patches").
+/* Character Patches (offline Versus only): balance changes to the game's own fighters, one plugin per fighter; each has
+ * its own box in the launcher's "Character Patches" item and only enters the mod plan when ticked (manifest `when`).
  *
  * Pullum ("explusalpha.patch.pullum"): the ground Drill Purrus (236+K) starts faster, hits twice, recovers by strength when
  * blocked, and 236+K after it touches is the Res Arcana; from Street Fighter EX2 Plus, with the player's disc, her air super Kind

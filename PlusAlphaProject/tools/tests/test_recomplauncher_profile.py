@@ -43,7 +43,8 @@ class LauncherProfileTests(unittest.TestCase):
                 entry = next(e for e in manifest[kind]
                              if e['feature'] == ids[1] and e['id'] == ids[2])
                 if kind == 'option':
-                    self.assertIn(value, [c['value'] for c in entry['choice']])
+                    values = ['true', 'false'] if entry['type'] == 'boolean' else [c['value'] for c in entry['choice']]
+                    self.assertIn(value, values)
 
     def test_every_port_mod_has_a_setting(self):
         offered = {tuple(a.split('=')[1].split('/')) for a in self.mod_args()

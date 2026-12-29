@@ -1,6 +1,7 @@
 /* Moves from Street Fighter EX2 Plus for the game's own fighters (Character Patches): what is common to Pullum, Guile, Ryu and
  * C. Jack. Each fighter's recipe (tools/<fighter>_*_recipe.py over tools/ex2_patch.py) becomes an `Ex2Patch`: words, positions and
- * CRCs, no disc data. The animations, hit records and textures come from the player's own EX2 disc ("ex2-disc" resource). */
+ * CRCs, no disc data. The animations, hit records, textures and the EX2 tables of the new routines come from the player's own EX2
+ * disc ("ex2-disc" resource). */
 #pragma once
 
 #include "character_patches.h"
@@ -12,6 +13,13 @@ typedef struct Ex2PatchCopy {           /* rows of an EX2 file into the fighter'
     const char* file;
     uint32_t src, src_step, dst, dst_step, bytes, rows;
 } Ex2PatchCopy;
+
+#define EX2_PATCH_FILL_MAX 256u
+
+typedef struct Ex2PatchFill {           /* a table of the EX2 overlay: its words are zero in the recipe */
+    const char* file;
+    uint32_t src, bytes, word;          /* position in the file, size, first word of `words` it goes to */
+} Ex2PatchFill;
 
 typedef struct Ex2PatchCounters {       /* the runtime keeps the pointers: literals only */
     const char *applied, *guard, *no_disc, *build_failed, *sheet, *list;
@@ -42,6 +50,8 @@ typedef struct Ex2Patch {
     const Ex2PatchCopy* sheet;
     uint32_t nsheet, sheet_crc;
     uint32_t data_bytes, data_crc, hits_crc;
+    const Ex2PatchFill* fill;           /* NULL without tables */
+    uint32_t nfill, fill_crc;           /* CRC of the tables, one after the other */
     uint32_t nwords, npatches, nentries;                /* the last `nentries` patches are overlay words */
     struct {
         uint32_t base, copy, data;
@@ -52,6 +62,7 @@ typedef struct Ex2Patch {
 
 typedef struct Ex2PatchState {
     Ex2Move move;
+    uint8_t fill[EX2_PATCH_FILL_MAX];   /* the tables read from the disc; valid while `move` is */
     int failed;
 } Ex2PatchState;
 

@@ -10,7 +10,9 @@ O que e de um lutador fica no modulo dele (`S`):
               Com `confere`, o plugin so escreve se a area estiver como no disco
   RECORDS     [(registro do EX2, {byte: valor})]; vao para REC_FIRST em diante; o byte 1 e o nivel de dano
   SPHERE_FIRST  vagas das esferas de ataque que as animacoes usam; BODY_FIRST, das esferas de corpo extras (se usam)
-  ASM, SYMS, CONSTS {rotulo: [palavras]}, CODE_LABELS (rotinas de ASM que comecam codigo)
+  ASM, SYMS, CONSTS {rotulo: [palavras]}, CODE_LABELS (rotinas de ASM que comecam codigo). Uma constante que e tabela do EX2 vale
+              DISC, com o endereco e o tamanho em DATA: ela nao vai para o repositorio. O cabecalho leva zeros no lugar e a posicao
+              no overlay do EX2, e o plugin a le do disco do jogador (com CRC)
   UNITS       [Unit], TABLES {endereco no EX2: (unidade, entradas)}, CALLS, GLOBALS, EXTRA_FIELDS, OVERRIDES, STUBS
   ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal",
               "call" (uma instrucao qualquer que vira `jal`) ou "set" (rotulo ou valor)
@@ -36,6 +38,7 @@ import ex2_translate as T  # noqa: E402
 import formats as F  # noqa: E402
 import sagat_special_recipe as SP  # noqa: E402  (montador)
 
+DISC = None                                 # CONSTS: as palavras vem do overlay do EX2, no endereco que DATA da
 OVL_BASE, SIDE_DELTA, PAC_BASE = 0x80043000, 0x49A00, 0x8004E800
 PLAYER, PLAYER_STEP = 0x801D4EA0, 0x1528
 READERS = 0x801B30F0                        # tabela de leitores de comando do executavel: o tipo do comando e um indice dela
@@ -309,9 +312,14 @@ def side_code(S, side, files):
     d, base = SIDE_DELTA * side, S.FREE + SIDE_DELTA * side
     ovl, exe = files["ex2_ovl"], files["ex2_exe"][0x800:]
     labels, at, words = {}, base, []
+    tables_at = {name: (a, size) for a, (name, size) in getattr(S, "DATA", {}).items()}
     for name, values in S.CONSTS.items():
         labels[name] = at
-        words += list(values(side) if callable(values) else values)
+        if values is DISC:
+            a, size = tables_at[name]
+            words += struct.unpack_from(f"<{size // 4}I", ovl, a - M.EX2_BASE)
+        else:
+            words += list(values(side) if callable(values) else values)
         at = base + 4 * len(words)
     tables = {}
     for start, (unit, count) in S.TABLES.items():
@@ -367,6 +375,13 @@ def command(field, *halves):
         h += [0] * (len(h) % 2)
         return struct.unpack(f"<{len(h) // 2}I", struct.pack(f"<{len(h)}H", *h))
     return make
+
+
+def disc_fill(S, labels, base):
+    """[(arquivo do EX2, posicao no arquivo, bytes, posicao em words)] das constantes DISC: o que o plugin le do disco."""
+    tables_at = {name: (a, size) for a, (name, size) in getattr(S, "DATA", {}).items()}
+    return [(f"OVL/PL{S.EX2_ID:02X}_1.OVL", tables_at[name][0] - M.EX2_BASE, tables_at[name][1], (labels[name] - base) // 4)
+            for name, values in S.CONSTS.items() if values is DISC]
 
 
 # ---------------------------------------------------------------- dados do EX2 (o que o plugin monta)
@@ -483,7 +498,8 @@ def build(S, files):
             need(now == old, f"palavra do overlay mudou em 0x{addr:08X}")
             rows.append((addr + d, new, old))
         sides.append({"base": base, "words": words, "labels": labels, "code": code, "end_code": end, "rec0": rec0, "data": data,
-                      "blob": blob, "rows": rows, "end": data + len(blob), "recs": recs, "spheres": spheres, "bodies": bodies, "rooms": rooms, "log": log})
+                      "blob": blob, "rows": rows, "end": data + len(blob), "recs": recs, "spheres": spheres, "bodies": bodies, "rooms": rooms, "log": log,
+                      "fill": disc_fill(S, labels, base)})
     need(sides[0]["blob"] == sides[1]["blob"], "os dois lados tem dados diferentes")
     return at, sides
 
@@ -541,8 +557,17 @@ def emit_header(S, files):
             "/* area morta do lado 1: endereco, bytes, CRC do que o disco tem nela (0: nao confere) */", f"static const uint32_t {p}_rooms[][3] = {{"]
     out += [f"    {{0x{a:08X}u, {n}u, 0x{crc(room_bytes(files, a, n)) if check else 0:08X}u}}," for a, n, check in rooms] or ["    {0, 0, 0}"]
     out += ["};"]
+    fill = one["fill"]
+    need(sides[1]["fill"] == fill, "os dois lados leem tabelas diferentes")
+    if fill:
+        need(sum(f[2] for f in fill) <= 256, "tabelas do disco maiores que EX2_PATCH_FILL_MAX")
+        out += ["/* tabelas do EX2 lidas do disco do jogador: arquivo, posicao nele, bytes, posicao em words (zeradas aqui) */",
+                f"static const Ex2PatchFill {p}_fill[] = {{"]
+        out += [f'    {{"{n}", 0x{a:X}u, {size}u, {word}u}},' for n, a, size, word in fill] + ["};"]
     for n, s in enumerate(sides, 1):
-        w = s["words"]
+        w = list(s["words"])
+        for _file, _src, size, word in fill:
+            w[word:word + size // 4] = [0] * (size // 4)
         out += [f"static const uint32_t {p}_words_side{n}[] = {{"]
         out += ["    " + " ".join(f"0x{v:08X}u," for v in w[k:k + 8]) for k in range(0, len(w), 8)] + ["};"]
         out += [f"/* endereco, palavra nova, palavra original; as ultimas {len(S.ENTRIES)} sao do overlay */",
@@ -561,6 +586,8 @@ def emit_header(S, files):
             f"    .aliases = {p}_aliases, .naliases = {len(alias)}u, .rooms = {p}_rooms, .nrooms = {len(rooms)}u,",
             f"    .sheet = {p}_sheet, .nsheet = {len(S.SHEET)}u, .sheet_crc = 0x{crc(sheet):08X}u,",
             f"    .data_bytes = {len(one['blob'])}u, .data_crc = 0x{crc(one['blob'] + b''.join(one['rooms'])):08X}u, .hits_crc = 0x{crc(recs[1] + spheres[1] + bodies[1]):08X}u,",
+            *([f"    .fill = {p}_fill, .nfill = {len(fill)}u, .fill_crc = 0x"
+               f"{crc(b''.join(struct.pack(f'<{size // 4}I', *one['words'][word:word + size // 4]) for _n, _a, size, word in fill)):08X}u,"] if fill else []),
             f"    .nwords = {len(one['words'])}u, .npatches = {len(one['rows'])}u, .nentries = {len(S.ENTRIES)}u,", "    .side = {"]
     out += [f"        {{0x{s['base']:08X}u, 0x{s['rec0']:08X}u, 0x{s['data']:08X}u, {p}_words_side{n}, {p}_patches_side{n}}},"
             for n, s in enumerate(sides, 1)]

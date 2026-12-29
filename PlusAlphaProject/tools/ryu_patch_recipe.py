@@ -44,12 +44,8 @@ VOICE_START, VOICE_SCENE = 9, 7             # falas dele no alpha: a do comeco d
 
 SHEET = []
 CONSTS = {"COMMAND": P.command(READER_FIELD, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, 0x2000, 0x980),
-          # do EX2: velocidades de cada subida, roteiros {quadro, velocidade} e a invencibilidade
-          "MOVE": [0x80, 0x10, 0x1C0000, 0x20000, 0xC0, 0x10, 0x240000, 0x20000, 0x100, 0x10, 0x2C0000, 0x20000,
-                   0x80, 0x10, 0x400000, 0x10000, 0xC0, 0x10, 0x380000, 0x20000, 0x1E0, 0x1C, 0x260000, 0x20000,
-                   0xA00000, 0xF0000, 0x800000, 0x1A000, 0x120, 0x2, 0x800000, 0x30000],
-          "SCRIPT": [0x63, 0x6A0005, 0x1A000B, 0x63, 0x3, 0x1E00005, 0xFF, 0x14, 0x130045, 0xFF, 0xF00003, 0x63, 0xFF10000F],
-          "INVINCIBLE": [0x1D0E0E0E]}
+          # do EX2, lidos do disco do jogador (DATA): velocidades de cada subida, roteiros {quadro, velocidade} e a invencibilidade
+          "MOVE": P.DISC, "SCRIPT": P.DISC, "INVINCIBLE": P.DISC}
 DATA = {0x8002C104: ("MOVE", 0x80), 0x8002C360: ("SCRIPT", 52), 0x8002C1C8: ("INVINCIBLE", 4)}
 SYMS = {}
 CODE_LABELS = ("decide", "light", "super_fx")

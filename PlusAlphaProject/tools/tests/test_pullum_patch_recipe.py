@@ -181,18 +181,28 @@ class PullumPatch(unittest.TestCase):
 
 
 class Package(unittest.TestCase):
-    def test_the_launcher_lists_it_under_patches_and_off(self):
+    def test_one_item_with_a_box_per_fighter_and_one_disc(self):
         path = PROJECT / "mods/preloaded/packages/explusalpha.versus.character-patches/1.0.0/manifest.toml"
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))
-        fighters = [f["id"] for f in manifest["feature"]]
-        self.assertEqual(fighters[:2], ["pullum", "chun-li"])
-        self.assertEqual({(f["group"], f["default_enabled"]) for f in manifest["feature"]}, {("Patches", False)})
-        self.assertEqual({r["feature"] for r in manifest["resource"] if r["id"] == "ex2-disc" and not r["required"]}, set(fighters))
+        feature, = manifest["feature"]
+        self.assertEqual((feature["id"], feature["group"], feature["default_enabled"]), ("character-patches", "Patches", False))
+        options = manifest["option"]
+        fighters = [o["id"] for o in options]
+        self.assertEqual(fighters, ["c-jack", "chun-li", "guile", "pullum", "ryu"])
+        self.assertEqual({(o["feature"], o["type"], o["default"], o["group"]) for o in options},
+                         {(feature["id"], "boolean", "true", "Fighters")})
+        for option in options:
+            self.assertIn(option["label"].upper(), feature["description"])
+        disc, = manifest["resource"]
+        self.assertEqual((disc["feature"], disc["id"], disc["required"]), (feature["id"], "ex2-disc", False))
         source = "".join((PROJECT / "extra_mods/character_patches" / name).read_text(encoding="utf-8")
                          for name in ("character_patches.c", "chunli_patch.c", "ex2_fighters.c"))
-        self.assertEqual([p["feature"] for p in manifest["plugin"]], fighters)
+        # um plugin por lutador, que so entra no plano com a caixa dele marcada
+        self.assertEqual([p["when"] for p in manifest["plugin"]], [{who: "true"} for who in fighters])
         for plugin in manifest["plugin"]:                           # os do ex2_fighters.c saem da macro EX2_FIGHTER(nome, ...)
             who = plugin["id"].rsplit(".", 1)[1]
+            self.assertEqual(plugin["feature"], feature["id"])
+            self.assertEqual(who, list(plugin["when"])[0].replace("-", ""))
             self.assertTrue(f'"{plugin["id"]}"' in source or f"EX2_FIGHTER({who}," in source, who)
 
 

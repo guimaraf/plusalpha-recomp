@@ -24,6 +24,29 @@ static uint32_t ep_host_crc(uint32_t crc, const uint8_t* p, uint32_t n) {
     return crc;
 }
 
+/* The EX2 tables of the recipe, read into `out`; 0 when the disc does not have the ones it was made from. */
+static int ep_fill(const Ex2Patch* p, const Ex2Disc* disc, uint8_t* out) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < p->nfill; ++i) {
+        const Ex2PatchFill* f = &p->fill[i];
+        const uint8_t* file = NULL;
+        uint32_t size = 0;
+        if (!ex2_find_file(disc, f->file, &file, &size) || f->src > size || f->bytes > size - f->src || f->bytes % 4u ||
+            f->bytes > EX2_PATCH_FILL_MAX - n || f->word + f->bytes / 4u > p->nwords) return 0;
+        memcpy(out + n, file + f->src, f->bytes);
+        n += f->bytes;
+    }
+    return !p->nfill || ~ep_host_crc(0xFFFFFFFFu, out, n) == p->fill_crc;
+}
+
+/* Word `i` of the new block: from the recipe, or from the table the disc gave. */
+static uint32_t ep_word(const Ex2Patch* p, const Ex2PatchState* s, uint32_t side, uint32_t i) {
+    const uint8_t* held = s->fill;
+    for (uint32_t k = 0; k < p->nfill; held += p->fill[k++].bytes)
+        if (i - p->fill[k].word < p->fill[k].bytes / 4u) return ep_host_word(held + 4u * (i - p->fill[k].word));
+    return p->side[side].words[i];
+}
+
 void ex2_patch_reset(Ex2PatchState* state) {
     ex2_move_free(&state->move);
     state->failed = 0;
@@ -52,6 +75,7 @@ static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
              s->move.hits_size == 32u * p->nrecords + 8u * (p->nspheres + p->nbodies);
     for (uint32_t i = 0; ok && i < p->nchanges; ++i) s->move.hits[32u * p->changes[i][0] + p->changes[i][1]] = p->changes[i][2];
     for (uint32_t i = 0; ok && i < p->nrooms; ++i) room_bytes += s->move.room_bytes[i];
+    ok = ok && ep_fill(p, &disc, s->fill);
     if (!ok || ~ep_host_crc(ep_host_crc(0xFFFFFFFFu, s->move.data, s->move.size), s->move.rooms, room_bytes) != p->data_crc ||
         ~ep_host_crc(0xFFFFFFFFu, s->move.hits, s->move.hits_size) != p->hits_crc) {
         ex2_move_free(&s->move);
@@ -136,7 +160,7 @@ int ex2_patch_overlay(const Ex2Patch* p, Ex2PatchState* s, uint32_t side) {
     if (stock)
         for (uint32_t i = 0; i < p->rec0_bytes; i += 4) psx_mod_write_code_word(copy + i, psx_mod_read_word(pac + p->rec0 + i));
     for (uint32_t i = 0; i < p->data_bytes; i += 4) psx_mod_write_code_word(data + i, ep_host_word(s->move.data + i));
-    for (uint32_t i = 0; i < p->nwords; ++i) psx_mod_write_code_word(base + 4u * i, p->side[side].words[i]);
+    for (uint32_t i = 0; i < p->nwords; ++i) psx_mod_write_code_word(base + 4u * i, ep_word(p, s, side, i));
     for (uint32_t i = 0; i < 32u * p->nrecords; i += 4) psx_mod_write_word(pac + p->records_at + i, ep_host_word(s->move.hits + i));
     for (uint32_t i = 0; i < 8u * p->nspheres; i += 4)
         psx_mod_write_word(pac + p->spheres_at + i, ep_host_word(s->move.hits + 32u * p->nrecords + i));

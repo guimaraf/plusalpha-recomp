@@ -48,8 +48,8 @@ VOICE_SUPER, VOICE_LAST, VOICE_SWING = 21, 18, 17
 
 SHEET = []
 CONSTS = {"COMMAND": P.command(READER_FIELD, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, 0x2000, 0x980),
-          # do EX2: roteiros {quadro, velocidade}
-          "KING_IN": [0x1A00003, 0x1CC0008, 0xC80011, 0x19, 0x63], "SLAM_IN": [0xC00009, 0x63], "SLAM_OUT": [0x600009, 0x63]}
+          # do EX2, lidos do disco do jogador (DATA): roteiros {quadro, velocidade}
+          "KING_IN": P.DISC, "SLAM_IN": P.DISC, "SLAM_OUT": P.DISC}
 DATA = {0x8002C410: ("KING_IN", 20), 0x8002C450: ("SLAM_IN", 8), 0x8002C458: ("SLAM_OUT", 8)}
 SYMS = {"SLAM": SLAM, "KING": KING, "LIFT_HI": LIFT_SPEED >> 16, "LIFT_LO": LIFT_SPEED & 0xFFFF, "FALL_HI": LIFT_FALL >> 16 & 0xFFFF, "FALL_LO": LIFT_FALL & 0xFFFF}
 CODE_LABELS = ("decide", "specials", "super_fx", "lift", "bat")

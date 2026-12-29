@@ -19,7 +19,7 @@
     {
       "id": "ex2",
       "label": "Street Fighter EX2 Plus disc (USA, SLUS-01105): the .cue with its .bin beside it",
-      "help": "Only for Sagat, Hayate, Blanka and the EX2 Kairi (Extra Characters) and for Chun-Li's patch. The game plays without it.",
+      "help": "Only for Sagat, Hayate, Blanka and the EX2 Kairi (Extra Characters) and for Character Patches. The game plays without it.",
       "role": "other",
       "optional": true,
       "formats": [
@@ -40,11 +40,7 @@
       "{input:game}",
       "--launcher",
       "--mod-resource=explusalpha.versus.extra-characters/extra-characters/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/chun-li/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/guile/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/ryu/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/c-jack/ex2-disc={input:ex2}",
-      "--mod-resource=explusalpha.versus.character-patches/pullum/ex2-disc={input:ex2}"
+      "--mod-resource=explusalpha.versus.character-patches/character-patches/ex2-disc={input:ex2}"
     ]
   },
   "config": [
@@ -288,10 +284,10 @@
       ]
     },
     {
-      "id": "patch_pullum",
-      "label": "Patch: Pullum",
+      "id": "character_patches",
+      "label": "Character Patches",
       "group": "Mods",
-      "help": "Makes Pullum's Drill Purrus on the ground faster, two hits and safer when blocked, in offline Versus. With the EX2 Plus disc, also gives her the air super Kind Wind.",
+      "help": "New moves and balance changes for C. Jack, Chun-Li, Guile, Pullum and Ryu in offline Versus. The settings below pick the fighters.",
       "in": "args",
       "choices": [
         {
@@ -301,13 +297,38 @@
         {
           "label": "On",
           "args": [
-            "--mod=explusalpha.versus.character-patches/pullum=on"
+            "--mod=explusalpha.versus.character-patches/character-patches=on"
           ]
         },
         {
           "label": "Off",
           "args": [
-            "--mod=explusalpha.versus.character-patches/pullum=off"
+            "--mod=explusalpha.versus.character-patches/character-patches=off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_pullum",
+      "label": "Patch: Pullum",
+      "group": "Mods",
+      "help": "Makes Pullum's Drill Purrus on the ground faster, two hits and safer when blocked, in offline Versus. With the EX2 Plus disc, also gives her the air super Kind Wind. Picks the fighter inside Character Patches, which must be on.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/pullum=true"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/pullum=false"
           ]
         }
       ]
@@ -316,7 +337,7 @@
       "id": "patch_chunli",
       "label": "Patch: Chun-Li",
       "group": "Mods",
-      "help": "Gives Chun-Li the super Hazan Tenshokyaku and the level 3 Kikosho Goku from EX2 Plus, and the specials Tenshokyaku and Kikoken, in offline Versus. Needs the EX2 Plus disc.",
+      "help": "Gives Chun-Li the super Hazan Tenshokyaku and the level 3 Kikosho Goku from EX2 Plus, and the specials Tenshokyaku and Kikoken, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {
@@ -326,13 +347,13 @@
         {
           "label": "On",
           "args": [
-            "--mod=explusalpha.versus.character-patches/chun-li=on"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/chun-li=true"
           ]
         },
         {
           "label": "Off",
           "args": [
-            "--mod=explusalpha.versus.character-patches/chun-li=off"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/chun-li=false"
           ]
         }
       ]
@@ -341,7 +362,7 @@
       "id": "patch_guile",
       "label": "Patch: Guile",
       "group": "Mods",
-      "help": "Gives Guile the level 3 Sonic Boom Typhoon from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "help": "Gives Guile the level 3 Sonic Boom Typhoon from EX2 Plus, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {
@@ -351,13 +372,13 @@
         {
           "label": "On",
           "args": [
-            "--mod=explusalpha.versus.character-patches/guile=on"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/guile=true"
           ]
         },
         {
           "label": "Off",
           "args": [
-            "--mod=explusalpha.versus.character-patches/guile=off"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/guile=false"
           ]
         }
       ]
@@ -366,7 +387,7 @@
       "id": "patch_ryu",
       "label": "Patch: Ryu",
       "group": "Mods",
-      "help": "Gives Ryu the level 3 Shin Shoryuken from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "help": "Gives Ryu the level 3 Shin Shoryuken from EX2 Plus, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {
@@ -376,13 +397,13 @@
         {
           "label": "On",
           "args": [
-            "--mod=explusalpha.versus.character-patches/ryu=on"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/ryu=true"
           ]
         },
         {
           "label": "Off",
           "args": [
-            "--mod=explusalpha.versus.character-patches/ryu=off"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/ryu=false"
           ]
         }
       ]
@@ -391,7 +412,7 @@
       "id": "patch_cjack",
       "label": "Patch: C. Jack",
       "group": "Mods",
-      "help": "Gives C. Jack the super Grand Slam Crusher and the level 3 Home Run King from EX2 Plus, in offline Versus. Needs the EX2 Plus disc.",
+      "help": "Gives C. Jack the super Grand Slam Crusher and the level 3 Home Run King from EX2 Plus, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {
@@ -401,13 +422,13 @@
         {
           "label": "On",
           "args": [
-            "--mod=explusalpha.versus.character-patches/c-jack=on"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/c-jack=true"
           ]
         },
         {
           "label": "Off",
           "args": [
-            "--mod=explusalpha.versus.character-patches/c-jack=off"
+            "--mod-option=explusalpha.versus.character-patches/character-patches/c-jack=false"
           ]
         }
       ]

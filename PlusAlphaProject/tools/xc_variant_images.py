@@ -613,6 +613,23 @@ def pullum_window(disc, side, H, more=()):
 
 # --- Golpes do EX2 pela receita comum (ex2_patch.py) ----------------------------------------------------------------
 EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp"), "RYU": ("ryu", "ryp"), "CJACK": ("cjack", "cjp")}   # variante: (cabecalho, prefixo)
+EX2_PATCHES_BY_PREFIX = {prefix: key for key, prefix in EX2_PATCHES.values()}
+
+
+def ex2_patch_words(h, p, n):
+    """As palavras do bloco como o plugin as escreve: as tabelas do EX2 (zeradas no cabecalho) lidas do disco do EX2."""
+    words, data = list(h[f"{p}_words_side{n}"]), b""
+    if f"{p}_fill" not in h:
+        return words
+    import ex2_patch as P
+    for path, src, size, word in h[f"{p}_fill"]:
+        table = P.C.read_disc(P.C.DISC_E, path)[src:src + size]
+        need(len(table) == size and word + size // 4 <= len(words), f"tabela {path}+0x{src:X} fora do arquivo ou do bloco")
+        words[word:word + size // 4] = struct.unpack(f"<{size // 4}I", table)
+        data += table
+    text = Path(HEADERS[EX2_PATCHES_BY_PREFIX[p]]).read_text(encoding="utf-8")
+    need(f".fill_crc = 0x{zlib.crc32(data) & 0xFFFFFFFF:08X}u" in text, f"as tabelas do disco do EX2 nao sao as da receita ({p})")
+    return words
 
 
 def ex2_patch_window(disc, side, H, name):
@@ -621,7 +638,7 @@ def ex2_patch_window(disc, side, H, name):
     key, p = EX2_PATCHES[name]
     h, n, d = H[key], side + 1, SIDE_DELTA * side
     base, code, end, copy, last = (a + d for a in h[f"{p}_layout"])
-    words = h[f"{p}_words_side{n}"]
+    words = ex2_patch_words(h, p, n)
     if name == "PULLUM":                                    # o Drill Purrus vem antes, no mesmo plugin
         win = pullum_window(disc, side, H, [(base, code, DATA), (code, end, CODE), (end, last, RUNTIME)])
     else:

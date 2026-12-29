@@ -10,131 +10,90 @@ save_compatibility = "shared"
 [[target]]
 game_id = "SLUS-00548"
 
+# One item in the launcher, with a box per fighter and a single EX2 disc. A new fighter is one [[option]] below, one [[plugin]]
+# that depends on it, and the plugin itself (docs/PATCHES.md).
 [[feature]]
-id = "pullum"
-name = "Pullum"
-description = """Makes Pullum's Drill Purrus on the ground (down, down-forward, forward + kick) a useful move and gives her a new super. The rest of her stays original.
+id = "character-patches"
+name = "Character Patches"
+description = """Balance patches and new moves for the game's own fighters. Tick the fighters you want below; an unticked one stays original. QCF = down, down-forward, forward. QCB = down, down-back, back.
 
-- Starts faster and combos from crouching light kick, crouching medium punch and crouching medium kick.
-- Hits twice, for about the same total damage.
-- When blocked, the light one is safe, the medium one can be punished by fast moves and the heavy one is the riskiest.
-- After it touches, the same command again (down, down-forward, forward + kick) does Res Arcana, if you have one bar.
-- She also gets the air super Kind Wind from Street Fighter EX2 Plus: down, down-forward, forward twice + punch, in the air, with one bar. This one needs your own Street Fighter EX2 Plus (USA) disc, selected below; without it, only the Drill Purrus changes.
+C. JACK
+- Grand Slam Crusher, 1 bar, on the ground: QCF, QCF + punch. Three juggling swings and a last one that sends the opponent away.
+- Home Run King, level 3, 3 bars: the same + the three punches (one punch or under 3 bars: Grand Slam Crusher). No timing game, unlike EX2 Plus: the swing is always on time.
+- Same links as his other supers. Blanka, on his slot, does not change.
 
-Works in offline Versus only, for both sides; other modes and online matches keep the original Pullum."""
+CHUN-LI
+- Hazan Tenshokyaku, 1 bar: QCB, QCB + kick, on the ground. Level 3 Kikosho Goku, 3 bars: QCF, QCF + the three punches.
+- Anti-air Tenshokyaku: hold down, then up + kick. Kikoken fireball: back, down-back, down, down-forward, forward + punch.
+- Her Kikosho's last hit pushes less, so the two supers link.
+
+GUILE
+- Level 3 Sonic Boom Typhoon, 3 bars, on the ground: hold back, then forward, back, forward + the three punches.
+- One punch or under 3 bars: Opening Gambit; without the second back, forward: Sonic Boom. Same links as his other supers.
+
+PULLUM
+- Ground Drill Purrus (QCF + kick): faster, links from crouching LK, MP and MK, hits twice for about the same damage. Blocked: light is safe, medium punishable by fast moves, heavy the riskiest.
+- After it touches, QCF + kick again: Res Arcana, 1 bar.
+- Air super Kind Wind, 1 bar: QCF, QCF + punch in the air.
+
+RYU
+- Level 3 Shin Shoryuken, 3 bars, on the ground: QCF, QCF + the three punches (one punch or under 3 bars: Shinku-Hado-Ken; one QCF: Hado-Ken). Up close on a grounded opponent the first hit starts the full sequence; from afar, a plain uppercut with less damage.
+- Same links as his other supers. Sagat, on his slot, does not change.
+
+New moves are on the pause menu's list. Offline Versus only, both sides; other modes and online keep the original fighters."""
 group = "Patches"
 default_enabled = false
 
-[[feature]]
-id = "chun-li"
-name = "Chun-Li"
-description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground; and her level 3 Kikosho Goku from the same game: down, down-forward, forward twice + the three punches together, with three bars. She also gets two specials from the Alpha series: the anti-air Tenshokyaku (hold down, then up + kick) and the fireball Kikoken (back, down-back, down, down-forward, forward + punch). The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
-
-- Combos from the same normals and specials as her other supers.
-- With one punch, or without three bars, her usual Kikosho comes out.
-- The new moves are on her list in the pause menu.
-
-Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Chun-Li."""
-group = "Patches"
-default_enabled = false
-
-[[feature]]
-id = "guile"
-name = "Guile"
-description = """Gives Guile his level 3 Sonic Boom Typhoon from Street Fighter EX2 Plus: hold back, then forward, back, forward + the three punches together, with three bars, on the ground. The rest of him stays original.
-
-- With one punch, or without three bars, Opening Gambit comes out; without the second back and forward, Sonic Boom.
-- Combos from the same normals and specials as his other supers.
-- The new move is on his list in the pause menu.
-
-Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Guile."""
-group = "Patches"
-default_enabled = false
-
-[[feature]]
-id = "ryu"
-name = "Ryu"
-description = """Gives Ryu his level 3 Shin Shoryuken from Street Fighter EX2 Plus: down, down-forward, forward twice + the three punches together, with three bars, on the ground. The rest of him stays original.
-
-- With one punch, or without three bars, Shinku-Hado-Ken comes out; with a single down, down-forward, forward, Hado-Ken.
-- Up close, against an opponent on the ground, the first hit starts the full sequence; from afar it is a common uppercut with less damage.
-- Combos from the same normals and specials as his other supers.
-- The new move is on his list in the pause menu.
-- Sagat, who shares his slot, does not change.
-
-Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original Ryu."""
-group = "Patches"
-default_enabled = false
-
-[[feature]]
+[[option]]
+feature = "character-patches"
 id = "c-jack"
-name = "C. Jack"
-description = """Gives C. Jack two moves from Street Fighter EX2 Plus. The rest of him stays original.
+label = "C. Jack"
+description = "Grand Slam Crusher and the level 3 Home Run King. Needs the EX2 Plus disc."
+group = "Fighters"
+type = "boolean"
+default = "true"
 
-- Grand Slam Crusher, with one bar, on the ground: down, down-forward, forward twice + punch. Three swings that juggle and a last one that sends the opponent away.
-- Home Run King, his level 3, with three bars, on the ground: the same command + the three punches together. With one punch, or without three bars, Grand Slam Crusher comes out.
-- In Home Run King the swing always comes at the right time: there is no timing game, as there is in EX2 Plus.
-- Combos from the same normals and specials as his other supers.
-- The new moves are on his list in the pause menu.
-- Blanka, who shares his slot, does not change.
+[[option]]
+feature = "character-patches"
+id = "chun-li"
+label = "Chun-Li"
+description = "Hazan Tenshokyaku, level 3 Kikosho Goku, Tenshokyaku and Kikoken. Needs the EX2 Plus disc."
+group = "Fighters"
+type = "boolean"
+default = "true"
 
-Needs your own Street Fighter EX2 Plus (USA) disc, selected below. Works in offline Versus only, for both sides; other modes and online matches keep the original C. Jack."""
-group = "Patches"
-default_enabled = false
+[[option]]
+feature = "character-patches"
+id = "guile"
+label = "Guile"
+description = "Level 3 Sonic Boom Typhoon. Needs the EX2 Plus disc."
+group = "Fighters"
+type = "boolean"
+default = "true"
 
-[[resource]]
-feature = "chun-li"
-id = "ex2-disc"
-label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Chun-Li stays original."
-format = "psx-disc"
-file_patterns = "*.cue,*.bin,*.chd,*.iso"
-file_description = "PS1 disc images"
-required = false
-size = 389332992
-sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
+[[option]]
+feature = "character-patches"
+id = "pullum"
+label = "Pullum"
+description = "Better Drill Purrus and the Res Arcana after it; with the EX2 Plus disc, also the Kind Wind."
+group = "Fighters"
+type = "boolean"
+default = "true"
 
-[[resource]]
-feature = "pullum"
-id = "ex2-disc"
-label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Pullum has no Kind Wind."
-format = "psx-disc"
-file_patterns = "*.cue,*.bin,*.chd,*.iso"
-file_description = "PS1 disc images"
-required = false
-size = 389332992
-sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
-
-[[resource]]
-feature = "guile"
-id = "ex2-disc"
-label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Guile stays original."
-format = "psx-disc"
-file_patterns = "*.cue,*.bin,*.chd,*.iso"
-file_description = "PS1 disc images"
-required = false
-size = 389332992
-sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
+[[option]]
+feature = "character-patches"
+id = "ryu"
+label = "Ryu"
+description = "Level 3 Shin Shoryuken. Needs the EX2 Plus disc."
+group = "Fighters"
+type = "boolean"
+default = "true"
 
 [[resource]]
-feature = "ryu"
+feature = "character-patches"
 id = "ex2-disc"
 label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, Ryu stays original."
-format = "psx-disc"
-file_patterns = "*.cue,*.bin,*.chd,*.iso"
-file_description = "PS1 disc images"
-required = false
-size = 389332992
-sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
-
-[[resource]]
-feature = "c-jack"
-id = "ex2-disc"
-label = "Street Fighter EX2 Plus disc"
-description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD). Without it, C. Jack stays original."
+description = "Your Street Fighter EX2 Plus (USA) disc image (CUE, BIN or CHD), for the EX2 moves of every fighter above. Without it only Pullum's Drill Purrus changes."
 format = "psx-disc"
 file_patterns = "*.cue,*.bin,*.chd,*.iso"
 file_description = "PS1 disc images"
@@ -143,21 +102,26 @@ size = 389332992
 sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
 
 [[plugin]]
-feature = "pullum"
-id = "explusalpha.patch.pullum"
-
-[[plugin]]
-feature = "chun-li"
-id = "explusalpha.patch.chunli"
-
-[[plugin]]
-feature = "guile"
-id = "explusalpha.patch.guile"
-
-[[plugin]]
-feature = "ryu"
-id = "explusalpha.patch.ryu"
-
-[[plugin]]
-feature = "c-jack"
+feature = "character-patches"
 id = "explusalpha.patch.cjack"
+when = { c-jack = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.chunli"
+when = { chun-li = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.guile"
+when = { guile = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.pullum"
+when = { pullum = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.ryu"
+when = { ryu = "true" }

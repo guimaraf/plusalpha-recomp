@@ -19,6 +19,7 @@ import guile_patch_recipe  # noqa: E402
 import pullum_patch_recipe  # noqa: E402
 import pullum_wind_recipe  # noqa: E402
 import ryu_patch_recipe  # noqa: E402
+import xc_variant_images as xc  # noqa: E402
 from mips_sim import END, SimFull, s32  # noqa: E402
 
 PLAYER, OTHER, SP, EXE_LOAD = P.PLAYER, P.PLAYER + P.PLAYER_STEP, 0x801FFF00, 0x80101000
@@ -100,6 +101,16 @@ class Base:
 
     def test_header_is_current(self):
         self.assertEqual(self.S.HEADER.read_text(encoding="utf-8"), P.emit_header(self.S, self.files))
+
+    def test_the_ex2_tables_stay_out_of_the_header(self):
+        header = xc.parse_header(self.S.HEADER)
+        for side in (0, 1):
+            words = header[f"{self.S.PREFIX}_words_side{side + 1}"]
+            for _file, _src, size, word in self.sides[side]["fill"]:
+                self.assertEqual(words[word:word + size // 4], [0] * (size // 4))
+            self.assertEqual(xc.ex2_patch_words(header, self.S.PREFIX, side + 1), self.sides[side]["words"])
+        self.assertEqual({f[2] for f in self.sides[0]["fill"]},
+                         {size for name, size in getattr(self.S, "DATA", {}).values() if self.S.CONSTS[name] is P.DISC})
 
     def test_the_animations_read_back_as_the_ex2_ones(self):
         want = {a["id"]: a for a in P.X.decode_anims(self.files["ex2_pac"])}
@@ -192,11 +203,18 @@ class Base:
                             str(HERE / "test_ex2_patch.c"), str(PROJECT / "extra_mods/extra_characters/ex2/ex2_fighter.c"),
                             "-o", str(tmp / "t.exe"), "-lm"], check=True)
             pac = P.X.pac_path(self.S.EX2_ID)
-            (tmp / "iso").write_bytes(tiny_iso({pac: self.files["ex2_pac"], **self.files["sheet"]}))
+            ovl = f"OVL/PL{self.S.EX2_ID:02X}_1.OVL"                      # as tabelas que o cabecalho nao leva
+            (tmp / "iso").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: self.files["ex2_ovl"], **self.files["sheet"]}))
             bad = bytearray(self.files["ex2_pac"])
             bank, first = P.X.split_sections(self.files["ex2_pac"])[3][0], min(self.S.ANIMS) - 0x300
             bad[bank + P.u32(bad, bank + 4 * first) + 8] ^= 1            # duracao de um quadro
-            (tmp / "bad").write_bytes(tiny_iso({pac: bytes(bad), **self.files["sheet"]}))
+            (tmp / "bad").write_bytes(tiny_iso({pac: bytes(bad), ovl: self.files["ex2_ovl"], **self.files["sheet"]}))
+            tables = self.sides[0]["fill"]
+            if tables:                                                    # tabela diferente, ou disco sem o overlay: nada e escrito
+                table = bytearray(self.files["ex2_ovl"])
+                table[tables[0][1]] ^= 1
+                (tmp / "table").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: bytes(table), **self.files["sheet"]}))
+                (tmp / "none").write_bytes(tiny_iso({pac: self.files["ex2_pac"], **self.files["sheet"]}))
 
             def run(image, side, mode=1, fighter=self.S.FIGHTER_ID, times=1, disc="iso", extra=()):
                 (tmp / "a").write_bytes(image)
@@ -226,6 +244,8 @@ class Base:
                 self.assertEqual(run(stock, side, disc=None), (alone, (0, 0, 1, 0, 0, 0, 0)))
                 after, counts = run(stock, side, disc="bad", times=2)
                 self.assertEqual(counts[:4], (0, 0, 0, 1))
+                for image in ("table", "none") if tables else ():
+                    self.assertEqual(run(stock, side, disc=image, times=2), (alone, (0, 0, 0, 1, 0, 0, 0)), image)
                 base = 0x4E800 + P.SIDE_DELTA * side
                 for at in (base + self.at["rec0"] + 40, base + self.at["sec6"] + 0xA0 + 32 * self.S.REC_FIRST + 4,
                            0x43004 + P.SIDE_DELTA * side, base + self.at["sec7"] + 4 * self.at["first"]):

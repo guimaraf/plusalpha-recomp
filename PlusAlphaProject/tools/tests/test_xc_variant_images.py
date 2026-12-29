@@ -176,7 +176,7 @@ class GeneratedImages(unittest.TestCase):
             for n in (1, 2):
                 body, manifest, win, _cls = self.first[f"{name}_{n}.bin"]
                 base, _code, end, _copy, last = (a + X.SIDE_DELTA * (n - 1) for a in H[f"{p}_layout"])
-                ref = {base + 4 * k: w for k, w in enumerate(H[f"{p}_words_side{n}"])}
+                ref = {base + 4 * k: w for k, w in enumerate(X.ex2_patch_words(H, p, n))}     # com as tabelas lidas do disco do EX2
                 rows = H[f"{p}_patches_side{n}"]
                 if name == "PULLUM":                                # o Drill Purrus, no mesmo overlay
                     rows = rows + self.H["pullum"][f"pul_patches_side{n}"]
