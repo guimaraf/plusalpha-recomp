@@ -97,9 +97,9 @@ class ChunliPatch(unittest.TestCase):
         for side in (0, 1):
             ram = self.patched(side)
             bank = 0x4E800 + R.SIDE_DELTA * side + self.at["bank"]
-            for k in range(0x34):                                   # as dela continuam iguais; a sentinela mudou de lugar
+            for k in range(0x35):                                   # as dela continuam iguais; a sentinela mudou de lugar
                 self.assertNotEqual(R.u32(ram, bank + 4 * k), 0x08000000)
-            self.assertEqual(R.u32(ram, bank + 4 * 0x34), 0x08000000)
+            self.assertEqual(R.u32(ram, bank + 4 * 0x35), 0x08000000)
             got = {a["id"]: a for a in self.decode(ram, bank)}
             stock = {a["id"]: a for a in R.F.decode_anims(FILES["pac"])}
             for i in range(0x300, 0x32E):
@@ -112,11 +112,15 @@ class ChunliPatch(unittest.TestCase):
             self.assertEqual([f["rot"] for f in got[0x331]["frames"]], rots)
             self.assertEqual(got[0x331]["end"], "stop")
             self.assertEqual([got[i]["same"] for i in R.TENSHO_ANIMS], [None, 0x331, 0x331])
+            # o Kikoken: as poses da 0x30E dela, com as maos a frente no quadro em que a bola e solta
+            self.assertEqual([f["rot"] for f in got[R.KIKOKEN_ANIM]["frames"]],
+                             [stock[0x30E]["frames"][k]["rot"] for k in R.KIKOKEN_FRAMES])
+            self.assertEqual(R.KIKOKEN_FRAMES[R.KIKOKEN["K_THROW"]], R.GOKU["G_BALL"])
 
     @staticmethod
     def decode(ram, bank):
         out, seen = [], {}
-        for k in range(0x34):
+        for k in range(0x35):
             off = R.u32(ram, bank + 4 * k)
             if off in seen:
                 out.append({"id": 0x300 + k, "same": seen[off]})
@@ -168,12 +172,12 @@ class ChunliPatch(unittest.TestCase):
             before, after = self.ram(side), self.patched(side)
             lo = 0x4E800 + R.SIDE_DELTA * side + self.at["sec6"] + R.H.REC_OFF
             changed = {i for i in range(256 * 32) if before[lo + i] != after[lo + i]}
-            self.assertEqual({i for i in changed if i < 232 * 32 or i >= 250 * 32}, {32 * 61 + k for k in R.KIKOSHO})
+            self.assertEqual({i for i in changed if i < 232 * 32 or i >= 253 * 32}, {32 * 61 + k for k in R.KIKOSHO})
             self.assertEqual({after[lo + 32 * r + 1] for r in R.REC_SLOTS}, {R.HAZAN_LEVEL})
 
     # --- decisao de comando
     def decide(self, side=0, match=6, **fields):
-        """`match`: o estado cujo comando saiu (8 = Goku, 6 = Hazan, 7 = Tenshoukyaku, 0 = nenhum). Devolve (chamadas, estado)."""
+        """`match`: o estado cujo comando saiu (8 = Goku, 6 = Hazan, 7 = Tenshoukyaku, 9 = Kikoken, 0 = nenhum). Devolve (chamadas, estado)."""
         d = R.SIDE_DELTA * side
         sim = ExeSim()
         ram = self.patched(side)
@@ -195,23 +199,23 @@ class ChunliPatch(unittest.TestCase):
         sim.poke(0x801D39C4, 2, 1)
         sim.r[4], sim.r[16] = PLAYER, 0x1234
         pc = R.u32(ram, lo + 4)
+        for k in range(2):
+            sim.poke(0x801DF158 + 0x10C4 * k, 1, fields.get("balls", (0, 0))[k])
         sim.r[29], sim.r[31] = SP, END
-        while pc != END:                                            # a decisao dela e alcancada por salto, nao por chamada
-            if pc == R.OLD_DECIDE + d:
-                calls.append(("stock", sim.r[4]))
-                pc = sim.r[31]
-                break
+        while pc != END:
             pc = sim.step(pc)
         self.assertEqual((sim.r[16], sim.r[29], pc), (0x1234, SP, END))
         # a ordem de leitura: Goku, Hazan e a carga; cada um so e lido se o anterior nao saiu
-        order = [("match", 0x1364, 0x80049838 + d, 8), ("match", 0x1358, 0x80049800 + d, 6), ("match", 0x135C, 0x80049814 + d, 7)]
+        order = [("match", 0x1364, 0x80049838 + d, 8), ("match", 0x1358, 0x80049800 + d, 6), ("match", 0x135C, 0x80049814 + d, 7),
+                 ("match", 0x1368, 0x8004984C + d, 9)]
         read = [c for c in calls if c[0] == "match"]
-        rest = calls[len(read):]
+        rest = [c for c in calls if c[0] != "match"]
         self.assertEqual(read, order[:len(read)])
-        if rest == [("mode", 0x13)]:
+        if rest[-1] == ("mode", 0x13):
             self.assertEqual(sim.rd(PLAYER + 0x1517, 1), read[-1][3])
         else:
-            self.assertEqual(len(read), 3)
+            self.assertEqual(len(read), 4)
+        self.assertEqual(("stock", PLAYER) in rest, len(read) == 4)     # a decisao dela roda antes do Kikoken
         self.after = {"bar": sim.rd(PLAYER + 0x1515, 1), "flags": sim.rd(PLAYER + 0x70, 2), "cancel": sim.rd(PLAYER + 0x1521, 1)}
         return rest, sim.rd(PLAYER + 0x1517, 1)
 
@@ -245,6 +249,46 @@ class ChunliPatch(unittest.TestCase):
         self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x12, cancel=0xF), go)
         self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x13, state=3, flags=0x4000, cancel=0x10), go)
         self.assertEqual(self.decide(match=8, bar=0x96, now=0x980, mode=0x13, state=7, flags=0x4000, cancel=0x90)[1], 7)
+
+    def test_the_magic_comes_after_her_own_commands_and_one_at_a_time(self):
+        go, stock = ([("stock", PLAYER), ("mode", 0x13)], 9), ([("stock", PLAYER)], 0)
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, match=9), go)
+            self.assertEqual(self.after["bar"], R.KIKOKEN["K_BAR"])
+            self.assertEqual(self.decide(side, match=9, air=3), stock)
+            for balls in ((1, 0), (0, 1)):
+                self.assertEqual(self.decide(side, match=9, balls=balls), stock)
+        self.assertEqual(self.decide(match=9, mode=0x12, cancel=6), go)
+        self.assertEqual(self.decide(match=9, mode=0x12, cancel=7), stock)
+        for state in (0, 1, 3, 4, 6, 7, 8):
+            self.assertNotIn(("mode", 0x13), self.decide(match=9, mode=0x13, state=state, flags=0x4000, cancel=0x10)[0])
+
+    def test_the_magic_leaves_her_hands_when_the_arms_are_out(self):
+        ball = 0x801DF158
+        for side in (0, 1):
+            sim, log = self.goku_sim(side)
+
+            def adv(s):
+                k = sim.rd(PLAYER + 0x1DA, 2) + 1
+                sim.poke(PLAYER + 0x1DA, 2, k)
+                sim.poke(PLAYER + 0x1D5, 1, k >= len(R.KIKOKEN_FRAMES))
+                return 0
+            sim.stubs[R.M.EXE["F_ADV"]] = adv
+            sim.stubs[0x80123CA8] = lambda s: ball
+            sim.stubs[0x8014E3C4] = lambda s: log.append(("ball", (s.r[4], s.r[5], s.r[6], s.r[7]), sim.rd(PLAYER + 0x1DA, 2))) or 0
+            sim.poke(PLAYER + 0x13A0, 4, 1)
+            thrown, frames = None, 0
+            while ("F_POSTURE", 0) not in log and frames < 100:
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["throw"])
+                frames += 1
+                if thrown is None and sim.rd(PLAYER + 0x13A0, 4):
+                    thrown = sim.rd(PLAYER + 0x1DA, 2)
+            self.assertIn(("ball", (ball, PLAYER, 4, R.KIKOKEN_MARK), R.KIKOKEN["K_HANDS"]), log)
+            self.assertEqual(thrown, R.KIKOKEN["K_THROW"])
+            self.assertEqual([c[0] for c in log].count("ball"), 1)
+            self.assertIn(("F_ANIM", R.KIKOKEN_ANIM), log)
+            self.assertTrue(55 <= frames <= 60, frames)
 
     def goku_sim(self, side):
         sim, log = ExeSim(), []
@@ -543,8 +587,9 @@ class ChunliPatch(unittest.TestCase):
                 rows = self.read_list(after, counts[5])
                 before = self.read_list(stock, R.u32(stock, (0x801B7CCC + 4 * 0x0E) & 0x1FFFFF))
                 special = (0, [0x0F, 0x27, 0x0E, 5, 1], "Tensho-Kyaku")
-                self.assertEqual([q for q in rows[:-2] if q != special], before)
-                self.assertEqual(rows[rows.index(special) + 1][2], "Kiko-Sho")
+                magic = (0, [0x15, 5, 0], "Kiko-Ken")
+                self.assertEqual([q for q in rows[:-2] if q not in (special, magic)], before)
+                self.assertEqual([q[2] for q in rows[rows.index(magic):][:3]], ["Kiko-Ken", "Tensho-Kyaku", "Kiko-Sho"])
                 self.assertEqual(rows[-2:], [(1, [6, 6, 5, 1], "Hazan-Tensho-Kyaku"), (1, [7, 7, 5, 0, 0, 0, 0x28], "Kiko-Sho-Goku")])
                 self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][4], 0)
 

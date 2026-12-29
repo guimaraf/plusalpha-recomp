@@ -7,9 +7,11 @@ O que entra (docs/PATCHES.md):
   - as animacoes 0x32E, 0x32F e 0x330 do EX2, com os mesmos ids (o banco da Chun-Li no alpha termina na 0x32D);
   - os quatro registros de golpe (com o dano de HAZAN_LEVEL) e as oito esferas que elas usam, em vagas livres da secao 6;
   - o Tenshoukyaku (28 + chute, especial sem barra), que nao existe no EX2: tres animacoes com as poses do Hazan e golpes proprios;
+  - o Kiko-Sho-Goku (236236 + tres socos, nivel 3), do EX2: rotina, bola (chunli_goku_ball.py) e oito registros de golpe;
+  - o Kikoken (41236 + soco), da serie Alpha: a bola do Hadou-Ken do Ryu refeita (chunli_kikoken_ball.py), com a animacao 0x30E;
   - o ultimo acerto do Kiko-Sho dela (KIKOSHO), que deixa o adversario perto e acertavel no ar, para o Hazan ligar.
 Codigo, comando, registros de animacao, poses e entradas de colisao ficam na folga entre o overlay dela e o PAC. No overlay so
-mudam duas palavras: as entradas da decisao de comando e do despacho dos especiais. O resto dela nao muda.
+mudam tres palavras: as entradas da decisao de comando e do despacho dos especiais e a rotina do objeto do Kiko-Sho. O resto dela nao muda.
 
 Nada dos discos e guardado: as animacoes e os golpes sao lidos do disco do EX2 do jogador pelo plugin (ex2_move_build). O
 cabecalho tem as palavras novas, posicoes, CRCs e as palavras originais que servem de guarda.
@@ -33,6 +35,7 @@ import ex2_translate as T  # noqa: E402
 import formats as F  # noqa: E402
 import sagat_special_recipe as SP  # noqa: E402  (montador)
 import chunli_goku_ball as B  # noqa: E402  (desenho da bola do Kiko-Sho-Goku)
+import chunli_kikoken_ball as K  # noqa: E402  (magia do Kikoken)
 
 HEADER = TOOLS_DIR.parent / "extra_mods" / "character_patches" / "chunli_patch_recipe.h"
 FIGHTER_ID = EX2_ID = 0x0E
@@ -75,6 +78,15 @@ GOKU = {"G_RADIUS": 0x200, "G_FADE": -0x10, "G_LIFE": 0x1F, "G_HITS": 8, "G_REAR
 GOKU_LEVELS = (5, 4, 4, 4, 4, 4, 4, 5)      # nivel de dano de cada acerto (no EX2, 5 5 4 4 4 4 4 6): 129 de 200, ate 65% como no Hayate
 LEVELS = GOKU_LEVELS + (HAZAN_LEVEL,) * 4
 
+# Kikoken (41236 + soco), da serie Alpha: magia sem barra. A bola e a do Hadou-Ken do Ryu refeita (chunli_kikoken_ball.py) com a cor do
+# Kiko-Sho, no mesmo objeto tipo 4 com outra marca. A animacao e a 0x30E dela sem a pausa: as poses sao as dela, sem copia.
+KIKOKEN_STATE, KIKOKEN_MARK, KIKOKEN_ANIM = 9, 3, 0x334
+KIKOKEN_COMMAND = (0x00050000, 0xC0008000, 0x60004000, 0x09802000)              # como o COMMAND, com o leitor do EX2
+KIKOKEN_FRAMES = (0, 1, 2, 3, 4, *range(6, 56))      # da 0x30E; o lancamento e o 14, aqui o 13. Com 44 quadros o usuario achou rapida
+KIKOKEN_REC_FIRST = 250
+KIKOKEN_HIT = bytes.fromhex("08049099900600050143000313400608")                 # registros 26 a 28 do Ryu (iguais): o Hadou-Ken
+KIKOKEN = {"K_HANDS": 9, "K_THROW": 13, "K_BAR": 3, "VOICE_KIKOKEN": 10}
+
 # Ultimo acerto do Kiko-Sho (registro 61 do alpha): {byte: (original, novo)}. O original e igual ao do EX2, onde o link tambem nao
 # acerta: a reacao 0x14 quase nao pode ser acertada no ar e o adversario voa a 21 por quadro. A 0x0E e a dos golpes que seguem
 # acertando; o byte 3 e a forca do lancamento e o 5, a subida (8 = vertical).
@@ -101,6 +113,7 @@ VOICE_START, VOICE_KICK = 10, 2             # falas da Chun-Li do alpha (as do c
 SYMS = {**M.EXE, "OLD_DECIDE": OLD_DECIDE, "OLD_SPECIALS": OLD_SPECIALS, "OLD_BALL": OLD_BALL, "CTR": 0x1358, "STATE": STATE,
         "READER_FIELD": READER_FIELD, "VOICE_KICK": VOICE_KICK, "ANIM_KICK": 0x330, "T_STATE": TENSHO_STATE, "T_CTR": 0x135C,
         "T_ANIM": TENSHO_ANIMS[0], **TENSHO, "G_STATE": GOKU_STATE, "G_MARK": GOKU_MARK, "G_CTR": 0x1364, "G_REC": REC_FIRST, **GOKU,
+        "K_STATE": KIKOKEN_STATE, "K_MARK": KIKOKEN_MARK, "K_ANIM": KIKOKEN_ANIM, "K_CTR": 0x1368, **KIKOKEN,
         "F_SLOT": 0x80123CA8, "F_BALL": 0x8014E3C4}
 ASM = """
 # Entrada 1 do overlay. O comando do Hazan e lido antes dos outros, em todos os quadros; se nao sair, segue a decisao dela.
@@ -248,7 +261,9 @@ charge:                             # o Tenshoukyaku, lido tambem em todos os qu
     ori   a1, zero, 0x13
     ori   v0, zero, T_STATE
     sb    v0, 0x1517(s0)
-    lw    v0, 0x68(s0)              # a barra que os especiais dela dao
+    ori   a0, zero, T_BAR
+reward:                             # a0 = a barra que os especiais dela dao
+    lw    v0, 0x68(s0)
     ori   v1, zero, 0xff
     lbu   v0, 0x1514(v0)
     nop
@@ -259,7 +274,7 @@ charge:                             # o Tenshoukyaku, lido tambem em todos os qu
     beqz  v0, strength
     lbu   v0, 0x1515(s0)
     nop
-    addiu v0, v0, T_BAR
+    addu  v0, v0, a0
     sltiu v1, v0, 0x97
     bnez  v1, gain
     nop
@@ -267,11 +282,56 @@ charge:                             # o Tenshoukyaku, lido tambem em todos os qu
 gain:
     b     strength
     sb    v0, 0x1515(s0)
-stock:
+stock:                              # a decisao dela vem antes do Kikoken: um 236236 com o 4 antes tem de dar o Kiko-Sho
+    jal   OLD_DECIDE
     move  a0, s0
+    ori   v0, zero, K_STATE
+    sw    v0, 0x10(sp)
+    move  a0, s0
+    addiu a1, s0, K_CTR
+    lui   a2, %hi(K_COMMAND)
+    addiu a2, a2, %lo(K_COMMAND)
+    jal   F_MATCH
+    addiu a3, sp, 0x18
+    andi  v0, v0, 0xffff
+    beqz  v0, leave
+    lbu   v1, 0x1513(s0)
+    ori   v0, zero, 3
+    beq   v1, v0, leave
+    lhu   v0, 0x70(s0)              # uma magia por vez: as duas vagas do lado tem de estar livres
+    nop
+    andi  v0, v0, 1
+    sll   v1, v0, 4                 # 0x2188 por lado: ((lado * 67) * 16 + lado) * 8
+    addu  v1, v1, v0
+    sll   v1, v1, 2
+    subu  v1, v1, v0
+    sll   v1, v1, 4
+    addu  v1, v1, v0
+    sll   v1, v1, 3
+    lui   v0, 0x801e
+    addu  v1, v1, v0
+    lbu   v0, -0xea8(v1)
+    lbu   v1, 0x21c(v1)
+    nop
+    or    v0, v0, v1
+    bnez  v0, leave
+    move  a0, s0
+    ori   a1, zero, 6
+    jal   F_PERM
+    ori   a2, zero, K_STATE
+    beqz  v0, leave
+    move  a0, s0
+    jal   F_SETMODE
+    ori   a1, zero, 0x13
+    ori   v0, zero, K_STATE
+    sb    v0, 0x1517(s0)
+    sw    zero, K_CTR(s0)
+    b     reward
+    ori   a0, zero, K_BAR
+leave:
     lw    ra, 0x24(sp)
     lw    s0, 0x20(sp)
-    j     OLD_DECIDE
+    jr    ra
     addiu sp, sp, 0x28
 # Entrada 2: o estado novo; os outros seguem o despacho dela.
 specials:
@@ -282,6 +342,8 @@ specials:
     beq   v0, v1, tensho
     ori   v1, zero, G_STATE
     beq   v0, v1, goku
+    ori   v1, zero, K_STATE
+    beq   v0, v1, throw
     nop
     j     OLD_SPECIALS
     nop
@@ -585,13 +647,106 @@ g_face:
     andi  a1, a1, 1
     b     g_charge
     nop
+# Kikoken: a rotina do Hadou-Ken do Ryu (0x80045480), com a bola nas maos no quadro K_HANDS e solta no K_THROW.
+throw:
+    addiu sp, sp, -0x18
+    sw    s0, 0x10(sp)
+    sw    ra, 0x14(sp)
+    move  s0, a0
+    lbu   v1, 5(s0)
+    ori   v0, zero, 1
+    beqz  v1, k_start
+    nop
+    jal   F_ADV
+    move  a0, s0
+    lh    v0, 0x1da(s0)
+    lbu   v1, 5(s0)
+    slti  a0, v0, K_THROW
+    bnez  a0, k_hands
+    ori   a0, zero, 1
+    sw    a0, 0x13a0(s0)            # solta a bola
+k_hands:
+    addiu v1, v1, -1
+    bnez  v1, k_over
+    slti  v0, v0, K_HANDS
+    bnez  v0, k_end
+    ori   v0, zero, 2
+    sb    v0, 5(s0)
+    lhu   a0, 0x70(s0)
+    jal   F_SLOT
+    andi  a0, a0, 1
+    beqz  v0, k_end
+    move  a0, v0
+    move  a1, s0
+    ori   a2, zero, 4
+    jal   F_BALL
+    ori   a3, zero, K_MARK
+    b     k_end
+    nop
+k_over:
+    lbu   v0, 0x1d5(s0)
+    nop
+    andi  v0, v0, 1
+    beqz  v0, k_end
+    nop
+    jal   F_POSTURE
+    move  a0, s0
+k_end:
+    lw    ra, 0x14(sp)
+    lw    s0, 0x10(sp)
+    jr    ra
+    addiu sp, sp, 0x18
+k_start:
+    sb    v0, 5(s0)
+    sb    zero, 0x1513(s0)
+    sw    zero, 0x13a0(s0)
+    ori   v0, zero, 0xff
+    sb    v0, 0x1519(s0)
+    move  a0, s0
+    jal   F_TURN
+    ori   a1, zero, 0x800
+    lhu   v1, 0x70(s0)
+    nop
+    andi  v0, v1, 0x80
+    bnez  v0, k_face
+    ori   v0, v1, 4
+    andi  v0, v1, 0xfffb
+k_face:
+    andi  v0, v0, 0xffe7
+    sh    v0, 0x70(s0)
+    jal   F_ZERO
+    move  a0, s0
+    move  a0, s0
+    jal   F_POS
+    lui   a1, 0x1f80
+    lui   v1, 0x1f80
+    lhu   v0, 0(v1)
+    lhu   v1, 8(v1)
+    sh    v0, 0x12(s0)
+    sh    v1, 0x1a(s0)
+    move  a0, s0
+    jal   F_ANIM
+    ori   a1, zero, K_ANIM
+    lhu   a1, 0x70(s0)
+    lbu   a0, 2(s0)
+    ori   a2, zero, VOICE_KIKOKEN
+    move  a3, zero
+    jal   F_VOICE
+    andi  a1, a1, 1
+    b     k_end
+    nop
 # Objeto da bola: o Kiko-Sho comum segue a rotina dela. Estagios do EX2: 0 comeco, 1 ativa, 2 a 4 depois de um acerto, 5 some, 6 acaba.
 ball:
     lbu   v0, 0x10bf(a0)
     ori   v1, zero, G_MARK
     beq   v0, v1, b_goku
+    ori   v1, zero, K_MARK
+    beq   v0, v1, b_kikoken
     nop
     j     OLD_BALL
+    nop
+b_kikoken:
+    j     kikoken
     nop
 b_goku:
     addiu sp, sp, -0x18
@@ -790,18 +945,21 @@ def side_code(side, files):
     base = FREE + d
     syms = {**SYMS, "OLD_DECIDE": OLD_DECIDE + d, "OLD_SPECIALS": OLD_SPECIALS + d, "OLD_BALL": OLD_BALL + d, "COMMAND": base}
     tensho = base + 4 * len(COMMAND)                        # comando e tabelas do Tenshoukyaku
-    extra = [*TENSHO_COMMAND, *(v << 12 for v in TENSHO_RISE), *TENSHO_DRIFT, *GOKU_COMMAND]
+    extra = [*TENSHO_COMMAND, *(v << 12 for v in TENSHO_RISE), *TENSHO_DRIFT, *GOKU_COMMAND, *KIKOKEN_COMMAND]
     syms.update({"T_COMMAND": tensho, "T_RISE": tensho + 4 * len(TENSHO_COMMAND)})
     syms["T_DRIFT"] = syms["T_RISE"] + 4 * len(TENSHO_RISE)
     syms["G_COMMAND"] = syms["T_DRIFT"] + 4 * len(TENSHO_DRIFT)
+    syms["K_COMMAND"] = syms["G_COMMAND"] + 4 * len(GOKU_COMMAND)
     code = tensho + 4 * len(extra)
-    later = ("hazan", "reader", "ball_init", "ball_tick", "ball_draw")
+    later = ("hazan", "reader", "ball_init", "ball_tick", "ball_draw", "kikoken")
     words, _ = SP.asm(ASM, code, {**syms, **dict.fromkeys(later, code)})
     table = code + 4 * len(words)
     routine = table + 4 * 5
     reader = routine + UNIT.end - UNIT.start
     drawing = reader + READER.end - READER.start
     ball, ball_at = B.goku_ball(drawing)
+    magic, magic_at = K.kikoken_ball(drawing + 4 * len(ball), {"K_REC": KIKOKEN_REC_FIRST, "KK_INIT": 0x800491E4 + d})
+    ball_at = {**ball_at, "kikoken": magic_at["kikoken"]}
     words, labels = SP.asm(ASM, code, {**syms, "hazan": routine, "reader": reader, **{k: ball_at[k] for k in later[2:]}})
     ovl = files["ex2_ovl"]
     targets = [u32(ovl, JUMP_TABLE - M.EX2_BASE + 4 * k) for k in range(5)]
@@ -815,11 +973,12 @@ def side_code(side, files):
     exe = files["ex2_exe"][0x800:]
     tr = T.Translator(exe, EX2_EXE_LOAD, {**READER_CALLS, READER.start: reader}, {}, {}, {}, overrides=READER_TIME)
     body += tr.translate(READER, reader)
-    body += ball
+    body += ball + magic
     labels = {**labels, "table": table, "hazan": routine, "reader": reader, **{k: ball_at[k] for k in later[2:]}}
     kind, rest = divmod(PLAYER + PLAYER_STEP * side + READER_FIELD - READERS, 4)
     need(rest == 0 and kind < 0x10000, "tipo do leitor fora do alcance")
-    extra[-len(GOKU_COMMAND)] |= kind
+    extra[-len(GOKU_COMMAND + KIKOKEN_COMMAND)] |= kind
+    extra[-len(KIKOKEN_COMMAND)] |= kind
     return [COMMAND[0] | kind, *COMMAND[1:], *extra] + words + jumps + body, labels, base
 
 
@@ -889,6 +1048,15 @@ def tensho_words(files, at, pose_at, sphere_map):
     return bytes(out), entries, records
 
 
+def kikoken_record(files, at):
+    """Registro de animacao do Kikoken: os quadros da 0x30E, com as poses dela no proprio banco."""
+    pac, bank = files["pac"], at["bank"]
+    stock = bank + u32(pac, bank + 4 * 0xE)
+    need(u32(pac, stock) == 55 and u32(pac, stock + 8 + 8 * 56 + 4) == 0x08000000 and KIKOKEN_FRAMES[0] == 0, "a 0x30E dela mudou")
+    return struct.pack("<HHI", len(KIKOKEN_FRAMES) - 1, 0, 0) + b"".join(pac[stock + 8 + 8 * k:stock + 16 + 8 * k] for k in KIKOKEN_FRAMES) \
+        + struct.pack("<II", 0, 0x08000000)
+
+
 def check_sources(files, at):
     pac = files["pac"]
     s6, s7 = pac[at["sec6"]:at["sec6"] + H.SEC6_SIZE], pac[at["sec7"]:]
@@ -897,10 +1065,10 @@ def check_sources(files, at):
         for k in (0, 1):
             used[k] |= H.used_indices(e)[k]
     free = H.free_slots(s6[H.REC_OFF:H.ATK_OFF], 32, used[0], H.filler_record(s6))
-    need(set(range(REC_FIRST, TENSHO_REC_FIRST + 6)) <= set(free), "vagas de registro ocupadas")
+    need(set(range(REC_FIRST, KIKOKEN_REC_FIRST + 3)) <= set(free), "vagas de registro ocupadas")
     spheres = H.free_slots(s6[H.ATK_OFF:H.XBODY_OFF], 8, used[1], bytes(8))
     need(set(range(SPHERE_FIRST, SPHERE_FIRST + 8)) <= set(spheres), "vagas de esfera ocupadas")
-    need(not any(u32(s7, 4 * i) for i in ANIMS + TENSHO_ANIMS), "entradas de colisao ocupadas")
+    need(not any(u32(s7, 4 * i) for i in ANIMS + TENSHO_ANIMS + (KIKOKEN_ANIM,)), "entradas de colisao ocupadas")
     for side, ovl in enumerate(files["ovl"]):
         need(align(len(ovl), 2048) == FREE - OVL_BASE, "tamanho do overlay da Chun-Li mudou")
         words = struct.unpack(f"<{len(ovl) // 4}I", ovl[:len(ovl) & ~3])
@@ -909,7 +1077,7 @@ def check_sources(files, at):
             jump = (old + d) >> 2 & 0x3FFFFFF
             need([k for k, w in enumerate(words) if w in (old + d, 0x08000000 | jump, 0x0C000000 | jump)] == [slot],
                  "a decisao ou o despacho dela tem outro chamador")
-        need(not any(w & 0xFFFF in (0x1358, 0x135C, 0x1364, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
+        need(not any(w & 0xFFFF in (0x1358, 0x135C, 0x1364, 0x1368, READER_FIELD) and w >> 26 in (9, 0x23, 0x2B) for w in words), "contador em uso")
 
 
 def kikosho_words(pac, at):
@@ -930,7 +1098,8 @@ def build(files):
         d, pac = SIDE_DELTA * side, PAC_BASE + SIDE_DELTA * side
         words, labels, base = side_code(side, files)
         labels["end"] = base + 4 * len(words)
-        length = align(8 * len(TENSHO_FRAMES) + 16 + 3 * (13 + 3 * len(TENSHO_WINDOWS) + 3))
+        magic = kikoken_record(files, at)
+        length = align(8 * len(TENSHO_FRAMES) + 16 + 3 * (13 + 3 * len(TENSHO_WINDOWS) + 3)) + len(magic)
         rec0 = align(labels["end"] + length, 16)
         data = align(rec0 + at["rec0_size"], 16)
         bank = pac + at["bank"]
@@ -938,19 +1107,22 @@ def build(files):
         record, entries, kicks = tensho_words(files, (data - bank) & 0xFFFFFFFF, pose_at, spheres[0])
         extra = record + b"".join(entries)
         extra += bytes(-len(extra) % 4)
-        need(len(extra) == length, "tamanho dos dados do Tenshoukyaku")
+        magic_at = labels["end"] + len(extra)
+        extra += magic
+        need(len(extra) == length, "tamanho dos dados do Tenshoukyaku e do Kikoken")
         words = words + list(struct.unpack(f"<{length // 4}I", extra))
         need(data + len(blob) <= pac, f"sem espaco: passa {data + len(blob) - pac} bytes do PAC")
         index = [(pac + at["index"] + 4 * k, (data + anim_at[i] - bank) & 0xFFFFFFFF) for k, i in enumerate(ANIMS)]
         index += [(pac + at["index"] + 4 * (i - ANIM_FIRST_FREE), (labels["end"] - bank) & 0xFFFFFFFF) for i in TENSHO_ANIMS]
-        index += [(pac + at["index"] + 4 * len(ANIMS + TENSHO_ANIMS), 0x08000000), (bank, (rec0 - bank) & 0xFFFFFFFF)]
+        index.append((pac + at["index"] + 4 * (KIKOKEN_ANIM - ANIM_FIRST_FREE), (magic_at - bank) & 0xFFFFFFFF))
+        index += [(pac + at["index"] + 4 * len(ANIMS + TENSHO_ANIMS + (KIKOKEN_ANIM,)), 0x08000000), (bank, (rec0 - bank) & 0xFFFFFFFF)]
         index += [(pac + at["sec7"] + 4 * i, (data + entry_at[i] - pac - at["sec7"]) & 0xFFFFFFFF) for i in ANIMS]
         where = labels["end"] + len(record)
         for i, entry in zip(TENSHO_ANIMS, entries):
             index.append((pac + at["sec7"] + 4 * i, (where - pac - at["sec7"]) & 0xFFFFFFFF))
             where += len(entry)
         index += [(pac + at["sec6"] + H.REC_OFF + 32 * (TENSHO_REC_FIRST + n) + k, u32(kick, k))
-                  for n, kick in enumerate(kicks) for k in range(0, 16, 4)]
+                  for n, kick in enumerate(kicks + [KIKOKEN_HIT] * 3) for k in range(0, 16, 4)]
         index += [(pac + p, v) for p, v in kikosho_words(files["pac"], at)]
         rows = [(a, v, u32(files["pac"], a - pac)) for a, v in index]
         rows += [(a + d, v, old + d) for a, v, old in ((E_DECIDE, labels["decide"], OLD_DECIDE),
@@ -1010,7 +1182,7 @@ def emit_header(files):
     out += ["#ifdef CHL_BLOCKS   /* so para tools/xc_variant_images.py: comeco e fim de cada trecho de codigo, do lado 1 */",
             f"static const uint32_t chl_code[2][2] = {{{{0x{code['decide']:08X}u, 0x{code['table']:08X}u}}, "
             f"{{0x{code['hazan']:08X}u, 0x{code['end']:08X}u}}}};",
-            f"static const uint32_t chl_entries[11] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'tensho', 'goku', 'ball', 'hazan', 'reader', 'ball_init', 'ball_tick', 'ball_draw'))}}};",
+            f"static const uint32_t chl_entries[13] = {{{', '.join(f'0x{code[k]:08X}u' for k in ('decide', 'specials', 'setanim', 'tensho', 'goku', 'throw', 'ball', 'hazan', 'reader', 'ball_init', 'ball_tick', 'ball_draw', 'kikoken'))}}};",
             "#endif"]
     return "\n".join(out) + "\n"
 

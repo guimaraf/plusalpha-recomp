@@ -8,6 +8,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | super novo: Hazan Tenshokyaku (214214 + chute), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | especial novo: Tenshoukyaku (carrega baixo, cima + chute), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | nível 3 novo: Kikosho Goku (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
 
 ## Pullum: Drill Purrus
 
@@ -151,7 +152,7 @@ Pedido do usuário em 2026-12-28: levar golpes do EX2 aos lutadores do jogo. Est
   - Como chamar: o tipo da tabela de comando é um índice de `0x801B30F0`. O ponteiro da rotina nova fica no campo `+0x1360` da lutadora (contador que ela não usa), e o tipo é o índice que cai nele.
   - **Para os próximos golpes do EX2:** confira o tipo da tabela de comando antes de trocar pela do α.
 - **Entrada:** só três palavras do overlay dela mudam: as entradas 1 (decisão) e 2 (despacho dos especiais) e a rotina do objeto do Kikosho, que veio com o Kikosho Goku. A decisão nova lê o 214214 + chute em todos os quadros e, se ele não sair, segue para a original.
-- **Memória:** 14.912 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`), com o Tenshoukyaku e o Kikosho Goku. Sobram 5.568.
+- **Memória:** 17.328 dos 20.480 bytes da folga entre o overlay e o PAC (`0x80049800..0x8004E800`; o lado 2 soma `0x49A00`), com os quatro golpes novos. Sobram 3.152.
 - **Animações `0x32E` a `0x330`:** têm os ids do EX2. O índice dela terminava na `0x32D`; para ele crescer, o registro da `0x300` foi copiado para a folga.
 - **Poses abaixo do banco:** o deslocamento fica negativo e tem o bit 27 ligado. Isso é aceito, porque o jogo só encerra a animação com os valores exatos `0x08000000`, `0x08000001` e `0x08000002` (`0x80116224`).
 - **Registros e esferas do Hazan:** vagas 240 a 243 e 240 a 247 da seção 6.
@@ -215,6 +216,22 @@ Pedido do usuário em 2026-12-28. Usa o mesmo liga e desliga dos outros golpes n
 - O desenho (`tools/chunli_goku_ball.py`, 2.316 bytes) é o do EX2 traduzido, com as texturas de brilho da página de efeitos do jogo. O teste compara os dois quadro a quadro no simulador.
 - O raio de acerto é 512, e o campo do jogo só vai até 255. O raio de verdade fica em `+0xEC0`, e o plugin o entrega à colisão no gancho `0x801222B0` (`chunli_ball_reach.h`).
 - Os oito registros de golpe são os do EX2 (1 e 9 a 15), lidos do disco do jogador, nas vagas 232 a 239.
+
+## Chun-Li: Kikoken
+
+Pedido do usuário em 2026-12-29: a magia dela na série Alpha. Usa o mesmo liga e desliga dos outros golpes novos dela.
+
+- **Comando:** 41236 + soco, no chão, sem gastar barra. A decisão dela roda antes, para que um 236236 feito depois de andar para trás dê o Kikosho, e não a magia.
+- **Dano:** os números do Hadou-Ken do Ryu (registros 26 a 28 dele, iguais nas três forças).
+- **Velocidade:** 11, 13 e 15 por quadro nas três forças (o Hadou-Ken tem 16, 18 e 20), com a vida maior para manter o alcance. A primeira versão tinha 85% e uma animação de 44 quadros; o usuário achou rápidas demais e chegou a estes valores testando.
+- **Visual:** a imagem e a paleta do Kikosho dela em tamanho pequeno, com o voo, o rastro e a explosão do Hadou-Ken. A imagem do Ryu só fica na memória de vídeo quando ele está na luta.
+- **Contra a magia do Sagat:** ela sai das mãos, a 288 de altura, e a magia alta dele passava 8 unidades por cima. No choque entre magias, e só contra ele, a dela conta 16 mais alta e com raio 48 em vez de 32 (`sagat_ball_shock.h`, a mesma solução do Hadouken da Sakura). O acerto no corpo não muda.
+- **Uma por vez:** não sai enquanto houver outra bola dela na tela.
+- **Fala:** a 10 dela, a mesma do começo do Hazan. O jogo não tem uma fala de Kikoken.
+
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200): a bola sai das mãos no quadro 13 e ela fica livre no 56; o dano é 19 de perto e de 16 a 18 de longe. O comando sai com 2 a 9 quadros por direção. Os combos a partir dos normais ainda não foram revistos depois que a animação ficou mais lenta.
+
+**Como foi feito:** a rotina (`throw`, estado 9) é a do Hadou-Ken do Ryu, e a animação `0x334` usa as poses da `0x30E` dela sem a pausa do super. A bola (`tools/chunli_kikoken_ball.py`, 1.412 bytes) é o objeto do Kikosho (tipo 4) com a marca 3; o teste a compara com a rotina do Hadou-Ken lida do disco. Os registros de golpe ficam nas vagas 250 a 252.
 
 ## Outro lutador
 

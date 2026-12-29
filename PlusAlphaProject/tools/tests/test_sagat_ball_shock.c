@@ -101,6 +101,28 @@ int main(void) {
         CHECK(sagat_ball_shock_enter(sag) == 1 && gr(o, 0) == 0x14);
         sagat_ball_shock_leave();
     }
+    /* Kikoken da Chun-Li (tipo 4, marca 3): encontra o Shot alto e o baixo, e volta exato; o Kiko-Sho (marcas 0 a 2) nao muda */
+    for (uint32_t s = 0; s < 2; ++s) {
+        const uint8_t sag[2] = {(uint8_t)(s == 0), (uint8_t)(s == 1)};
+        const uint32_t o = s ^ 1u;
+        for (uint8_t mark = 0; mark < 4; ++mark) {
+            memset(g_mem, 0, sizeof g_mem);
+            make(s, 0, 2, -408, 0x20, 2, 0x20, 0x30);
+            make(s, 1, 2, -245, 0x20, 2, 0, 0x30);
+            make(o, 0, 2, -288, 0x20, 2, 0x11, 0x22);
+            psx_mod_write_byte(obj(o, 0) + SBS_TYPE, SBS_KIKOKEN_TYPE);
+            psx_mod_write_byte(obj(o, 0) + SBS_MARK, mark);
+            CHECK(sagat_ball_shock_enter(sag) == (mark == 3 ? 3u : 2u));
+            CHECK(gy(o, 0) == (mark == 3 ? -304 : -288) && gr(o, 0) == (mark == 3 ? 0x30 : 0x20));
+            for (uint32_t i = 0; mark == 3 && i < 2; ++i) {
+                const int apart = gy(s, i) - gy(o, 0);
+                CHECK((apart < 0 ? -apart : apart) < gr(s, i) + gr(o, 0));
+            }
+            sagat_ball_shock_leave();
+            CHECK(gy(o, 0) == -288 && gr(o, 0) == 0x20);
+            CHECK(sagat_ball_shock_enter(none) == 0 && gy(o, 0) == -288);
+        }
+    }
     printf(fails ? "FALHOU: %d\n" : "OK\n", fails);
     return fails != 0;
 }

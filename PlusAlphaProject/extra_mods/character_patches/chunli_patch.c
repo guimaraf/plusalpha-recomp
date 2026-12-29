@@ -1,7 +1,7 @@
 /* Chun-Li ("explusalpha.patch.chunli", Character Patches, offline Versus only): from Street Fighter EX2 Plus, her super Hazan
- * Tenshokyaku (214214+K) and her level 3 Kiko-Sho-Goku (236236+PPP); from the Alpha series, the special Tenshokyaku (charge
- * down, up+K), made with the poses of the first. docs/PATCHES.md has the moves; tools/chunli_patch_recipe.py, what is written
- * and where.
+ * Tenshokyaku (214214+K) and her level 3 Kiko-Sho-Goku (236236+PPP); from the Alpha series, the specials Tenshokyaku (charge
+ * down, up+K), made with the poses of the first, and Kikoken (41236+P), a slower Hadou-Ken in the colour of her Kiko-Sho.
+ * docs/PATCHES.md has the moves; tools/chunli_patch_recipe.py, what is written and where.
  *
  * The routine and the command are words of the recipe. The three animations and what the moves hit come from the player's own EX2
  * disc (the "ex2-disc" resource); without it she stays as she is. Everything is written once per load, right after her
@@ -11,7 +11,7 @@
  * The ball of the level 3 reaches further than the game's byte for it can say (chunli_ball_reach.h).
  *
  * Her Command List gets the new moves too, on the side that has them: the game draws the list from data, so the plugin serves a
- * copy of her list with three more lines, below the stack of the function that draws it (command_list.c explains the place). */
+ * copy of her list with four more lines, below the stack of the function that draws it (command_list.c explains the place). */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "character_patches.h"
@@ -33,7 +33,8 @@
 #define CHL_LIST_ROWS    16u         /* most rows of the game's own list */
 #define CHL_LIST_FIRST   16u         /* not 8: command_list.c recognizes its own lists by that offset */
 #define CHL_LIST_ROOM    0x200u
-#define CHL_NEW_ROWS     3u
+#define CHL_NEW_ROWS     4u
+#define CHL_NEW_SPECIALS 2u          /* of them, the ones that go before her supers */
 #define CHL_STACK_SKIP   0x100u
 #define CHL_STACK_TOP    0x801FE400u
 #define CHL_STACK_LOW    0x801FDC00u
@@ -129,8 +130,9 @@ static void put_word(uint8_t* p, uint32_t v) {
 }
 
 static void chunli_list(struct CPUState* cpu, uint32_t address) {
-    /* new lines: type (0 special, 1 super), icons up to 0xFF, and the name. The special goes before her supers, the rest after */
+    /* new lines: type (0 special, 1 super), icons up to 0xFF, and the name. The specials go before her supers, the rest after */
     static const struct { uint8_t row[12]; const char* name; } added[CHL_NEW_ROWS] = {
+        {{0, 0x15, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Kiko-Ken"},             /* 41236 + P */
         {{0, 0x0F, 0x27, 0x0E, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Tensho-Kyaku"},         /* charge 2, 8 + K */
         {{1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Hazan-Tensho-Kyaku"},   /* 214 214 + K */
         {{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Kiko-Sho-Goku"}};       /* 236 236 + P P P lv3 */
@@ -148,13 +150,12 @@ static void chunli_list(struct CPUState* cpu, uint32_t address) {
     put_word(image, base + CHL_LIST_FIRST);
     for (; n < CHL_LIST_ROWS && psx_mod_read_byte(list + 16u * n) != 0xFFu; ++n, at += 16) {
         if (!where[0] && psx_mod_read_byte(list + 16u * n) == 1u) {
-            where[0] = at;
-            at += 16;
+            for (uint32_t i = 0; i < CHL_NEW_SPECIALS; ++i, at += 16) where[i] = at;
         }
         for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));
     }
     if (n == CHL_LIST_ROWS || !where[0]) return;
-    for (uint32_t i = 1; i < CHL_NEW_ROWS; ++i, at += 16) where[i] = at;
+    for (uint32_t i = CHL_NEW_SPECIALS; i < CHL_NEW_ROWS; ++i, at += 16) where[i] = at;
     for (uint32_t i = 0; i < 16; i += 4) put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));     /* the end row */
     at += 16;
     for (uint32_t i = 0; i < CHL_NEW_ROWS; ++i) {

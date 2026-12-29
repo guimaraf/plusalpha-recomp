@@ -27,7 +27,7 @@ default_enabled = false
 [[feature]]
 id = "chun-li"
 name = "Chun-Li"
-description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground; and her level 3 Kikosho Goku from the same game: down, down-forward, forward twice + the three punches together, with three bars. She also gets the anti-air special Tenshokyaku from the Alpha series: hold down, then up + kick. The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
+description = """Gives Chun-Li her super Hazan Tenshokyaku from Street Fighter EX2 Plus: down, down-back, back twice + kick, with one bar, on the ground; and her level 3 Kikosho Goku from the same game: down, down-forward, forward twice + the three punches together, with three bars. She also gets two specials from the Alpha series: the anti-air Tenshokyaku (hold down, then up + kick) and the fireball Kikoken (back, down-back, down, down-forward, forward + punch). The last hit of her Kikosho also pushes less, so the two supers link. The rest of her stays original.
 
 - Combos from the same normals and specials as her other supers.
 - With one punch, or without three bars, her usual Kikosho comes out.

@@ -6,10 +6,12 @@
  * the plugin applies them ONLY while 0x80122404 (the ball x ball pass called from 0x801228D0) runs: one instruction
  * hook right before the `jal` (0x80122900) switches y and radius, one right after it (0x80122908) puts the exact original
  * values back. Nothing else runs in between, so no state outlives the window. Besides the two ball objects of a side whose
- * fighter is Sagat, only one ball is touched: Sakura's plain Hadou-Ken (either Sakura) thrown at him. It flies at Ryu's
+ * fighter is Sagat, only two balls thrown at him are touched. One is Sakura's plain Hadou-Ken (either Sakura). It flies at Ryu's
  * height (-304) but its radius is 0x14, the only one under 0x20 in the game's ball tables (0x801B2990), so the high Tiger
  * Shot went over it by 4 units (72 apart, reach 0x30 + 0x14 = 68). Inside the window it counts as 0x20, like Ryu's: the
- * high and the low Shot both clash with it, and how it hits a fighter does not change.
+ * high and the low Shot both clash with it, and how it hits a fighter does not change. The other is the Kikoken of the
+ * Chun-Li patch (character_patches/chunli_patch.c): it leaves her hands, lower (-288, radius 0x20), so the high Shot missed
+ * it by 8 units (88 apart, reach 80). Inside the window its sphere is 0x10 higher and 0x30 wide.
  *
  * The logic is independent of the plugin framework: the including file provides psx_mod_read_byte/half and
  * psx_mod_write_byte/half (tools/tests/test_sagat_ball_shock.py builds it against a fake memory). */
@@ -35,6 +37,11 @@
 #define SBS_SAKURA_TYPE   0x0Eu /* Sakura's Hadou-Ken */
 #define SBS_SAKURA_RADIUS 0x14u /* its radius when not charged */
 #define SBS_COMMON_RADIUS 0x20u /* the radius of everybody else's Hadou-Ken */
+#define SBS_MARK      0x10BFu   /* the strength the ball was made with; Chun-Li's patch marks her Kikoken with 3 */
+#define SBS_KIKOKEN_TYPE   0x04u /* the object of her Kiko-Sho */
+#define SBS_KIKOKEN_MARK   3u
+#define SBS_KIKOKEN_RADIUS 0x30u
+#define SBS_KIKOKEN_DY     (-0x10)
 
 static struct {
     uint8_t live;
@@ -43,7 +50,7 @@ static struct {
 } s_sbs[2][2];
 
 /* Right before the ball x ball pass: for each active, clash-capable ball of a Sagat side whose shock radius is set,
- * y += dy and the radius becomes the shock radius; Sakura's small ball on the other side gets the common radius.
+ * y += dy and the radius becomes the shock radius; Sakura's small ball and Chun-Li's Kikoken on the other side get theirs.
  * Returns how many balls were switched. */
 static uint32_t sagat_ball_shock_leave(void);
 
@@ -63,6 +70,9 @@ static uint32_t sagat_ball_shock_enter(const uint8_t sagat_side[2]) {
                 dy = (int8_t)psx_mod_read_byte(obj + SBS_DY);
             } else if (psx_mod_read_byte(obj + SBS_TYPE) == SBS_SAKURA_TYPE && radius == SBS_SAKURA_RADIUS) {
                 shock = SBS_COMMON_RADIUS;
+            } else if (psx_mod_read_byte(obj + SBS_TYPE) == SBS_KIKOKEN_TYPE && psx_mod_read_byte(obj + SBS_MARK) == SBS_KIKOKEN_MARK) {
+                shock = SBS_KIKOKEN_RADIUS;
+                dy = SBS_KIKOKEN_DY;
             }
             if (!shock) continue;
             s_sbs[side][i].live = 1;
