@@ -229,7 +229,7 @@ Pedido do usuário em 2026-12-29: a magia dela na série Alpha. Usa o mesmo liga
 - **Uma por vez:** não sai enquanto houver outra bola dela na tela.
 - **Fala:** a 10 dela, a mesma do começo do Hazan. O jogo não tem uma fala de Kikoken.
 
-**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200): a bola sai das mãos no quadro 13 e ela fica livre no 56; o dano é 19 de perto e de 16 a 18 de longe. O comando sai com 2 a 9 quadros por direção. Os combos a partir dos normais ainda não foram revistos depois que a animação ficou mais lenta.
+**Medido no jogo em 2026-12-29** (robô, contra o Ryu, vida 200): a bola sai das mãos no quadro 13 e ela fica livre no 56; o dano é 19 de perto e de 16 a 18 de longe. O comando sai com 2 a 9 quadros por direção. Ele serve para controlar espaço: por decisão do usuário, não precisa ligar em combo com os normais.
 
 **Como foi feito:** a rotina (`throw`, estado 9) é a do Hadou-Ken do Ryu, e a animação `0x334` usa as poses da `0x30E` dela sem a pausa do super. A bola (`tools/chunli_kikoken_ball.py`, 1.412 bytes) é o objeto do Kikosho (tipo 4) com a marca 3; o teste a compara com a rotina do Hadou-Ken lida do disco. Os registros de golpe ficam nas vagas 250 a 252.
 
