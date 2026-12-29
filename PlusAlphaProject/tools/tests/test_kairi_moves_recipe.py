@@ -34,12 +34,12 @@ NARGS = {**HT.NARGS, "F_PIVOT": 2, "F_SPIN": 4, "F_HANDS": 3, "F_BEHIND": 1, "F_
          "trail": 2, "ball_sphere": 2, "aura_draw": 1, "SETFT4": 1, "SETSEMI": 2}
 ANIM_ARG = ("F_ANIM", "F_SETANIM", "F_SETANIM2", "F_ANIMAT")
 # globais comparados: {EX2: alpha}; os da luta e os da camera que a receita liga
-STATE_GLOBALS = [0x801E6670 + k for k in range(0, 0x78)] + [0x801E5FBA, 0x801E5FBB] + [0x801E64E0 + k for k in (0, 7, 0x4E, 0x52, 0x56, 0x58)]
+STATE_GLOBALS = [0x801E6670 + k for k in range(0, 0x78)] + [0x801E5FBA, 0x801E5FBB] + [0x801E64E0 + k for k in (0, 7, 0x4E, 0x52, 0x56, 0x58)] + [
+    0x801E6542, 0x801F4F03]                                  # o tempo da camera e a trava dela, no balao (throw_p)
 # globais que as trocas manuais fixam: o EX2 e posto no mesmo valor que o alpha assume
 FIXED = {0x801E17E6: (2, 0),            # combo Excel / modo de partida
          0x801EEAB0: (1, 0),            # o mesmo (byte 9 = treino do EX2)
-         0x801E7992: (1, 0),            # camera (0x80031844)
-         0x801F4F03: (1, 1)}            # camera (0x80031C5C)
+         0x801E7992: (1, 0)}            # camera (0x80031844)
 ACCESS = {0x20: 1, 0x24: 1, 0x28: 1, 0x21: 2, 0x25: 2, 0x29: 2, 0x23: 4, 0x2B: 4, 0x22: 4, 0x26: 4, 0x2A: 4, 0x2E: 4}
 
 
@@ -314,7 +314,9 @@ class Moves(unittest.TestCase):
                 final[who, hex(off), size] = normal(v) if size == 4 else v
         final_g = {hex(a): sim.rb(glob(a)) for a in STATE_GLOBALS}
         objects = {a - OBJ: v for a, v in sim.mem.items() if OBJ <= a < OBJ + 0x10000}
-        if name == "throw_kyouja":                           # trocas "objeto do EX2": o efeito ganha +0xAA, +0xAE e +0xB2 so la
+        if name == "throw_kyouja":
+            del final_g[hex(0x801E6542)]                     # troca "camera" em 0x800323C8
+            # trocas "objeto do EX2": o efeito ganha +0xAA, +0xAE e +0xB2 so la
             objects = {a: v for a, v in objects.items() if a % 0x200 not in (0xAA, 0xAB, 0xAE, 0xAF, 0xB2, 0xB3)}
         mine = {}
         if objstate is not None:

@@ -77,6 +77,9 @@ CALLS.update({u.start: u.name for u in UNITS if u.start >= 0x80036348})
 CALLS.update({0x80037CB8: "make_in", 0x801C8A58: 0x8019E1B0, 0x801C8448: 0x8019D610, 0x801B6444: "voice_next", 0x801B6424: 0x801A34E8})
 GLOBALS.update({0x801E5F18 + k: 0x801D19A8 + k for k in range(0, 0x7C, 4)})
 GLOBALS.update({0x801EECA8: 0x801DF158})
+# balao (arremesso de soco): quando comeca o chute que joga longe, o golpe encurta para 1 o tempo da camera (+2 do bloco dela) e ela volta,
+# como o do Kairi do alpha em 0x80046984. Sem isso ela so voltava no fim do tempo da tabela (retorno do usuario, 2026-12-29)
+GLOBALS.update({0x801E6540: 0x801D3520, 0x801E6542: 0x801D3522, 0x801F4F03: 0x801E9603})
 TABLES = {
     0x8002C070: (0xEC, "data", None), 0x8002C15C: (0xD0, "cmd", None), 0x8002C22C: (0x54, "code", None),
     0x8002C280: (0x2C, "anim", None), 0x8002C2AC: (0xFC, "data", None), 0x8002C3A8: (0x30, "data", None),
@@ -442,13 +445,10 @@ OVERRIDES = {
     0x80030214: (0x24847FB8, 0, "tabela de treino do EX2"),
     0x800310CC: (0xA043EC74, 0, "fundo do EX2"),
     0x8003178C: (0xA0627992, 0, "camera"),
-    0x800319C4: (0x24536540, 0, "camera"),
-    0x80031C80: (0xA6620002, 0, "camera"),
     0x800323C8: (0xA6430002, 0, "camera"),
     0x80032544: (0xA46200AA, 0, "objeto do EX2"),
     0x80032550: (0xA46200AE, 0, "objeto do EX2"),
     0x8003255C: (0xA46200B2, 0, "objeto do EX2"),
-    0x80031C5C: (0x90424F03, 0x24020001, "camera"),
     # Kyouja-Renbu: a tela preta e o sumico dos dois lutadores ficam com `screen_in`, que usa as rotinas do Shungoku-Satsu do alpha
     # (retorno do usuario, 2026-12-29). O golpe em si nao mexe neles, e o campo do fundo do EX2 (0x801E6698) nao existe aqui.
     0x800322D8: (0x34420001, 0x34420000, "nao esconde o Kairi"), 0x800322EC: (0x34420001, 0x34420000, "nao esconde o adversario"),

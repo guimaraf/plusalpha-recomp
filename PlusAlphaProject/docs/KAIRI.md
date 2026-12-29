@@ -134,7 +134,9 @@ pontos de acerto.
   círculo, um a cada 4 quadros, como no EX2. Quem desenha é `screen_in`, no objeto do lutador (`+0x28` do overlay): usa as rotinas do
   Shungoku-Satsu do alpha para apagar e devolver a tela (`0x8010EF64` e `0x8010EFE0`), e os kanjis já estavam na folha de efeitos dele.
   Não foi feito o segundo desenho do EX2 (tipo `0x42`), um símbolo grande que encolhe até o centro, nem a fala `0xD` que sai com ele.
-- As câmeras de arremesso e de super são as do alpha.
+- As câmeras de arremesso e de super são as do alpha. O arremesso de soco (o balão) manda a câmera voltar quando começa o chute que joga longe,
+  gravando 1 no tempo dela (`0x801D3522`), como o Kairi do alpha. Sem isso ela só voltava 33 quadros depois de ele já estar livre (retorno do
+  usuário em 2026-12-29).
 - A aura tem uma esfera de acerto em vez de duas; ela percorre as mesmas posições, e o número de acertos é o mesmo (32 contra 33).
 - A pose de vitória é a rotina do alpha com as animações do EX2.
 
