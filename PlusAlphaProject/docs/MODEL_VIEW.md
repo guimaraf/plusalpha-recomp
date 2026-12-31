@@ -16,7 +16,7 @@ python -m unittest discover -s tools/tests -p test_model_view.py
 
 ## O que dá para fazer
 
-- **Ver** os 26 lutadores, a Evil Sakura, o Sagat, o Hayate e o Blanka, nas três roupas, com giro, aproximação, modo arame e luz ligada ou desligada.
+- **Ver** os 26 lutadores, a Evil Sakura, o Sagat, o Hayate, o Blanka e o Kairi X2, nas três roupas, com giro, aproximação, modo arame e luz ligada ou desligada.
 - **Ver as ações com nome:** o seletor "Ação" traz o que o lutador faz no jogo, gravado do próprio jogo:
   - grupos: Movimentos, Golpes normais, Golpes únicos, Especiais, Supers, Arremessos, Defesa e dano e Fim de round;
   - os especiais e supers usam o nome oficial da Command List do jogo ("Hado-Ken (forte)", "Shinku-Tatsumaki");
@@ -31,9 +31,9 @@ python -m unittest discover -s tools/tests -p test_model_view.py
 - **Magias e efeitos:** as paletas da seção 4, com prévia só na textura (a magia não é parte do modelo).
 - **Predefinições:** salvam só as cores alteradas, por lutador.
 
-## Evil Sakura, Sagat, Hayate e Blanka
+## Evil Sakura, Sagat, Hayate, Blanka e Kairi X2
 
-Os quatro são variantes que o jogo escolhe com Select (mod Extra Characters), e o Model View os mostra como lutadores à parte.
+Os cinco são variantes que o jogo escolhe com Select (mod Extra Characters), e o Model View os mostra como lutadores à parte.
 
 - **Evil Sakura (`19E`):** o PAC da Sakura com a receita do mod. Os golpes novos aparecem nas ações: teletransporte (`Asyura-Senku`), Hadouken no ar (`Zankuu-Hado-Ken`), Shakunetsu Hadouken (63214 + soco) e os normais trocados (chute fraco `0x201`, chute médio `0x202`, chute forte `0x304` da Blair e soco fraco no ar `0x20B`). Os combos do mod ([LINKS.md](LINKS.md)) são duas ações: "LP, LK, Shouou-Ken" e "LP, LK, Shouou-Ken, Haru-Ichiban".
 - **Lutadores do EX2 Plus:** convertidos na hora por `tools/model_view2/ex2_to_alpha.py`, o mesmo caminho do mod, com a textura repintada das três roupas. Malha, esqueleto e animações são deles; as animações comuns vêm do α. Sem o disco do EX2, eles não aparecem e o `--check` os mostra como "pulado". A primeira abertura de cada um leva alguns segundos (a conversão fica em cache).
@@ -43,11 +43,13 @@ Os quatro são variantes que o jogo escolhe com Select (mod Extra Characters), e
 | Sagat | `0CS` | Ryu (`0x0C`) | |
 | Hayate | `01H` | Hokuto (`0x01`) | as duas espadas (ossos 19 e 20), a saia, que segue as coxas, e o rabo de cavalo, parado em relação à cabeça |
 | Blanka | `08B` | C. Jack (`0x08`) | sem o taco do C. Jack |
+| Kairi X2 | `00K` | Kairi (`0x00`) | o mesmo esqueleto e os mesmos ids do Kairi do α, com o modelo, as texturas e as animações do EX2 |
 
 - Os ids comuns que o lutador não tem (por exemplo, o andar do Ryu) são trocados por outros na hora, e a lista vai no dado do lutador como `redirects`, uma lista de pares `[pedido, tocado]`.
 - Ações e golpes: só os que o lutador tem no α (`IMPORT_MOVES` em `moves.py`), com os nomes da Command List do EX2, mais o Guard Break. Os especiais do dono do slot não entram.
 - O Sagat tem o "Tiger Storm (acertando)", com os chutes, a bola subindo nas mãos e o adversário preso a ela.
 - O Hayate tem ações a mais para o que depende do adversário ou de continuação: "Oborozuki (com continuação)", "Shiraha-Tenjin (pegando um golpe)", "Orochi-Fujin (pegando um golpe)" e o arremesso aéreo Kagura-Houzan, em "Golpes únicos".
+- O Kairi X2 tem o "Mouryo-Kasen (com continuação)" e o "Kyouja-Renbu (acertando)". A tela preta e os kanjis são do jogo e não aparecem aqui.
 - "Exportar PAC" grava um PAC convertido por roupa editada (`P0C_sagat_roupa1.PAC` a `roupa3`; `P01_hayate_...`, `P08_blanka_...`), com as cores dessa roupa e as da magia; sem edição, grava só o da roupa 1. O mod não usa esse arquivo: a textura desses lutadores entra no jogo por [IMPORTAR_LUTADOR_EX2.md](IMPORTAR_LUTADOR_EX2.md).
 
 ### Acrescentar um lutador do EX2
@@ -74,7 +76,7 @@ python tools/model_view_build.py          # pasta model_view_build/ModelView Ex 
 Como a pessoa usa:
 
 1. Descompacta o zip e dá dois cliques em `ModelView Ex Plus.bat` (requer Windows com Edge ou Chrome).
-2. Na primeira vez, a janela pede o disco do Street Fighter EX Plus Alpha (obrigatório) e o do EX2 Plus (opcional, para Sagat, Hayate e Blanka). Cada campo aceita o caminho colado ou o botão "Procurar...", que abre o seletor nativo do Windows. O disco é aceito se o executável (`SLUS_005.48` no α, `SLUS_011.05` no EX2) tiver o SHA-256 conhecido (constantes `DISC_SPECS` em `model_view.py`), então qualquer dump `.bin`/`.cue` (2352 bytes por setor) do mesmo jogo serve.
+2. Na primeira vez, a janela pede o disco do Street Fighter EX Plus Alpha (obrigatório) e o do EX2 Plus (opcional, para Sagat, Hayate, Blanka e Kairi X2). Cada campo aceita o caminho colado ou o botão "Procurar...", que abre o seletor nativo do Windows. O disco é aceito se o executável (`SLUS_005.48` no α, `SLUS_011.05` no EX2) tiver o SHA-256 conhecido (constantes `DISC_SPECS` em `model_view.py`), então qualquer dump `.bin`/`.cue` (2352 bytes por setor) do mesmo jogo serve.
 3. A importação mostra o progresso por lutador ("Importando Ryu... 12/30") e termina num botão **Start**. Se um lutador falhar, aparece o erro e "Tentar de novo". Sem o disco do EX2, os três não entram na lista.
 4. Nas próximas vezes abre direto na tela dos lutadores, lendo só o cache: os discos podem ter sido movidos. O botão "Discos..." (embaixo da lista) importa de novo ou acrescenta o EX2.
 
@@ -125,7 +127,7 @@ As ações vêm de uma gravação feita no jogo, uma vez, por um robô:
 cd PlusAlphaProject
 python tools/model_view/record_moves.py --build-dir <build> --chars all
 python tools/model_view/record_moves.py --build-dir <build> --chars "0C,19E"
-python tools/model_view/record_moves.py --build-dir <build> --chars "19E,0CS,01H,08B"
+python tools/model_view/record_moves.py --build-dir <build> --chars "19E,0CS,01H,08B,00K"
 python tools/model_view/record_moves.py --build-dir <build> --chars 08B --only cmd16     # regrava só essa ação
 ```
 
@@ -133,7 +135,7 @@ No PowerShell, passe a lista **entre aspas**: sem elas, `07` vira `7`, `0D` vira
 
 - Ele abre o jogo oculto no monitor 1, entra no Versus com o mesmo lutador dos dois lados e executa o plano de `tools/model_view/moves.py`.
 - Usa só entrada de controle e savestates da sessão. O memory card é uma cópia, e os saves ficam intactos.
-- Leva cerca de 4 minutos por lutador, e 2 horas para todos (`all` inclui os do EX2 se o disco existir). `19E` é a Evil Sakura, `0CS` o Sagat, `01H` o Hayate e `08B` o Blanka: entram no Versus com Select segurado na célula do dono do slot, mais X; o mod precisa estar ligado no build (a gravação confere o contador `<lutador>.selected`). O resultado vai para `PL<chave>.json`, e um lutador do EX2 nunca usa a gravação do dono do slot.
+- Leva cerca de 4 minutos por lutador, e 2 horas para todos (`all` inclui os do EX2 se o disco existir). `19E` é a Evil Sakura, `0CS` o Sagat, `01H` o Hayate, `08B` o Blanka e `00K` o Kairi X2: entram no Versus com Select segurado na célula do dono do slot, mais X; o mod precisa estar ligado no build (a gravação confere o contador `<lutador>.selected`). O resultado vai para `PL<chave>.json`, e um lutador do EX2 nunca usa a gravação do dono do slot.
 - O plano dos lutadores do EX2 é o comum do α mais os golpes de cada um (comandos da Command List do EX2: Tiger Cyclone é 236236 + chute no α, e o Ground Tiger Cannon não existe); o da Evil Sakura acrescenta o teletransporte, o Hadouken no ar e o Shakunetsu Hadouken (63214 + soco, três forças).
 - O resultado fica em `PlusAlphaProject/local/model_view/clips/` (fora do Git), e o Model View o lê ao abrir o lutador.
 - Comandos que o código do lutador testa mas que só repetem um golpe normal (no Ryu, "24 + chute" e "456 + soco") são descartados. A lista do que foi descartado fica no próprio arquivo.

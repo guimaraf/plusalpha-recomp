@@ -69,7 +69,7 @@ Como usar
   2. Dê dois cliques em "{NAME}.bat".
   3. Na primeira vez, o programa pede os discos do jogo:
        - Street Fighter EX Plus Alpha (USA)  - obrigatório;
-       - Street Fighter EX2 Plus (USA)       - opcional, para Sagat, Hayate e Blanka.
+       - Street Fighter EX2 Plus (USA)       - opcional, para Sagat, Hayate, Blanka e Kairi X2.
      Use "Procurar..." (ou cole o caminho do .cue ou .bin). Imagens .bin/.cue com 2352 bytes por setor.
   4. Espere a importação terminar e clique em Start.
   Nas próximas vezes ele abre direto, sem precisar dos discos. O botão "Discos..." (na lista de lutadores)
@@ -102,7 +102,7 @@ How to use
   2. Double-click "{NAME}.bat".
   3. The first time, the program asks for the game discs:
        - Street Fighter EX Plus Alpha (USA)  - required;
-       - Street Fighter EX2 Plus (USA)       - optional, for Sagat, Hayate and Blanka.
+       - Street Fighter EX2 Plus (USA)       - optional, for Sagat, Hayate, Blanka and Kairi X2.
      Use "Browse..." (or paste the path of the .cue or .bin). Images must be .bin/.cue with 2352 bytes per sector.
   4. Wait for the import to finish and click Start.
   Next times it opens straight away, without the discs. The "Discs..." button (in the fighter list)

@@ -245,6 +245,7 @@ class Variants(unittest.TestCase):
         self.assertEqual(RM.parse_key("0CS")[2]["contador"], "sagat.selected")
         self.assertEqual(RM.parse_key("01h")[:2], ("01H", 0x01))
         self.assertEqual(RM.parse_key("08b")[:2], ("08B", 0x08))
+        self.assertEqual(RM.parse_key("00k")[:2], ("00K", 0x00))
         self.assertEqual({k: (v["slot"], v["contador"]) for k, v in RM.VARIANTS.items()},
                          {k: (v["slot"], v["contador"]) for k, v in XP.VARIANTS.items()})     # os mesmos do robo do mod
         for bad in ("1A", "ZZ", "0CE", "19S", "123", "01B", "08H"):
@@ -260,8 +261,9 @@ class Variants(unittest.TestCase):
         self.assertEqual(RM.merge_only(old, [], ("b",)), old)                    # nao saiu: fica a gravacao antiga
 
     def test_import_keys_and_clips(self):
-        self.assertEqual(M.KEYS[-4:], ["19e", "0cs", "01h", "08b"])
-        self.assertEqual([M.char_name(k) for k in ("01h", "01", "08b", "08")], ["Hayate", "Hokuto", "Blanka", "C. Jack"])
+        self.assertEqual(M.KEYS[-5:], ["19e", "0cs", "01h", "08b", "00k"])
+        self.assertEqual([M.char_name(k) for k in ("01h", "01", "08b", "08", "00k", "00")],
+                         ["Hayate", "Hokuto", "Blanka", "C. Jack", "Kairi X2", "Kairi"])
         self.assertEqual(M.need_key("0cs"), "0cs")
         self.assertEqual(M.char_name("0cs"), "Sagat")
         self.assertEqual(M.char_name("19e"), "Evil Sakura")
@@ -304,6 +306,8 @@ class ImportedFighter:
     KEY = PARTS = None
     TEXTURE = "aplicada"
     MOVES, SUPERS, ABSENT = {}, set(), ()
+    REAL_ANIMS = 50                                                 # animacoes convertidas, sem os apelidos: mais que isto
+    SAME_FIGHTER = False                                            # o Kairi: mesmo lutador do slot, com o mesmo esqueleto e ids
 
     @classmethod
     def setUpClass(cls):
@@ -337,7 +341,8 @@ class ImportedFighter:
         self.assertEqual([(b["parent"], b["offset"]) for b in self.bones], [(b["parent"], b["offset"]) for b in own])
         slot = F.decode_skeleton(self.lib.read("SLUS_005.48"), self.slot)
         self.assertEqual([b["part"] for b in self.bones], [b["part"] for b in slot][:len(self.bones)])
-        self.assertNotEqual([b["offset"] for b in self.bones], [b["offset"] for b in slot][:len(self.bones)])
+        same = [b["offset"] for b in self.bones] == [b["offset"] for b in slot][:len(self.bones)]
+        self.assertEqual(same, self.SAME_FIGHTER)
         self.assertTrue(all(b["part"] is None or b["part"] < len(p["parts"]) for b in p["bones"]))
 
     def matrices(self):
@@ -414,7 +419,7 @@ class ImportedFighter:
                 size = struct.calcsize(fmt)
                 self.assertEqual(f["root"], list(struct.unpack_from(fmt, data, 0)) if a["move"] else [0, 0, 0])
                 self.assertEqual(f["pos"], list(struct.unpack_from(fmt, data, size if a["move"] else 0)))
-        self.assertGreater(real, 50)
+        self.assertGreater(real, self.REAL_ANIMS)
 
     def test_payload_animations_and_redirects(self):
         ids = [a["id"] for a in self.p["anims"]]
@@ -424,7 +429,8 @@ class ImportedFighter:
         common = {a["id"] for a in F.decode_common(self.lib.read("STG2/S00D.PAC"))}
         self.assertTrue(common <= set(ids))
         r = self.p["redirects"]
-        self.assertTrue(r and all(isinstance(x, list) and len(x) == 2 and all(isinstance(v, int) for v in x) for x in r))
+        self.assertEqual(bool(r), not self.SAME_FIGHTER)
+        self.assertTrue(all(isinstance(x, list) and len(x) == 2 and all(isinstance(v, int) for v in x) for x in r))
         self.assertEqual(r, sorted(r))
         self.assertEqual(dict(map(tuple, r)), self.sg["infos"][0]["redirects"])
         json.dumps(self.p)                                          # tudo serializavel
@@ -434,7 +440,8 @@ class ImportedFighter:
                     self.assertLess(base + value if value < 4 else value, len(self.p["parts"]))
 
     def test_export_writes_one_pac_per_edited_costume(self):
-        name = f"P{self.slot:02X}_{M.IMPORTS[self.KEY]['name'].lower()}_roupa"
+        fighter = M.IMPORTS[self.KEY]
+        name = f"P{self.slot:02X}_{fighter.get('tag', fighter['name'].lower())}_roupa"
         with tempfile.TemporaryDirectory() as tmp:
             paths = M.export_import(self.KEY, self.lib.export_pacs(self.KEY), {F.COSTUMES[1]: {5: 0x1234}, F.FX_SECTION: {2: 0x4321}}, Path(tmp))
             self.assertEqual([Path(x).name for x in paths], [name + "2.PAC"])
@@ -456,6 +463,8 @@ class ImportedFighter:
         self.assertNotIn("Excel", " ".join(names))
         owner = {m["nome"] for m in MV.movelist(self.lib.read("SLUS_005.48"), self.slot)}
         self.assertTrue(owner)
+        if self.SAME_FIGHTER:                                       # golpes com o mesmo nome nos dois jogos
+            owner = {o for o in owner if not any(o in name for name in (*self.MOVES, "Guard Break"))}
         for a in acts:
             for other in (*owner, *self.ABSENT):
                 self.assertNotIn(other, a["nome"])
@@ -525,6 +534,17 @@ class BlankaInModelView(ImportedFighter, unittest.TestCase):
         self.assertEqual(len(self.p["bones"]), 19)                                               # sem o taco do C. Jack
         throws = {a["chave"] for a in RM.import_actions(self.lib, "08b") if a["grupo"] == "Arremessos"}
         self.assertEqual(throws, {"arremesso6_HP", "arremesso6_HK", "arremesso4_HP", "arremesso4_HK"})
+
+
+class KairiInModelView(ImportedFighter, unittest.TestCase):
+    KEY, PARTS, REAL_ANIMS, SAME_FIGHTER = "00k", 20, 45, True
+    MOVES = {"Ryobu": "6 + chute médio", "Ryujin-Kyaku": "no ar, 2 + chute médio", "Forward Maku-Shihai": "623 + 3 socos",
+             "Backward Maku-Shihai": "421 + 3 socos", "Shinki-Hatsudou": "236 + soco", "Maryu-Rekkou": "623 + soco",
+             "Mouryo-Kasen": "214 + chute",
+             "Shinki-Hatsudou-Kai": "no ar, 236236 + soco", "Sairou-Kyoushu": "214214 + soco",
+             "Garyu-Messhu": "no ar, 236236 + chute", "Kyouja-Renbu": "LP LP 6 LK HP (nível 3)",
+             "Shouki-Hatsudou": "236236 + 3 socos (nível 3)"}
+    SUPERS = {"Shinki-Hatsudou-Kai", "Sairou-Kyoushu", "Garyu-Messhu", "Kyouja-Renbu", "Shouki-Hatsudou"}
 
 
 def base64_bytes(text):

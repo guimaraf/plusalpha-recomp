@@ -58,6 +58,7 @@ IMPORTS = {
     "0cs": {"name": "Sagat", "ex2": 0x16, "slot": 0x0C},      # Ryu
     "01h": {"name": "Hayate", "ex2": 0x1E, "slot": 0x01},     # Hokuto
     "08b": {"name": "Blanka", "ex2": 0x10, "slot": 0x08},     # C. Jack
+    "00k": {"name": "Kairi X2", "ex2": 0x00, "slot": 0x00, "tag": "kairi"},     # o proprio Kairi; tag: nome sem espaco
 }
 KEYS = [f"{i:02x}" for i in NAMES] + [EVIL_KEY, *IMPORTS]
 EXTRA_NAMES = {EVIL_KEY: "Evil Sakura", **{k: v["name"] for k, v in IMPORTS.items()}}
@@ -66,7 +67,7 @@ CLIPS = None                                      # pasta das acoes gravadas; se
 APP_NAME = "Model View"
 PORTABLE_NAME = "ModelView Ex Plus"               # nome da ferramenta no pacote portatil
 PORTABLE_MARK = "portable.json"                   # marcador na raiz do programa dentro do pacote
-CACHE_VERSION = 3                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
+CACHE_VERSION = 4                                 # muda quando o conteudo do cache (payload) muda: pede nova importacao
 # Executavel de cada disco e o SHA-256 dele (qualquer dump do mesmo jogo serve; nada do disco e gravado aqui)
 DISC_SPECS = {
     "alpha": {"exe": "SLUS_005.48", "title": "Street Fighter EX Plus Alpha",
@@ -384,7 +385,7 @@ def export_import(key, pacs, edits, folder):
     paths = []
     for c in costumes:
         part = {3: edits.get(F.COSTUMES[c], {}), F.FX_SECTION: edits.get(F.FX_SECTION, {})}
-        out = folder / f"P{IMPORTS[key]['slot']:02X}_{IMPORTS[key]['name'].lower()}_roupa{c + 1}.PAC"
+        out = folder / f"P{IMPORTS[key]['slot']:02X}_{IMPORTS[key].get('tag', IMPORTS[key]['name'].lower())}_roupa{c + 1}.PAC"
         out.write_bytes(F.patch_palettes(pacs[c], {s: e for s, e in part.items() if e}))
         paths.append(str(out))
     return paths

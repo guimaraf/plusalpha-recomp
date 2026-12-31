@@ -10,8 +10,8 @@ uma copia, como em overlay_sweep.py.
   python record_moves.py --build-dir <build> --chars 0C
   python record_moves.py --build-dir <build> --chars all      (os 26, a Evil Sakura e, com o
                                                                                   disco do EX2, os lutadores dele)
-  python record_moves.py --build-dir <build> --chars "19E,0CS,01H,08B"
-                                                      (19E = Evil Sakura, 0CS = Sagat, 01H = Hayate, 08B = Blanka;
+  python record_moves.py --build-dir <build> --chars "19E,0CS,01H,08B,00K"
+                                                      (19E = Evil Sakura, 0CS = Sagat, 01H = Hayate, 08B = Blanka, 00K = Kairi X2;
                                                        entram pelo Select e o mod precisa estar ligado)
 
 Saida: PlusAlphaProject/local/model_view/clips/PLxx.json, com a mesma chave (PL19E.json, PL0CS.json...; lidas pelo Model View); os clips
@@ -199,7 +199,8 @@ def import_actions(lib, key):
 # Variantes entradas pelo Select (extra_characters.c, es_picking/confirm): Select segurado na celula do lutador e
 # qualquer botao; o plugin conta a escolha em "<variante>.selected". A celula e a do lutador do slot.
 VARIANTS = {"19E": {"nome": "Evil Sakura", "slot": 0x19, "contador": "evil_sakura.selected", "key": "19E"},
-            **{k.upper(): {"nome": v["name"], "slot": v["slot"], "contador": f"{v['name'].lower()}.selected", "key": k.upper()}
+            **{k.upper(): {"nome": v["name"], "slot": v["slot"], "key": k.upper(),
+                           "contador": f"{v.get('tag', v['name'].lower())}.selected"}
                for k, v in M.IMPORTS.items()}}
 
 
@@ -425,7 +426,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--chars", default="0C", help="ids em hexadecimal separados por virgula (19E = Evil Sakura, "
-                    "0CS = Sagat, 01H = Hayate, 08B = Blanka), ou all; no PowerShell, entre aspas")
+                    "0CS = Sagat, 01H = Hayate, 08B = Blanka, 00K = Kairi X2), ou all; no PowerShell, entre aspas")
     ap.add_argument("--only", default="", help="chaves de acoes separadas por virgula (ex.: cmd16): regrava so elas e as "
                     "troca no JSON que ja existe; um lutador por vez")
     ap.add_argument("--minutes", type=float, default=25, help="limite por lutador")

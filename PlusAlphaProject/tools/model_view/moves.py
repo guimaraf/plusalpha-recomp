@@ -257,6 +257,9 @@ IMPORT_MOVES = {
     "08b": {"Rock Rush": None, "Amazon River Run": None, "Surprise Forward": None, "Surprise Back": None,
             "Rolling Attack": None, "Vertical Rolling Attack": None, "Back Step Rolling": None,
             "Ground Shave Rolling": None, "Beast Hurricane": None, "Jungle Beat": None, "Super Electricity": None},
+    "00k": {"Ryobu": None, "Ryujin-Kyaku": None, "Forward Maku-Shihai": None, "Backward Maku-Shihai": None,
+            "Shinki-Hatsudou": None, "Maryu-Rekkou": None, "Mouryo-Kasen": None, "Shinki-Hatsudou-Kai": None,
+            "Sairou-Kyoushu": None, "Garyu-Messhu": None, "Kyouja-Renbu": None, "Shouki-Hatsudou": None},
 }
 # Botoes que arremessam, quando nao sao os quatro do alpha: no Blanka o MP com direcao e o Rock Rush.
 IMPORT_THROWS = {"08b": ("HP", "HK")}
@@ -306,7 +309,21 @@ def blanka_extras():
                    command="soco repetido")]
 
 
-IMPORT_EXTRAS = {"0cs": sagat_extras, "01h": hayate_extras, "08b": blanka_extras}
+def kairi_extras():
+    """O Mouryo-Kasen com as duas continuacoes, o Kyouja-Renbu encostado, que so abre a sequencia quando acerta, e o Ryujin-Kyaku mais
+    tarde no pulo: no tempo da lista ele nao sai (cmd1, que a gravacao descarta)."""
+    both = ("p1", "p2")
+    return [action("kairi_mouryo", "Mouryo-Kasen (com continuação)", "Especiais",
+                   NEAR + motion_steps((2, 1, 4), ["HK"]) + [(4, [], 5), (4, ["HK"], 4)] * 9 + [(5, [], 2)], 170, slot="barra",
+                   watch=both, command="214 + chute, 4 + chute"),
+            action("kairi_kyouja", "Kyouja-Renbu (acertando)", "Supers",
+                   NEAR + [(5, ["LP"], 3), (5, [], 3), (5, ["LP"], 3), (5, [], 2), (6, [], 4), (6, ["LK"], 3), (5, ["HP"], 4)], 420,
+                   slot="barra", watch=both, command="LP LP 6 LK HP (nível 3)"),
+            action("kairi_ryujin", "Ryujin-Kyaku", "Golpes únicos", [(9, [], 5), (5, [], 20), (2, ["HK"], 4), (5, [], 2)], 110,
+                   slot="barra", command="no ar, 2 + chute médio ou forte")]
+
+
+IMPORT_EXTRAS = {"0cs": sagat_extras, "01h": hayate_extras, "08b": blanka_extras, "00k": kairi_extras}
 
 
 def import_plan(key, ex2_moves):
