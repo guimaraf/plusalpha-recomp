@@ -2,8 +2,10 @@ Ex Plus Alpha - Linux x86_64
 
 ENGLISH
 
-The Linux version is new. It was tested on Ubuntu 24.04 and Debian 13 on a virtual screen only: real video cards,
-sound, controllers and online play still need testing. Reports are welcome.
+PLEASE READ: this version has NOT been tested on a real Linux computer. It was tested only in a virtual machine
+(Ubuntu 24.04 on WSL, inside Windows), where it ran without problems. On real hardware you may find problems with the
+video card, sound, controllers, full screen or online play. If you do, please report it and it will be looked into:
+https://github.com/guimaraf/plusalpha-recomp/issues
 
 What you need
 - A 64-bit Intel or AMD PC with a recent Linux: glibc 2.38 or newer.
@@ -34,14 +36,16 @@ Good to know
 - Installing zenity or kdialog gives you your system's file window. Without them the launcher uses its own.
 
 If something goes wrong
-Start the game from a terminal and send what it prints, plus your distribution, video card and controller:
+Start the game from a terminal and send the ex-plus-alpha.log file it creates, plus your distribution, video card and controller:
    ./exPlusAlpha*.AppImage 2>&1 | tee ex-plus-alpha.log
 
 
 PORTUGUES
 
-A versao Linux e nova. Ela foi testada no Ubuntu 24.04 e no Debian 13 so em tela virtual: placa de video de verdade,
-som, controle e online ainda precisam de teste. Conte como foi.
+LEIA ANTES: esta versao NAO foi testada num computador com Linux de verdade. Ela foi testada so em maquina virtual
+(Ubuntu 24.04 no WSL, dentro do Windows), onde rodou sem problemas. Num computador real pode haver problemas com placa
+de video, som, controle, tela cheia ou online. Se acontecer, avise, que o problema sera verificado:
+https://github.com/guimaraf/plusalpha-recomp/issues
 
 O que precisa ter
 - Um PC Intel ou AMD de 64 bits com um Linux recente: glibc 2.38 ou mais nova.
@@ -73,5 +77,5 @@ Bom saber
   usa uma propria.
 
 Se der problema
-Abra pelo terminal e envie o que aparecer, com a sua distribuicao, placa de video e controle:
+Abra pelo terminal e envie o arquivo ex-plus-alpha.log que ele cria, com a sua distribuicao, placa de video e controle:
    ./exPlusAlpha*.AppImage 2>&1 | tee ex-plus-alpha.log

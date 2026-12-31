@@ -3,7 +3,7 @@
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/227-street-fighter-ex-plus-alpha/)
 [![Verified developer on RecompStore](https://recompstore.com/assets/press/verified-dark.svg)](https://recompstore.com/dev/guimaraf)
 
-**[Download v0.5.0 for Windows x64](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** — requires your own SCPH1001.BIN BIOS and supported game disc.
+**[Download v0.5.0 for Windows x64 or Linux x86_64](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** — requires your own SCPH1001.BIN BIOS and supported game disc.
 
 Independent static/hybrid port of **Street Fighter EX Plus Alpha** for PlayStation, dedicated exclusively to the North American edition `SLUS-00548`.
 
@@ -107,15 +107,29 @@ The maintainer has tested offline gameplay and online matches, including online 
 
 ## Download and play
 
-The **[v0.5.0 release](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** provides a portable Windows x64 package:
+The **[v0.5.0 release](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** provides a portable Windows x64 package and a Linux x86_64 AppImage.
+
+### Windows (x64)
 
 1. Download and extract `exPlusAlpha-v0.5.0-Windows-x64.zip` into a writable folder.
 2. Run `exPlusAlpha.exe` and select your own supported USA disc image and **SCPH1001.BIN** BIOS in the launcher.
 3. For online play, both players should use the same release and matching supported game content.
 
-The package includes the runtime/launcher, required non-system DLLs, UI assets and fonts, bundled mod resources, license notices, and an integrity manifest. Diagnostic tools, build tools, personal settings, and saves are excluded. **Python, CMake, and MSYS2 are not required to play.** Game images and BIOS files are not included.
+### Linux (x86_64)
 
-A SHA-256 checksum is provided beside the ZIP. See the **[v0.5.0 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** for the new content, the **[v0.4.0 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.4.0)** for Sagat and Evil Sakura, the **[v0.2.53 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)** for the RecompLauncher integration, the **[v0.2.52 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** for the repackaging details, the **[v0.2.51 release notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.51.md)** for the latest game package change, the **[v0.2.5 notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.5.md)** for the BIOS selection change, and the **[v0.2.4-alpha notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.4-alpha.md)** for earlier scoreboard details.
+> **Not tested on a real Linux computer.** The Linux version was tested only in a virtual machine (WSL, inside Windows), where it ran without problems. On real hardware you may find problems with the video card, sound, controllers, full screen or online play. If you do, please [report them](https://github.com/guimaraf/plusalpha-recomp/issues) with your distribution, video card and controller.
+
+1. Download `exPlusAlpha-v0.5.0-Linux-x86_64.AppImage`. It needs glibc 2.38 or newer, such as Ubuntu 24.04, Linux Mint 22, Debian 13 or Fedora 39.
+2. Allow it to run: `chmod +x exPlusAlpha-v0.5.0-Linux-x86_64.AppImage`.
+3. Open it and select your own disc image and BIOS in the launcher. If it mentions FUSE, start it with `--appimage-extract-and-run`.
+
+Settings, memory cards and save states are kept in `~/.local/share/ex-plus-alpha`. More help is in [`README-LINUX.txt`](PlusAlphaProject/packaging/linux/README-LINUX.txt).
+
+### Package contents
+
+The Windows package includes the runtime/launcher, required non-system DLLs, UI assets and fonts, bundled mod resources, license notices, and an integrity manifest. Diagnostic tools, build tools, personal settings, and saves are excluded. **Python, CMake, and MSYS2 are not required to play.** Game images and BIOS files are not included.
+
+A SHA-256 checksum is provided beside each download. See the **[v0.5.0 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.5.0)** for the new content, the **[v0.4.0 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.4.0)** for Sagat and Evil Sakura, the **[v0.2.53 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.53)** for the RecompLauncher integration, the **[v0.2.52 release notes](https://github.com/guimaraf/plusalpha-recomp/releases/tag/v0.2.52)** for the repackaging details, the **[v0.2.51 release notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.51.md)** for the latest game package change, the **[v0.2.5 notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.5.md)** for the BIOS selection change, and the **[v0.2.4-alpha notes](PlusAlphaProject/.archive/RELEASE_NOTES_v0.2.4-alpha.md)** for earlier scoreboard details.
 
 The project is also [listed on PlayPorted](https://playported.com/ports/227-street-fighter-ex-plus-alpha/).
 

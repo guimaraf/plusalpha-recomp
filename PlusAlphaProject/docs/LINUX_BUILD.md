@@ -5,8 +5,9 @@ Roteiro das versões Linux: compilar, empacotar em AppImage, testar e o que o jo
 Tudo roda numa distro WSL só do projeto, a `plusalpha-build` (Ubuntu 24.04). O disco virtual fica em `build-linux/wsl/`, na raiz do
 projeto e fora do Git. As ferramentas ficam nesse disco: nada é instalado no Ubuntu pessoal nem no Windows.
 
-> **Estado (2026-12-28):** o AppImage abre o launcher e o jogo, em Software e OpenGL, no Ubuntu 24.04 e num Debian 13 só com as
-> bibliotecas de vídeo, sempre em tela virtual dentro do WSL. Falta testar num Linux de verdade: placa de vídeo, som, controle, tempo de jogo e online.
+> **Estado (2026-12-31):** o AppImage entrou na release 0.5.0, com o aviso de que só foi testado em máquina virtual (WSL). Ele abre o
+> launcher e o jogo, em Software e OpenGL, no Ubuntu 24.04 e num Debian 13 só com as bibliotecas de vídeo, e com o EX2 e os mods ligados.
+> Falta testar num Linux de verdade: placa de vídeo, som, controle, tela cheia, tempo de jogo e online.
 
 ## Nova versão em 4 passos
 
@@ -101,6 +102,11 @@ O AppImage é somente leitura, e o jogo grava tudo ao lado do programa. Por isso
 - **Aviso `pw.conf ... can't load config client.conf`:** inofensivo. Aparece onde há a biblioteca do PipeWire, mas não a configuração
   dele, como na distro de build. No teste pelo WSL o jogo teve som mesmo assim.
 - **Pelo WSL, abertura lenta (cerca de 30 s):** só com o disco do EX2 ligado e lido de `/mnt`. Num disco Linux o jogo abre em 2 a 3 s.
+- **Build de diagnóstico encerra com `starvation_watchdog`:** com o EX2 ligado, a primeira abertura pode passar de 4 s sem resposta. Teste com
+  `PSX_STARVATION_TIMEOUT_US=0`. A build de release não tem essa trava.
+- **Relógio do WSL anda para trás:** a máquina virtual corrige a hora várias vezes por minuto (`Time jumped backwards` no `journalctl`). Em
+  31/12, uma pausa de mais de 15 s da build de diagnóstico caiu no mesmo minuto de uma correção e não se repetiu em 190 golpes. A causa
+  não foi provada; se alguém relatar pausas num Linux de verdade, comece pelas esperas com `CLOCK_REALTIME` (`render_thread.c` e SDL).
 - **`libgpg-error.so.0` ausente:** só em sistemas mínimos. Ela fica fora do AppImage de propósito, porque a cópia conflita com a do sistema;
   no Debian e no Ubuntu, o pacote é `libgpg-error0`.
 
