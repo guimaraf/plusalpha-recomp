@@ -44,7 +44,10 @@ READER_D, READER_13, READER_E = 0x1478, 0x147C, 0x1480     # ponteiros dos leito
 AURA_RADIUS = 0x10A8                         # u16 livre no objeto, depois da area de desenho da aura
 CLUT_ROW, CLUT_X = 96, 832                   # as 32 paletas das magias, na folha de efeitos dele (kairi_model.c): uma por linha
 EXTRA_FIELDS = {**M.EXTRA_FIELDS, 0x15D4: 0x1364, 0x16FC: 0x1368, 0x1700: 0x136C, 0x1704: 0x1360, 0x1708: 0x1470, 0x170C: 0x1468,
-                0x1710: 0x146C, 0x171C: 0x1484, 0x15EC: 0x1354, 0x15F4: 0x135C, 0x76: 0x74, 0x77: 0x75}
+                0x1710: 0x146C, 0x171C: 0x1484, 0x15EC: 0x1354, 0x15F4: 0x135C, 0x76: 0x74, 0x77: 0x75,
+                # estes tres cairiam em +0x1330..+0x1338, no osso 22: com a camera baixa o jogo desenha os corpos outra vez (0x8010C3F8), le
+                # +0x1334 como malha e grava poligonos por cima da BIOS (congelamentos do usuario em 2026-12-29 e 2026-12-31)
+                0x15C8: 0x1358, 0x15CC: 0x1464, 0x15D0: 0x148C}
 GLOBALS = {**M.GLOBALS, **P.GLOBALS}
 CALLS = {**P.CALLS, **M.CALLS, 0x801AC0C8: "perm", 0x801A4EF4: "F_MATCH", 0x801A4E88: "three", 0x80144548: "F_SLOT",
          0x8019AED4: "F_BALL", 0x801A4D14: "F_MASH", 0x8014402C: "F_RAND", 0x801ABF00: "F_CHAIN",

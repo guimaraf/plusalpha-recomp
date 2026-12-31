@@ -23,6 +23,9 @@ class TranslateError(ValueError):
     pass
 
 
+BONES_END = 0x1FC + 0xC0 * 23                                # 23 ossos por lutador, mesmo que ele tenha menos
+
+
 def field(off, extra=None):
     """Campo do lutador do EX2 -> alpha. Medido alinhando as funcoes gemeas dos dois executaveis."""
     if extra and off in extra:
@@ -39,7 +42,9 @@ def field(off, extra=None):
         bone, rest = divmod(off - 0x204, 0xD8)
         if rest < 0xB0:
             return 0x1FC + 0xC0 * bone + rest
-    if 0x15C8 <= off < 0x15EC or 0x1608 <= off < 0x1820:
+    if 0x15C8 <= off < 0x15D4:                               # cairia no osso 22 (BONES_END): o desenho leria o valor como malha
+        raise TranslateError(f"campo +0x{off:X} cai na area dos ossos do alpha: escolha um campo livre em EXTRA_FIELDS")
+    if 0x15D4 <= off < 0x15EC or 0x1608 <= off < 0x1820:
         return off - 0x298
     raise TranslateError(f"campo +0x{off:X} sem correspondencia")
 

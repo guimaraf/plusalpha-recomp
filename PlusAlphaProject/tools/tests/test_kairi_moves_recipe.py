@@ -478,7 +478,8 @@ class Moves(unittest.TestCase):
         self.assertEqual(len(self.FIGHTERS), len([u for u in R.UNITS if u.start < 0x80036348]))
 
     def test_the_fields_stay_apart_and_out_of_the_hit_points_vector(self):
-        """Dois campos do EX2 nao podem cair no mesmo byte do alpha, nem passar do lutador, nem cair em +0x1370..+0x1393."""
+        """Dois campos do EX2 nao podem cair no mesmo byte do alpha, nem passar do lutador, nem cair em +0x1370..+0x1393, nem um
+        campo comum cair nos ossos: um contador em +0x1334 virava malha do osso 22 e o desenho apagava a BIOS em RAM."""
         owner = {}
         for name in self.FIGHTERS:
             for off, size in self.access[name]["F"]:
@@ -487,12 +488,24 @@ class Moves(unittest.TestCase):
                 at = T.field(off, R.EXTRA_FIELDS)
                 self.assertLess(at + size - 1, P.FIGHTER_BYTES, f"{name}: +0x{off:X}")
                 self.assertFalse(at < 0x1394 and at + size > 0x1370, f"{name}: +0x{off:X} -> +0x{at:X}")
+                if off >= 0x204 + 0xD8 * 23:                                # depois dos ossos no EX2, depois dos ossos no alpha
+                    self.assertGreaterEqual(at, T.BONES_END, f"{name}: +0x{off:X} -> +0x{at:X} e um osso")
                 for k in range(size):
                     was = owner.setdefault(at + k, (off + k, name))
                     self.assertEqual(was[0], off + k, f"{name}: +0x{off:X} e {was} no mesmo byte +0x{at + k:X}")
         for field in (R.READER_D, R.READER_13, R.READER_E):
             self.assertFalse(set(range(field, field + 4)) & set(owner), f"ponteiro de leitor em +0x{field:X} sobre um campo")
             self.assertFalse(0x1370 <= field < 0x1394)
+
+    def test_the_command_counters_are_out_of_the_bones(self):
+        """Sem a escolha em EXTRA_FIELDS o tradutor recusa os tres campos, para qualquer lutador."""
+        for off in (0x15C8, 0x15CC, 0x15D0):
+            self.assertGreaterEqual(T.field(off, R.EXTRA_FIELDS), T.BONES_END)
+            for k in range(4):
+                with self.assertRaises(T.TranslateError):
+                    T.field(off + k)
+        for off in range(0x15D4, 0x15EC):
+            self.assertGreaterEqual(T.field(off), T.BONES_END)
 
     # ------------------------------------------------------------------------------------------------- decisao
     def decide(self, match=(), side=0, **fields):

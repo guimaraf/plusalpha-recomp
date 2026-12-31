@@ -119,9 +119,10 @@ uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textu
 | `0x80047420..0x80047618`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
 | `0x8004334C..0x80044458` | tabelas do alpha para a CPU jogar com ele, vivas |
 
-Campos do lutador usados além dos comuns: `+0x1354..+0x136C` e `+0x1468..+0x1484`; os rascunhos dos golpes ficam em
+Campos do lutador usados além dos comuns: `+0x1354..+0x136C`, `+0x1464..+0x1484` e `+0x148C`; os rascunhos dos golpes ficam em
 `+0x1394..+0x13A8`, os mesmos que os golpes do Kairi do alpha usam. **Nunca** `+0x1370..+0x1393`: o motor guarda ali a posição anterior dos
-pontos de acerto.
+pontos de acerto. **Nunca** `+0x1FC..+0x133B`, a menos que seja mesmo um osso: são as 23 vagas de ossos, e o motor desenha
+todas, tenha o lutador 19 ou 23.
 
 ## Diferenças em relação ao EX2
 
@@ -140,20 +141,23 @@ pontos de acerto.
 - A aura tem uma esfera de acerto em vez de duas; ela percorre as mesmas posições, e o número de acertos é o mesmo (32 contra 33).
 - A pose de vitória é a rotina do alpha com as animações do EX2.
 
-## Em aberto: a queda de 2026-12-29
+## Resolvido: a queda de 2026-12-29 e o congelamento de 2026-12-31
 
-Numa sessão longa do usuário com ele, o jogo fechou no quadro 55555, cerca de um segundo depois de começar o round seguinte a um nocaute com
-replay. **A causa não foi encontrada.** O que o relatório da queda permite dizer:
+O jogo do usuário fechou uma vez em 2026-12-29 e congelou outra em 2026-12-31 (quadro 26615, contra a Skullomania, sem golpe nenhum). A causa
+do segundo está provada. O primeiro tem o mesmo sinal, a BIOS em RAM apagada, e só acontecia com ele; é a mesma causa por dedução.
 
-- O código da BIOS em RAM foi sobrescrito em `0xD5C` (lido como `0x65009AFC`) e, por dedução, até perto de `0x20D8`. A primeira exceção depois
-  disso não voltou mais.
-- Descartados: falta de espaço, pilha das tarefas, lista de desenho em ciclo, dado vindo cru dos discos e objeto criado com a lista cheia (todas
-  as criações do jogo, dos lutadores, dele e dos cinco patches conferem antes de usar).
-- O robô não reproduziu na mesma versão, mesmo em luta contínua com replay.
-- O usuário jogou depois cerca de dez partidas com a versão corrigida e ela não voltou.
+- Três contadores de comando do EX2 (`+0x15C8`, `+0x15CC`, `+0x15D0`) caíam, pela regra geral do tradutor, em `+0x1330..+0x1338` do alpha. Ali
+  fica o osso 22, que o Kairi não tem: `+0x1334` é a malha e `+0x1338` o destino dos polígonos no segundo desenho dos corpos (`0x8010C3F8`).
+- Com o comando já armado, o contador vale `0x0000NN03`, e `NN` desce um por quadro. Um valor em 256 aponta para algo que passa por malha:
+  `0x4B03`, que tem `0x28` em `+2` e 8.448 polígonos.
+- O estrago só sai se a matriz do osso 22 (`+0x12A4`) não for zero. Ela é zero numa sessão nova, e por isso o robô não reproduzia; o congelamento
+  mostra que ali ela não era. Os lutadores do alpha com 23 ossos são a Pullum e a Chun-Li, prováveis donas da sobra.
+- Com isso o desenho grava polígonos a partir do endereço 3, por cima do tratador de exceções da BIOS, e a interrupção seguinte não volta.
 
-Para pegar o autor, abra o jogo com `PSX_EXIT_HALT=1` (ele para em vez de fechar, com a porta de depuração viva) e
-`PSX_WTRACE_BOOT_RANGES=0xC80-0x5000` (guarda quem grava nessa faixa).
+Reproduzido na versão com defeito, com a matriz preenchida e ele parado: a BIOS é apagada quando o contador chega a `0x4B`, com `ra =
+0x8010C478`, igual ao relatório do usuário. **Correção:** os três contadores foram para `+0x1358`, `+0x1464` e `+0x148C` (`EXTRA_FIELDS` em
+`tools/kairi_moves_recipe.py`), e `tools/ex2_translate.py` agora recusa esses três campos para qualquer lutador que não escolha um lugar. O usuário testou o pacote corrigido
+em 2026-12-31 e não travou.
 
 ## Arquivos
 
