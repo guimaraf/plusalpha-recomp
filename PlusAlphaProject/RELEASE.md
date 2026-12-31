@@ -4,7 +4,7 @@ Run the following from PowerShell on the build machine. The command builds a fre
 
 ```powershell
 Set-Location 'F:\GitRevised\alphaplus\plusalpha-recomp'
-.\PlusAlphaProject\tools\build_release.ps1 -OutputDir "$PWD\PlusAlphaProject\dist\exPlusAlpha-v0.4.0-Windows-x64"
+.\PlusAlphaProject\tools\build_release.ps1 -OutputDir "$PWD\PlusAlphaProject\dist\exPlusAlpha-v0.5.0-Windows-x64"
 ```
 
 `-OutputDir` gives the package its published name, without a timestamp. Set `PlusAlphaProject/VERSION` first.

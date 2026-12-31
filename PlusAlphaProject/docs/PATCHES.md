@@ -9,11 +9,11 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | especial novo: Tenshoukyaku (carrega baixo, cima + chute), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | nível 3 novo: Kikosho Goku (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
-| Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
-| Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
-| Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
-| C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
-| C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | medido pelo robô em 2026-12-29; falta o teste manual |
+| Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
+| C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
+| C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 
 ## Pullum: Drill Purrus
 
