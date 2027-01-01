@@ -676,7 +676,7 @@ def run(args):
     if not AS.port_is_free(args.port):
         raise RuntimeError(f"porta {args.port} ocupada: ja ha um jogo aberto; nao lanco outro")
     saves = BC.preflight_saves()
-    crash = build / "psx_crash.txt"
+    crash = build / "logs" / "psx_crash.txt"
     crash_before = crash.stat().st_mtime if crash.is_file() else None
     summary = {"ferramenta": "xc_probe.py", "build_dir": str(build), "p1": args.p1, "p2": args.p2,
                "travou": False, "caiu": False, "erro": None, "relancamentos": 0, "falhas": [], "passos": []}

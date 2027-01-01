@@ -33,7 +33,8 @@ if ! cmp -s "$PAYLOAD/package-id.txt" "$GAME_DIR/package-id.txt"; then
     rm -f "$GAME_DIR/package-id.txt"
     # Only the catalog that ships with the game; the player's own mods live in the other folders of mods/.
     find "$GAME_DIR/mods/bundled" -mindepth 1 -delete
-    for item in game.toml sfexp.png psx_game_version.txt assets mods; do
+    rm -f "$GAME_DIR/psx_game_version.txt"      # shipped by 0.5.0; not used any more
+    for item in game.toml assets mods; do
         cp -R "$PAYLOAD/$item" "$GAME_DIR/"
     done
     cp "$PAYLOAD/package-id.txt" "$GAME_DIR/package-id.txt"
@@ -43,7 +44,7 @@ fi
 # real AppImage.
 [ -z "${APPIMAGE:-}" ] || export RECOMP_APPIMAGE_PATH="$APPIMAGE"
 export APPIMAGE="$GAME_DIR/exPlusAlpha.AppImage"
-# The runtime writes its run report to the current folder: keep it out of the player's Downloads. With arguments the
+# Should logs/ be unavailable, the run report goes to the current folder: keep it out of the player's Downloads. With arguments the
 # folder stays as it was, because a path given there may be relative to it.
 [ $# -gt 0 ] || cd "$GAME_DIR"
 exec "$HERE/usr/bin/exPlusAlpha" "$@"

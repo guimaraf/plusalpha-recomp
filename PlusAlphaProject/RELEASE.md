@@ -25,7 +25,7 @@ The project metadata in `.recomp.json` declares Windows as its target. The ZIP f
 
 Every package includes `recomplauncher.json` beside `exPlusAlpha.exe`. RecompLauncher can request a USA `.cue`, validate the disc serial and pass the selected disc to the game launcher. It can also expose renderer, internal resolution, fullscreen and VSync settings, and back up the default `saves` directory. Its **Mods** settings turn the port's own mods on or off through the `--mod`, `--mod-option` and `--mod-resource` arguments (one `<package>/<feature>...=<value>` argument each); they change the same selection as the game launcher's Mods tab, and the first choice of each setting leaves that selection alone. An optional input asks for the Street Fighter EX2 Plus disc used by Sagat. `tools/tests/test_recomplauncher_profile.py` checks that every argument names a mod that ships. Custom memory-card paths need separate backup.
 
-The PS1 BIOS must still be selected in the game launcher; the SDK does not manage PS1 BIOS files. The game launcher remains available for BIOS selection, netplay and its other settings. `settings.toml` is not included in cloud backups by this profile because it can contain machine-specific paths. Test the profile with RecompLauncher Developer tools before releasing; packaging the profile alone does not publish an update or force a catalog refresh.
+The PS1 BIOS must still be selected in the game launcher; the SDK does not manage PS1 BIOS files. The game launcher remains available for BIOS selection, netplay and its other settings. `config/settings.toml` is not included in cloud backups by this profile because it can contain machine-specific paths. Test the profile with RecompLauncher Developer tools before releasing; packaging the profile alone does not publish an update or force a catalog refresh.
 
 ## Output
 
@@ -36,7 +36,7 @@ The PS1 BIOS must still be selected in the game launcher; the SDK does not manag
 
 The package omits BIOS, game images, saves and personal settings. The player supplies the supported USA disc image and SCPH1001.BIN. Test an extracted copy before distribution; preserve the original ZIP and compare its SHA-256 with the checksum file. The underlying `build_release.ps1` supports `-NoZip` to create only the portable folder and `-PackageOnly -BuildDirName <existing-build-directory>` to package an existing compatible Release build without compiling. These switches are not accepted by the version-specific script.
 
-Do not publish a `.partial` archive. The packaging script checks the ZIP against its manifest before completing it.
+Do not publish a `.partial` archive. The packaging script checks the ZIP against its manifest before completing it. The manifest (`<folder>.manifest.json`) and the execution contract stay with the build; they are not in the package.
 
 ## Validation before publication
 

@@ -68,7 +68,8 @@ O AppImage leva libsecret, GLib, libsodium, libgcrypt e dependências. Estas vê
 O AppImage é somente leitura, e o jogo grava tudo ao lado do programa. Por isso o `packaging/linux/AppRun` usa uma pasta do jogador:
 
 - **Pasta:** `$XDG_DATA_HOME/ex-plus-alpha`, por padrão `~/.local/share/ex-plus-alpha`. `EXPLUSALPHA_HOME` escolhe outra, que precisa
-  estar vazia ou já ser do jogo. Nela ficam configurações, memory cards, savestates e mods.
+  estar vazia ou já ser do jogo. Dentro dela: `config`, `saves`, `logs`, `bios`, `ex1`, `ex2` e `mods`
+  (ver `psxrecomp/docs/PLAYER_FILES.md`).
 - **Atualização:** quando o pacote muda (`package-id.txt`), o AppRun copia de novo só os arquivos do jogo. Os do jogador não são tocados.
 - **Sem FUSE:** `./exPlusAlpha*.AppImage --appimage-extract-and-run`.
 

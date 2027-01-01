@@ -39,7 +39,7 @@ OUT="$REPO/build-linux/pacote/$NAME"
 STAGE="$(mktemp -d "$(dirname "$BUILD")/pacote.XXXXXXXX")"
 PAYLOAD="$STAGE/payload"
 mkdir -p "$PAYLOAD/mods"
-for item in exPlusAlpha exPlusAlpha.execution.json game.toml sfexp.png psx_game_version.txt assets; do
+for item in exPlusAlpha exPlusAlpha.execution.json game.toml assets; do
     cp -r "$BUILD/$item" "$PAYLOAD/"
 done
 cp -r "$BUILD/mods/bundled" "$PAYLOAD/mods/"        # so o catalogo do jogo, nunca mods instalados
@@ -69,7 +69,7 @@ PY
 mv "$STAGE/id" "$PAYLOAD/package-id.txt"
 
 FORBIDDEN="$(find "$PAYLOAD" \( -iname '*.bin' -o -iname '*.cue' -o -iname '*.mcd' -o -iname '*.pst' -o -iname '*.save' \
-    -o -iname 'settings.toml' -o -iname 'state.toml' -o -iname 'bios.cfg' -o -iname 'disc.cfg' \) -print)"
+    -o -iname 'settings.toml' -o -iname 'state.toml' -o -iname 'mods.toml' -o -iname 'netplay_secret' -o -iname 'bios.cfg' -o -iname 'disc.cfg' \) -print)"
 [[ -z "$FORBIDDEN" ]] || { echo "Arquivo pessoal ou protegido no pacote: $FORBIDDEN" >&2; exit 1; }
 
 SOURCE_DATE_EPOCH="$(stat -c %Y "$BUILD/exPlusAlpha")" TMPDIR="$STAGE" \

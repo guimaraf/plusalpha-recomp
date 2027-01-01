@@ -20,15 +20,15 @@ The disc images and the BIOS are not included.
 How to run
 1. Allow the file to run: right click > Properties > Permissions, or
    chmod +x exPlusAlpha*.AppImage
-2. Open it. In the launcher, choose your disc, then your BIOS in Settings > System.
-   "Disc verification failed" in red is normal until you choose the disc.
+2. Open it. The first time, the launcher asks for your BIOS and disc images and copies them to the
+   game folder. You are not asked again. The installed discs need about 1 GB.
 3. If it does not open and mentions FUSE, start it like this:
    ./exPlusAlpha*.AppImage --appimage-extract-and-run
 4. If the terminal says a library is missing, install it from your distribution. A regular desktop
    should already have them. On Debian and Ubuntu, libgpg-error.so.0 is in the package libgpg-error0.
 
 Good to know
-- Settings, memory cards and save states are in ~/.local/share/ex-plus-alpha
+- Everything is in ~/.local/share/ex-plus-alpha: settings in config, memory cards and save states in saves.
   Copy that folder to back them up. A new AppImage keeps using it.
 - To use another folder, set EXPLUSALPHA_HOME to the full path of an empty folder.
 - The play time counter needs a system keyring (GNOME Keyring or KWallet). Without one the game works,
@@ -60,15 +60,15 @@ Os discos e a BIOS nao vem junto.
 Como abrir
 1. Permita a execucao: botao direito > Propriedades > Permissoes, ou
    chmod +x exPlusAlpha*.AppImage
-2. Abra o arquivo. No launcher, escolha o disco e depois a BIOS em Settings > System.
-   O aviso vermelho "Disc verification failed" e normal ate voce escolher o disco.
+2. Abra o arquivo. Na primeira vez, o launcher pede a BIOS e as imagens dos discos e copia tudo para a
+   pasta do jogo. Ele nao pede de novo. Os discos instalados ocupam cerca de 1 GB.
 3. Se nao abrir e aparecer algo sobre FUSE, abra assim:
    ./exPlusAlpha*.AppImage --appimage-extract-and-run
 4. Se o terminal disser que falta uma biblioteca, instale pela sua distribuicao. Uma area de trabalho comum
    ja deve trazer todas. No Debian e no Ubuntu, a libgpg-error.so.0 esta no pacote libgpg-error0.
 
 Bom saber
-- Configuracoes, memory cards e savestates ficam em ~/.local/share/ex-plus-alpha
+- Tudo fica em ~/.local/share/ex-plus-alpha: configuracoes em config, memory cards e savestates em saves.
   Copie essa pasta para fazer backup. Um AppImage novo continua usando a mesma pasta.
 - Para usar outra pasta, defina EXPLUSALPHA_HOME com o caminho completo de uma pasta vazia.
 - O contador de tempo de jogo precisa de um chaveiro do sistema (GNOME Keyring ou KWallet). Sem ele o jogo

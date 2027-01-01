@@ -21,7 +21,7 @@ class ReleaseArchiveTests(unittest.TestCase):
         (output / 'assets' / 'font.txt').write_text('runtime asset')
         files = {p.relative_to(output).as_posix(): release.sha256_file(p)
                  for p in output.rglob('*') if p.is_file()}
-        (output / 'release-manifest.json').write_text(json.dumps(dict(schema=1, files=files)))
+        release.manifest_path(output).write_text(json.dumps(dict(schema=1, files=files)))
         return output
 
     def test_zip_contains_only_staged_inventory_and_checksum_matches(self):
@@ -32,8 +32,8 @@ class ReleaseArchiveTests(unittest.TestCase):
             archive = root / 'portable.zip'
             release.create_archive(output, archive)
             with zipfile.ZipFile(archive) as zipped:
-                self.assertEqual(set(zipped.namelist()), {'portable/exPlusAlpha.exe',
-                    'portable/assets/font.txt', 'portable/release-manifest.json'})
+                self.assertEqual(set(zipped.namelist()), {'portable/config/',
+                    'portable/exPlusAlpha.exe', 'portable/assets/font.txt'})
                 self.assertIsNone(zipped.testzip())
             self.assertEqual(Path(str(archive) + '.sha256').read_text().split()[0],
                              release.sha256_file(archive))
@@ -85,16 +85,19 @@ class ReleaseArchiveTests(unittest.TestCase):
                 'PSX_STATIC_RUNTIME:BOOL=ON', 'RNET_ENABLE_ICE:BOOL=ON',
                 'PSX_OVERLAY_SOURCE:STRING=aot')))
             for name in ('exPlusAlpha.exe', 'exPlusAlpha.execution.json', 'game.toml',
-                         'sfexp.png', 'psx_game_version.txt'):
+                         'psx_game_version.txt'):
                 (build / name).write_text('fixture')
             (build / 'psx_mod_catalog_psx-runtime.txt').write_text('fixture.mod\n')
             (build / 'psx_mod_catalog_psx-runtime.excluded.txt').write_text('')
             (build / 'assets').mkdir()
+            (build / 'assets' / 'sfexp.png').write_text('fixture')
             (build / 'mods' / 'bundled' / 'fixture.mod').mkdir(parents=True)
             for name in ('objdump.exe', 'strip.exe'):
                 (ucrt / name).touch()
             fake_spec = SimpleNamespace(loader=SimpleNamespace(exec_module=lambda module: None))
-            fake_stage = SimpleNamespace(stage_execution=lambda *args: None)
+            # The real helper leaves a copy of the contract beside the program.
+            fake_stage = SimpleNamespace(stage_execution=lambda exe, contract:
+                Path(exe).with_name('exPlusAlpha.execution.json').write_text('contract'))
             archive = root / 'portable.zip'
             with mock.patch.object(release, 'collect_dlls', return_value=[]), \
                  mock.patch.object(release.subprocess, 'run'), \
@@ -104,7 +107,9 @@ class ReleaseArchiveTests(unittest.TestCase):
                 release.package(build, output, ucrt, archive)
             profile = json.loads((output / 'recomplauncher.json').read_text(encoding='utf-8'))
             self.assertEqual(profile['start']['program'], ['exPlusAlpha.exe'])
-            manifest = json.loads((output / 'release-manifest.json').read_text(encoding='utf-8'))
+            self.assertEqual({p.name for p in output.iterdir() if p.is_file()},
+                             {'exPlusAlpha.exe', 'game.toml', 'recomplauncher.json', 'README.txt'})
+            manifest = json.loads(release.manifest_path(output).read_text(encoding='utf-8'))
             self.assertEqual(manifest['files']['recomplauncher.json'],
                              release.sha256_file(output / 'recomplauncher.json'))
             with zipfile.ZipFile(archive) as zipped:

@@ -62,7 +62,7 @@ cmake --build "$BUILD" --target psx-runtime --parallel "$JOBS"
 
 # So o que o jogo precisa para rodar; nada de configuracao, save, BIOS ou disco.
 mkdir -p "$OUT"
-for item in exPlusAlpha exPlusAlpha.execution.json game.toml sfexp.png psx_game_version.txt assets mods; do
+for item in exPlusAlpha exPlusAlpha.execution.json game.toml assets mods; do
     if [[ -e "$BUILD/$item" ]]; then cp -ru "$BUILD/$item" "$OUT/"; fi
 done
 echo "Pronto: $OUT/exPlusAlpha"

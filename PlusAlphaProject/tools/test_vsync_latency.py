@@ -120,7 +120,7 @@ def main(argv=None):
     if not 10 <= args.seconds <= 600 or not 5 <= args.warmup <= 120 or args.repetition < 1:
         parser.error("seconds: 10 a 600; warmup: 5 a 120; repetition: pelo menos 1.")
 
-    settings_path, game_path = (args.build_dir / name for name in ("settings.toml", "game.toml"))
+    settings_path, game_path = (args.build_dir / name for name in ("config/settings.toml", "game.toml"))
     settings_bytes, game_bytes = settings_path.read_bytes(), game_path.read_bytes()
     settings = tomllib.loads(settings_bytes.decode("utf-8-sig"))
     game = tomllib.loads(game_bytes.decode("utf-8-sig"))

@@ -46,6 +46,11 @@ def collect_dlls(binary, build, ucrt, system, objdump):
     return list(found.values())
 
 
+def manifest_path(output):
+    """Hashes of the staged files: a build record kept beside the folder, not for players."""
+    return output.with_name(output.name + '.manifest.json')
+
+
 def archive_paths(output, archive):
     output, archive = output.resolve(), archive.resolve()
     partial, checksum = Path(str(archive) + '.partial'), Path(str(archive) + '.sha256')
@@ -60,16 +65,18 @@ def create_archive(output, archive):
     """Archive only the staged manifest inventory, never a build directory."""
     output = output.resolve()
     archive, partial, checksum = archive_paths(output, archive)
-    manifest = json.loads((output / 'release-manifest.json').read_text(encoding='utf-8'))
+    manifest = json.loads(manifest_path(output).read_text(encoding='utf-8'))
     expected = manifest['files']
     actual = {p.relative_to(output).as_posix(): p for p in output.rglob('*') if p.is_file()}
-    if set(actual) != set(expected) | {'release-manifest.json'}:
+    if set(actual) != set(expected):
         raise ValueError('Pasta foi modificada ou esta incompleta; gere um pacote novo antes de compactar.')
     for name, path in actual.items():
-        if path.is_symlink() or (name in expected and sha256_file(path) != expected[name]):
+        if path.is_symlink() or sha256_file(path) != expected[name]:
             raise ValueError(f'Integridade do pacote divergente: {name}')
     archive.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(partial, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
+        # RecompLauncher may write a setting before the first run creates the folder.
+        zipped.writestr(output.name + '/config/', b'')
         for name, path in sorted(actual.items()):
             zipped.write(path, arcname=output.name + '/' + name)
     # Verify the compressed bytes against the staged hashes before publishing.
@@ -101,6 +108,8 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
         if build == archive.resolve() or build in archive.resolve().parents:
             raise ValueError('ZIP deve ficar fora da pasta de build.')
     # A new directory only: never replace builds, releases or personal data.
+    if manifest_path(output).exists():
+        raise ValueError(f'Manifesto de um pacote anterior preservado: {manifest_path(output)}')
     if output.exists() or output == build or build in output.parents or output in build.parents:
         raise ValueError('A saida deve ser uma pasta nova e separada da build.')
     for source_root in (repo / 'psxrecomp', repo / 'recomp-ui'):
@@ -122,7 +131,7 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
     objdump, strip = ucrt / 'objdump.exe', ucrt / 'strip.exe'
     launcher_profile = project / 'recomplauncher.json'
     required = [launcher_profile, binary, build / 'exPlusAlpha.execution.json', build / 'game.toml',
-                build / 'sfexp.png', build / 'psx_game_version.txt', objdump, strip,
+                build / 'assets' / 'sfexp.png', objdump, strip,
                 build / 'psx_mod_catalog_psx-runtime.txt',
                 build / 'psx_mod_catalog_psx-runtime.excluded.txt']
     for path in required:
@@ -146,7 +155,7 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
     spec.loader.exec_module(staging)
     output.mkdir(parents=True)
     (output / 'PACKAGE_INCOMPLETE.txt').write_text('Pacote incompleto; nao distribuir.\n')
-    for name in ('exPlusAlpha.exe', 'game.toml', 'sfexp.png', 'psx_game_version.txt'):
+    for name in ('exPlusAlpha.exe', 'game.toml'):
         shutil.copy2(build / name, output / name)
     # Ship the title-owned SDK profile beside the executable and include it
     # in the integrity manifest; never copy a player's settings or BIOS.
@@ -165,7 +174,9 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
     excluded = set((build / 'psx_mod_catalog_psx-runtime.excluded.txt').read_text().splitlines()) - {''}
     if expected != actual or actual & excluded:
         raise ValueError('Catalogo de mods difere do declarado pela build.')
+    # Checks that the program is the one its contract describes. Players do not need the copy.
     staging.stage_execution(str(output / binary.name), str(build / 'exPlusAlpha.execution.json'))
+    (output / 'exPlusAlpha.execution.json').unlink(missing_ok=True)
     # Preserve third-party notices, including font and library licenses.
     roots = [repo / 'psxrecomp', repo / 'recomp-ui', build / '_deps']
     notices = output / 'licenses'
@@ -189,7 +200,13 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
         'SCPH1001.BIN BIOS and game disc images. Select each one once: they are\n'
         'copied to the bios, ex1 and ex2 folders here. Street Fighter EX2 Plus\n'
         'is optional. None of these files are included.\n'
-        'To update later, copy bios, ex1, ex2 and saves to the new version.\n'
+        'Folders the game creates here:\n'
+        '  config  settings, buttons, mods and online account\n'
+        '  saves   memory cards, save states and play time\n'
+        '  logs    reports to send when something goes wrong\n'
+        'To update later, copy bios, config, ex1, ex2 and saves to the new\n'
+        'version. Files from older versions are moved into these folders the\n'
+        'first time the game runs.\n'
         'The installed discs need about 1 GB of free space.\n'
         'MSYS2, Python, CMake and compilers are not required to play.\n'
         'Extract to a writable folder; settings and saves are created locally.\n'
@@ -197,11 +214,11 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
     files = {p.relative_to(output).as_posix(): sha256_file(p)
              for p in sorted(output.rglob('*'))
              if p.is_file() and p.name != 'PACKAGE_INCOMPLETE.txt'}
-    (output / 'release-manifest.json').write_text(
+    manifest_path(output).write_text(
         json.dumps({'schema': 1, 'files': files}, indent=2) + '\n', encoding='utf-8')
     (output / 'PACKAGE_INCOMPLETE.txt').unlink()
     size = sum(p.stat().st_size for p in output.rglob('*') if p.is_file())
-    print(f'Release preparada: {output} ({len(files)} arquivos + manifesto, {size / 1024**2:.2f} MiB)')
+    print(f'Release preparada: {output} ({len(files)} arquivos, {size / 1024**2:.2f} MiB)')
     if archive is not None:
         create_archive(output, archive)
 

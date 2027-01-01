@@ -49,7 +49,15 @@
       "format": "toml",
       "file": [
         {
-          "path": "{install}/settings.toml"
+          "path": "{install}/config/settings.toml",
+          "if": "{install}/config/settings.toml"
+        },
+        {
+          "path": "{install}/settings.toml",
+          "if": "{install}/settings.toml"
+        },
+        {
+          "path": "{install}/config/settings.toml"
         }
       ]
     }

@@ -143,7 +143,7 @@ após atualizar este código; não desative a verificação nem preencha o hash 
 ### Placas de nomes (OpenGL)
 
 No launcher, em Settings → Display, `Show player names` ativa/desativa as
-placas para offline e netplay. A opção vem ligada e é salva em `settings.toml`,
+placas para offline e netplay. A opção vem ligada e é salva em `config/settings.toml`,
 `[video] player_nameplates = true/false`, inclusive ao sair do launcher e ao
 voltar de uma partida. O jogo também lê essa preferência ao pular o launcher.
 `nameplates-preview.ini` não é mais consultado: uma instalação release nova
@@ -153,7 +153,7 @@ Com `Show player names` marcado, a seção `Offline Names` oferece os campos
 `Player 1` (esquerda), `Player 2` (direita) e o botão `Save`. Cada nome aceita
 até oito caracteres UTF-8, incluindo colagem; acentos combinantes acompanham
 a letra. O botão grava imediatamente `[video] offline_player_1` e
-`offline_player_2` em `settings.toml` e confirma `Offline names saved.`.
+`offline_player_2` em `config/settings.toml` e confirma `Offline names saved.`.
 A edição fica separada dos nomes salvos: fechar o launcher ou iniciar sem
 clicar em `Save` conserva os últimos nomes gravados. Desmarcar a opção apenas
 oculta os campos e as barras, sem apagar os nomes. Campos vazios restauram
@@ -316,7 +316,8 @@ O empacotador não compila nem baixa dependências. Copia o executável, DLLs n�
 pertencentes ao Windows detectadas recursivamente nos imports PE, assets,
 configuração padrão, catálogo de mods bundled e licenças. Remove informações de
 debug apenas da cópia do EXE e valida seu contrato `execution.json` pelo helper
-oficial do framework. `release-manifest.json` registra hashes do pacote.
+oficial do framework. O manifesto com os hashes (`<pasta>.manifest.json`) fica ao
+lado da pasta do pacote e não vai para o jogador.
 
 BIOS, disco, saves, mods instalados, escolhas pessoais de mods, caminhos locais,
 settings pessoais, logs, dumps, fontes, bibliotecas de desenvolvimento e arquivos
@@ -443,7 +444,7 @@ antes dos testes do usuário.
 - Dois jogadores digitais, nome do jogo, ícone e configuração de baixa latência
   permanecem declarados no projeto.
 - O launcher é agora o `recomp-ui`; o menu de configurações também é o oficial.
-- `sfexp.png` continua sendo copiado. Para bezel, use Mods → Bezel Artwork e
+- `assets/sfexp.png` continua sendo copiado. Para bezel, use Mods → Bezel Artwork e
   selecione essa imagem. O bezel oficial usa OpenGL; o botão `show_bezel` do
   RmlUi antigo e os seus caminhos Software/Vulkan não foram portados.
 - A leitura de FPS é a do framework (`PSX_FPS_TELEMETRY=1` e hotkey do runtime).
