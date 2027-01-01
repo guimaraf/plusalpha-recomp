@@ -805,7 +805,7 @@
       "method": "generated_image_files",
       "file": "EVIL_SAKURA_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "4bb4be180f6d95a4e87bde11e2c9942194fef1400a2a1c1dad75ea4963539f13",
+      "sha256": "70aa25904a89800d3a6f3788f0940575394894eaaa0410d306f5d269e2133a4c",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -838,37 +838,38 @@
         "0x8004ca7c",
         "0x8004cb38",
         "0x8004cb48",
-        "0x8004cc00",
-        "0x8004cd04",
-        "0x8004cd0c",
-        "0x8004cd24",
-        "0x8004ce34",
-        "0x8004ce3c",
-        "0x8004ce4c",
-        "0x8004cebc",
-        "0x8004cf00",
-        "0x8004cf10",
-        "0x8004cf18",
-        "0x8004cf88",
-        "0x8004d084",
-        "0x8004d1e0",
-        "0x8004d254",
-        "0x8004d268",
-        "0x8004d4e4",
-        "0x8004d508"
+        "0x8004cbac",
+        "0x8004cc64",
+        "0x8004cd68",
+        "0x8004cd70",
+        "0x8004cd88",
+        "0x8004ce98",
+        "0x8004cea0",
+        "0x8004ceb0",
+        "0x8004cf20",
+        "0x8004cf64",
+        "0x8004cf74",
+        "0x8004cf7c",
+        "0x8004d000",
+        "0x8004d0fc",
+        "0x8004d258",
+        "0x8004d2cc",
+        "0x8004d2e0",
+        "0x8004d55c",
+        "0x8004d580"
       ],
       "excluded_ranges": [
         {
           "start": "0x8004ac74",
-          "end": "0x8004afdc",
+          "end": "0x8004acc8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "21c09a3d807b34415227e664ac9cb05ea9441b5a0eb9e9146f67b556085c3911"
+          "sha256": "56269488ecd25a406e47a74c428b8668c09b97420fce04a6ce975166e8781354"
         },
         {
           "start": "0x8004b000",
           "end": "0x8004b0b8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "6398f1746e9200e8b364370d2e8b2a0e36660330e7e5b4c180c46f0e592f1cee"
+          "sha256": "039120393b6b966286c653d96b06a097523025870df73c5243e26923499f4f4c"
         },
         {
           "start": "0x8004b0b8",
@@ -907,16 +908,16 @@
           "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
         },
         {
-          "start": "0x8004cf24",
-          "end": "0x8004cf88",
+          "start": "0x8004cf88",
+          "end": "0x8004d000",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
+          "sha256": "7eefe22364d1f98d026412c0a3ba449a63caea059e26868ef43ded1311310bf1"
         },
         {
-          "start": "0x8004d520",
-          "end": "0x8004e7f8",
+          "start": "0x8004d598",
+          "end": "0x8004e7e0",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "80f7cc2d8e420fdc7b2a4155515c5d3f15c1c190f07d54663f4871f59f2f06dd"
+          "sha256": "ac9c2fb1a165b60f43f7eb751e0f602960170ef867e2157e206a919c7b23b91a"
         }
       ]
     },
@@ -924,7 +925,7 @@
       "method": "generated_image_files",
       "file": "EVIL_SAKURA_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "b30cd6286f97ab0cdc83e7233aca4b0a451fb3d9500a3ab310b804164a46fcfa",
+      "sha256": "6152fb435409e992c24cbbe1832c668cb5499bbeaf540a9c0a10b3b47c0d0f3e",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -957,37 +958,38 @@
         "0x8009647c",
         "0x80096538",
         "0x80096548",
-        "0x80096600",
-        "0x80096704",
-        "0x8009670c",
-        "0x80096724",
-        "0x80096834",
-        "0x8009683c",
-        "0x8009684c",
-        "0x800968bc",
-        "0x80096900",
-        "0x80096910",
-        "0x80096918",
-        "0x80096988",
-        "0x80096a84",
-        "0x80096be0",
-        "0x80096c54",
-        "0x80096c68",
-        "0x80096ee4",
-        "0x80096f08"
+        "0x800965ac",
+        "0x80096664",
+        "0x80096768",
+        "0x80096770",
+        "0x80096788",
+        "0x80096898",
+        "0x800968a0",
+        "0x800968b0",
+        "0x80096920",
+        "0x80096964",
+        "0x80096974",
+        "0x8009697c",
+        "0x80096a00",
+        "0x80096afc",
+        "0x80096c58",
+        "0x80096ccc",
+        "0x80096ce0",
+        "0x80096f5c",
+        "0x80096f80"
       ],
       "excluded_ranges": [
         {
           "start": "0x80094674",
-          "end": "0x800949dc",
+          "end": "0x800946c8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "21c09a3d807b34415227e664ac9cb05ea9441b5a0eb9e9146f67b556085c3911"
+          "sha256": "56269488ecd25a406e47a74c428b8668c09b97420fce04a6ce975166e8781354"
         },
         {
           "start": "0x80094a00",
           "end": "0x80094ab8",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "ea1de5529d383651029d9570ed93bef42db1b4ab1de336cc36ab89f8ab510d15"
+          "sha256": "237c0dd4890b4939fc17112d0d7fbb96e0c9e6cccc5783b69028c395e7fc1746"
         },
         {
           "start": "0x80094ab8",
@@ -1026,16 +1028,16 @@
           "sha256": "6b2ab189ed205115d70b33d116038dcd8916b089b24aef6339a5f8644abfa28c"
         },
         {
-          "start": "0x80096924",
-          "end": "0x80096988",
+          "start": "0x80096988",
+          "end": "0x80096a00",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "519aa7442e39ff866f033edd796e52b14dbf15327bd5e91fa9bd492744e63d1f"
+          "sha256": "7eefe22364d1f98d026412c0a3ba449a63caea059e26868ef43ded1311310bf1"
         },
         {
-          "start": "0x80096f20",
-          "end": "0x800981f8",
+          "start": "0x80096f98",
+          "end": "0x800981e0",
           "reason": "plugin-written data table inside the generated block (not code)",
-          "sha256": "80f7cc2d8e420fdc7b2a4155515c5d3f15c1c190f07d54663f4871f59f2f06dd"
+          "sha256": "ac9c2fb1a165b60f43f7eb751e0f602960170ef867e2157e206a919c7b23b91a"
         }
       ]
     },

@@ -555,7 +555,7 @@ def es_window(disc, side, H, rec):
     return win
 
 
-DATA_LABELS = ("air_proj", "a_vel", "air_tilt", "shk_proj", "shk_len", "shk_cmd")
+DATA_LABELS = ("air_proj", "a_vel", "air_tilt", "shk_proj", "shk_len", "shk_cmd", "midare_tab")
 
 
 # --- Hayate, Blanka e Kairi (lutadores do EX2 com receita de golpes) ----------------------------------------------------

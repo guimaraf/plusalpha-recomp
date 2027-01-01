@@ -15,7 +15,8 @@ A Evil Sakura tem:
 - **Shakunetsu Hadouken do Akuma como golpe especial** (63214 + soco, no chão): não gasta barra, tem 3 acertos, é anulado por qualquer magia e usa a bola roxa do Hadouken dela. Enquanto concentra, ela rosna, como o Akuma (desde 2026-12-27; antes dizia "Hadouken"). Não é super (no overlay do Akuma ele é especial; só a Command List o rotula como super);
 - **normais trocados**: chute fraco em pé com a `0x201` do banco comum (2026-12-18), chute médio em pé com a `0x202` do banco comum, chute forte em pé com a `0x304` da Blair (`PL/P05.PAC`) e soco fraco no ar com a `0x20B` do banco comum;
 - **soco fraco em pé ligando em chute fraco em pé** (2026-12-27), que por sua vez liga em Shouoken ou no Shinku-Hadouken. O Shunpukyaku e o Hadouken saem, mas dá para defender. A Sakura normal não tem esse combo;
-- **Shouoken médio ou forte ligando em Haru-Ichiban com `214 + chute`** (2026-12-27); o comando completo continua valendo. Como foi feito e medido: [LINKS.md](LINKS.md);
+- **Shouoken médio ou forte ligando em Haru-Ichiban com `214 + chute`** (2026-12-27), do primeiro acerto até antes do último e só com ela no chão; o comando completo continua valendo. Como foi feito e medido: [LINKS.md](LINKS.md);
+- **Midare-Sakura com `236 236 + chute`** (2027-01-01); o `236 23 + chute` da Sakura normal continua valendo;
 - o **fim do especial secreto** (Shungoku-Satsu, `LP LP 6 LK HP`; gasta uma barra) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
@@ -164,7 +165,7 @@ Só na Evil Sakura. A tabela de ids dos normais fica em `0x80043128` (18 halfwor
 
 - **Chute forte em pé:** continua o id `0x304`, mas a animação passa a ser a da Blair (`PL/P05.PAC`, banco 3, índice 4; 40 quadros, termina "para").
   - **Armadilha:** no banco da Sakura, o índice da `0x304` e o da `0x322` (chute final do Haru-Ichiban) apontam para o mesmo registro (`0x5AC`). Por isso a cópia da Blair (registro e poses) vai para espaço livre e só `bank[4]` é reapontado; `bank[0x22]` continua `0x5AC`. O `check` confere os dois índices.
-  - A `0x303` foi liberada: o índice 3 aponta para a `0x333`, e o espaço dela volta ao pool.
+  - A `0x303` foi liberada: o índice 3 aponta para a `0x333`, e o espaço dela volta ao pool. Em 2027-01-01 a `0x302` (o chute fraco antigo) foi liberada do mesmo jeito.
 - **Caixas:** o esqueleto da Sakura e o da Blair são idênticos (19 ossos), então as esferas se copiam 1:1.
   - Esferas `0x10..0x13` da Blair (32 B) para o chute médio `0x202`, porque as da Sakura estavam no osso 17, a perna errada.
   - Entrada de seção 7 da `0x304` (22 B) e esferas `0x14..0x16` (24 B) da Blair.
@@ -207,7 +208,8 @@ Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id 
 | registro da `0x337` | `0x8004E148` |
 | registro da `0x304` (Blair) | `0x8004E3E0` |
 
-- **Espaço:** o código vai até `+0x2520` dos `+0x3800` da janela (`check`). Sobram 436 bytes em 9 trechos. O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
+- **Espaço (2027-01-01):** o código vai até `+0x2598` dos `+0x3800` da janela (`check`). Sobram 3.124 bytes em 10 trechos, para dados. Para código só há 32 bytes contíguos na janela, mas 4,7 KB dela estão com poses que podem mudar de lugar. Há ainda uma área não usada, do começo da seção 9 do PAC até o fim da janela do lado (`0x38E38..0x3E200`, 21.448 bytes): a textura da terceira roupa, sem uso depois que vai para a memória de vídeo. Conferido no jogo, nos dois lados: bytes trocados nela ficam intactos durante a luta, no nocaute e no segundo round, e a terceira roupa não muda. Falta só gravar depois do envio da textura, como em [PATCHES.md](PATCHES.md) (Ryu e C. Jack). O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
+- **Midare-Sakura (2027-01-01):** o comando do disco (`0x800430B0`) termina em baixo-frente, e o botão só vale até 10 quadros depois do último passo. Quem terminava em frente em velocidade normal (5 quadros por direção) recebia um chute. O teste original chama `midare_cmd` no lugar da `F_CMD` (`0x80044AB8`): ela lê o comando do disco e uma tabela `236236 + chute` no contador livre `+0x1478`, e vale qualquer um. Um comando completado na pausa do acerto fica pendente (`0xFF`) no contador do disco, e não no novo: o jogo zera `+0x1340..+0x136F` na virada de round, mas não o `+0x1478`. Nível, custo e efeito não mudam.
 
 ### Garantias do plugin
 

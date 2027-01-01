@@ -28,7 +28,7 @@ class HeaderParsing(unittest.TestCase):
         self.assertEqual(len(H["super"]["su_block3_side2"]), 556)
         self.assertEqual(len(H["voice"]["sv_block_side1"]), 70)
         self.assertEqual(H["voice"]["SV_DATA_OFF"], 0x120)
-        self.assertEqual(len(H["es"]["es_ops_side1"]), 617)
+        self.assertEqual(len(H["es"]["es_ops_side1"]), 643)
         self.assertEqual(H["es"]["es_ops_side1"][0][:2], [X.ES_COPY, 0])
 
     def test_parse_rejects_nothing_silently(self):

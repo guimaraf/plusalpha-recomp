@@ -67,7 +67,7 @@ FIGHTERS = {
         (SPECIAL, "Shouou-Ken", "623 + P"),
         (SPECIAL, "Shunpu-Kyaku", "214 + K"),
         (SUPER, "Shinku-Hado-Ken", "236 236 + P"),
-        (SUPER, "Midare-Sakura", "236 23 + K"),
+        (SUPER, "Midare-Sakura", "236 236 + K"),
         (SUPER, "Haru-Ichiban", "214 214 + K"),
         (SUPER, "Shungoku-Satsu", "L P L P 6 L K H P"),
     ]),

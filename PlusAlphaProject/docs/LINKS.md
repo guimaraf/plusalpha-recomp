@@ -161,6 +161,7 @@ Durante o Shouoken médio ou forte, **`214 + chute` vale como o Haru-Ichiban**. 
 
 - o Shouoken acertou (a permissão do motor, com limite `0xF`);
 - ainda falta o último acerto: quadro da animação menor que 18 no médio e 20 no forte;
+- ela ainda está no chão: postura `+0x1513` igual a 0 (desde 2027-01-01);
 - há uma barra (`0x32`). O próprio Shouoken dá barra ao sair e ao acertar, e isso conta.
 
 O comando completo continua igual, e fora do Shouoken `214 + chute` é o Shunpukyaku.
@@ -178,6 +179,8 @@ O teste (`haru_cmd`) lê o comando em todos os quadros, no registro livre `+0x13
 | `214 + chute` parado | Shunpukyaku |
 | Evil Sakura no lado 2: LP, LK, Shouoken forte ou só o médio, `214 + chute` | mesmos resultados |
 | Sakura normal: Shouoken forte, `214 + chute` | nada muda: só o Shouoken |
+
+**Correção de 2027-01-01:** o Haru-Ichiban saía no ar. No quadro 21 a Sakura sobe (`+0x1513` = 3) e, no alto do pulo, a animação passa para a `0x31A` e o quadro volta a 0. A condição "quadro menor que 18 ou 20" valia de novo na descida, com a permissão do acerto ainda ativa. O teste original do comando completo recusa no ar; o atalho não tinha essa checagem. Agora `haru_cmd` lê modo e postura juntos, em `+0x1512`, e exige modo `0x13` com postura 0. É a troca de uma instrução, sem gastar espaço. **Ao usar o quadro da animação como limite, confira também qual é a animação ou a postura.**
 
 **A lição para os próximos:** antes de criar um cancelamento, veja se ele já existe e se o comando cabe na janela. Compare o quadro em que o comando termina, em velocidade de mão, com o último quadro que ainda combina.
 

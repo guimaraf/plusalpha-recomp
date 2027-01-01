@@ -55,7 +55,7 @@ Direções como no teclado numérico, com o lutador olhando para a direita.
 | `2` `3` `4` `6` `8` | baixo, baixo-frente, trás, frente, cima | 16 |
 | `236` `214` `623` `421` | magia, magia para trás, Shoryuken, Shoryuken invertido | 16 |
 | `63214` `41236` `360` | meia-lua para trás, meia-lua para a frente, giro | 16 |
-| `23` | baixo, baixo-frente (fim de `236 23`) | 15 |
+| `23` | baixo, baixo-frente (fim de `236 23`, como nas folhas originais; hoje nenhum extra usa) | 15 |
 | `64` | trás, frente (fim da carga dupla: `4 charge 6 64 + P`) | 16 |
 | `or` | OR | 32 |
 | `press` … `rapidly` | "Press P rapidly" | 40 e 48 |

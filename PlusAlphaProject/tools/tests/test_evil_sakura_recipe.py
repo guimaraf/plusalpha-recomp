@@ -230,7 +230,7 @@ class Behavior(unittest.TestCase):
             self.assertEqual(self.chain(side, crouch_lp, 7, 0x0800, 0x4000), (0x204, 6, 1))
             self.assertEqual(self.chain(side, crouch_lk, 9, 0x0400, 0x4000), (0x208, 9, 1))
 
-    def haru(self, side=0, mode=0x13, move=2, strength=2, frame=12, bar=0x32, perm=1, cmd=1):
+    def haru(self, side=0, mode=0x13, move=2, strength=2, frame=12, bar=0x32, perm=1, cmd=1, posture=0):
         """Roda o teste do atalho a partir da falha do Shakunetsu; devolve ("haru", estado gravado) ou "original"."""
         rec, sim = self.machine(side)
         o, seen = self.PLAYER, []
@@ -244,7 +244,7 @@ class Behavior(unittest.TestCase):
         sim.stubs[R.F_CMD] = f_cmd
         sim.stubs[R.F_CAN_SPECIAL] = lambda s: (seen.append(("perm", s.r[5], s.r[6])), perm)[1]
         sim.hooks[R.HARU_START + rec.d] = lambda s: (sim.calls.append(("haru", s.r[4])), END)[1]
-        for off, n, v in ((0x1512, 1, mode), (0x1517, 1, move), (0x1518, 1, strength), (0x1DA, 2, frame), (0x1515, 1, bar)):
+        for off, n, v in ((0x1512, 1, mode), (0x1513, 1, posture), (0x1517, 1, move), (0x1518, 1, strength), (0x1DA, 2, frame), (0x1515, 1, bar)):
             sim.poke(o + off, n, v)
         sim.r[16] = o
         sim.call(rec.code["shk_block"], ())
@@ -267,6 +267,69 @@ class Behavior(unittest.TestCase):
             self.assertEqual(self.haru(side, strength=0, frame=17), "original")     # o fraco so tem um acerto
             for miss in ({"mode": 0x12}, {"mode": 0}, {"move": 3}, {"move": 5}, {"bar": 0x31}, {"perm": 0}, {"cmd": 0}):
                 self.assertEqual(self.haru(side, **miss), "original", miss)
+
+    def midare(self, rec, sim, steps, per, patched=True):
+        """Roda o teste do Midare-Sakura com a F_CMD real: `per` quadros por direcao e o chute no ultimo quadro dela.
+        Devolve se o golpe foi aceito no quadro do chute."""
+        p, sp = self.PLAYER, 0x801FF000
+        for slot in (0x1358, R.MIDARE_SLOT, 0x1500):
+            sim.poke(p + slot, 4, 0)
+        frames = [stick for stick in steps for _ in range(per)]
+        out = None
+        for k, stick in enumerate(frames):
+            sim.poke(p + 0x1502, 2, sim.rd(p + 0x1500, 2) & 0x0640)
+            sim.poke(p + 0x1500, 2, stick | (0x0040 if k == len(frames) - 1 else 0))
+            sim.r[16], sim.r[29] = p, sp
+            sim.poke(sp + 0x10, 4, 6)
+            args = (p, p + 0x1358, 0x800430B0 + rec.d, sp + 0x18)
+            sim.call(rec.code["midare_cmd"] if patched else R.F_CMD, args)
+            out = sim.r[2]
+            self.assertEqual((sim.r[16], sim.r[29]), (p, sp))
+            if k < len(frames) - 1:
+                self.assertEqual(out & 0xFFFF, 0)
+        return bool(out & 0xFFFF)
+
+    def test_midare_takes_the_full_motion_at_normal_speed(self):
+        down, df, fwd, back = 0x4000, 0x6000, 0x2000, 0x8000
+        disc, full = (down, df, fwd, down, df), (down, df, fwd, down, df, fwd)
+        def jalr(s):                                         # jalr v0 ; move a2,s1 (leitor por tipo de comando)
+            s.r[6], s.r[31] = s.r[17], 0x80158558
+            return s.r[2]
+        for side in (0, 1):
+            m = rec, sim = self.machine(side)
+            for a, b in ((0x801582E4, 0x80159360), (0x801B2AF4, 0x801B3120)):
+                sim.load(a, self.files["exe"][0x800 + a - R.EXE_BASE:0x800 + b - R.EXE_BASE])
+            sim.stubs.pop(R.F_CMD, None)
+            sim.hooks[0x80158550] = jalr
+            sim.poke(0x801D39B9, 1, 4)                          # em luta
+            for per in (2, 3, 5, 7, 9):
+                self.assertTrue(self.midare(*m, disc, per), per)
+                self.assertTrue(self.midare(*m, full, per), per)
+                self.assertFalse(self.midare(*m, (down, df, fwd), per))            # 236 + chute nao e o super
+                self.assertFalse(self.midare(*m, (down, 0xC000, back) * 2, per))   # 214214 e o Haru-Ichiban
+            self.assertFalse(self.midare(*m, full, 7, patched=False))              # o motivo da mudanca
+            # completo na pausa do acerto (+0x73): sai quando a pausa acaba, uma vez so, e nada fica no contador novo
+            p, args = self.PLAYER, (self.PLAYER, self.PLAYER + 0x1358, 0x800430B0 + rec.d, 0x801FF018)
+            for reset in (False, True):
+                sim.poke(p + 0x73, 1, 5)
+                self.assertFalse(self.midare(*m, full, 5))
+                self.assertEqual((sim.rd(p + R.MIDARE_SLOT, 4), sim.rd(p + 0x1358, 1)), (0, 0xFF))
+                if reset:
+                    sim.poke(p + 0x1358, 4, 0)                  # virada de round: o jogo zera +0x1340..+0x136F
+                sim.poke(p + 0x73, 1, 0)
+                sim.poke(p + 0x1500, 4, 0)
+                got = []
+                for _ in range(3):
+                    sim.r[16] = p
+                    sim.call(rec.code["midare_cmd"], args)
+                    got.append(bool(sim.r[2] & 0xFFFF))
+                self.assertEqual(got, [not reset, False, False])
+
+    def test_haru_shortcut_never_starts_in_the_air(self):
+        for side in (0, 1):
+            for strength in (1, 2):
+                for frame in range(30):             # no alto do pulo a animacao troca e o quadro volta a 0
+                    self.assertEqual(self.haru(side, strength=strength, frame=frame, posture=3), "original")
 
     def test_only_the_air_hadouken_is_held_in_the_front_hand(self):
         for side in (0, 1):

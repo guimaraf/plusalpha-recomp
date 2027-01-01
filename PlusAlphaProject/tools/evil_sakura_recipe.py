@@ -148,7 +148,8 @@ BOX_WORDS = (0x333, 0x334, 0x335, 0x336, AIR_ANIM)
 # caso algum caminho ainda as chame). As poses e os registros delas viram area livre para dados.
 # A 0x316 fica: o executavel a usa em agarroes (estado 0x1C, com o banco de quem agarra).
 # A 0x303 (indice 3) saiu com a troca do chute medio em pe pela 0x202 comum.
-FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334, 0x03: 0x333}
+# A 0x302 (indice 2) saiu com a troca do chute fraco em pe pela 0x201 comum (liberada em 2027-01-01).
+FREED_ANIMS = {0x15: 0x333, 0x2E: 0x336, 0x24: 0x333, 0x25: 0x334, 0x03: 0x333, 0x02: 0x333}
 
 # --- Normais (tabela de ids do ataque em pe/agachado/no ar, lida so pelo handler de ataque) -------
 # (endereco do lado 1, palavra original, palavra nova): dois ids de 16 bits por palavra.
@@ -204,6 +205,9 @@ SHK_SLOT = 0x1368           # registro de comando livre (o motor reinicia 0x1370
 SHK_VOICE = 0x06            # rosnado (tools/evil_sakura_growl.py): fala vazia dela que o plugin preenche (a do Akuma e 0x19)
 SHK_CMD_SRC = 0x80043190    # tabela de comando 63214+P do Akuma (16 bytes: tipo 0, 5 passos, mascara 0x0980)
 SHK_CMD_LEN = 16
+MIDARE_SITE = 0x80044AB8    # jal F_CMD do teste do Midare-Sakura (236 23 + chute, contador +0x1358, id 6)
+MIDARE_SLOT = 0x1478        # contador livre no lutador (o overlay da Sakura e o executavel nao o usam)
+MIDARE_CMD = struct.pack("<10H", 0, 6, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, 0x2000, 0x0640, 0)   # 236236 + chute
 SHK_LEN_SRC = 0x800433F0    # 4 bytes: quadro em que o golpe pula para o fim, por forca
 SHK_LEN_LEN = 4
 SHK_HANDLER = ((0x80046B8C, 0x80046E44),)        # 174 palavras
@@ -982,6 +986,37 @@ air_resume:
     j     HOOK_RESUME
     move  a0, s0
 
+# Midare-Sakura: o comando do disco e 236 23 + chute, e o botao so vale ate 10 quadros depois do ultimo passo; quem
+# termina em frente (236 236) em velocidade normal perdia o golpe. Chamada no lugar da F_CMD do teste original: le os
+# dois comandos em todos os quadros, cada um no seu contador, e vale qualquer um.
+midare_cmd:                         # a0..a3 e o 5o argumento (pilha) como na F_CMD; s0 = lutador
+    addiu sp, sp, -0x20
+    sw    ra, 0x1C(sp)
+    sw    a3, 0x18(sp)
+    lw    v0, 0x30(sp)              # numero do golpe para a CPU
+    nop
+    jal   F_CMD
+    sw    v0, 0x10(sp)
+    sw    v0, 0x14(sp)
+    lw    a3, 0x18(sp)
+    move  a0, s0
+    lui   a2, %hi(MIDARE_CMD)
+    addiu a2, a2, %lo(MIDARE_CMD)
+    jal   F_CMD
+    addiu a1, s0, MIDARE_SLOT
+    lbu   v1, MIDARE_SLOT(s0)       # 0xFF = completo durante a pausa do acerto: o pedido passa para o contador do disco,
+    ori   a0, zero, 0xFF            # que o jogo zera na virada de round (o novo ele nao zera)
+    bne   v1, a0, mi_out
+    lw    v1, 0x14(sp)
+    lw    a0, MIDARE_SLOT(s0)
+    sw    zero, MIDARE_SLOT(s0)
+    sw    a0, 0x1358(s0)
+mi_out:
+    lw    ra, 0x1C(sp)
+    or    v0, v0, v1
+    jr    ra
+    addiu sp, sp, 0x20
+
 # v0 = 1 se ha lugar para uma magia do lado de a0 e a outra magia do lado nao esta ativa.
 can_fire:
     addiu sp, sp, -0x18
@@ -1292,7 +1327,7 @@ LINK_LABELS = {"lp": 0x80044618, "walk": 0x80044624, "crouch_lp": 0x8004468C, "h
                "air_hand": 0x800446E4,
                "crouch_lk": 0x80044700, "haru_cmd": 0x8004470C}
 # Atalho do Haru-Ichiban: 214 + chute (a tabela do Shunpukyaku) durante o Shouoken medio ou forte que ja acertou, antes
-# do ultimo acerto, que joga o adversario para cima. O comando completo (214214 + chute) continua o original.
+# do ultimo acerto, que joga o adversario para cima, e so com ela no chao. O comando completo (214214 + chute) continua o original.
 HARU_ID, SHOUOKEN_ID = 5, 2
 HARU_SLOT = 0x136C              # registro de comando livre
 HARU_BAR = 0x32
@@ -1385,7 +1420,7 @@ haru_cmd:                           # encadeado depois do teste do Shakunetsu; l
     addiu a3, sp, 0x18
     andi  v0, v0, 0xFFFF
     beqz  v0, hc_out
-    lbu   v0, 0x1512(s0)
+    lhu   v0, 0x1512(s0)            # modo 0x13 e, no byte de cima, postura 0: no ar (3) o quadro volta a 0 na descida
     ori   v1, zero, 0x13
     bne   v0, v1, hc_out
     lbu   v0, 0x1517(s0)
@@ -1489,9 +1524,9 @@ CODE_SYMS = ("AIR_ID", "AIR_SLOT", "CMD", "HADOUKEN_TAIL", "HOOK_RESUME", "PROJ_
              "F_INIT_SPRITE", "F_CMD", "F_CAN_SPECIAL", "F_SET_STATE", "F_PROJ_SLOT", "F_SPAWN", "F_SET_ANIM",
              "F_VEL", "F_MOVE", "SHK_ID", "SHK_SLOT", "SHK_CMD", "SHK_PROJ", "SHK_HITS", "SHK_LIFE", "SHK_RADIUS",
              "SHK_SPRITE", "SHK_REC", "BAR_GAIN", "BAR_PLUS", "DECISION_EXIT", "ORIG_STAGE2", "EXPLODE",
-             "F_HIT_CONFIRM", "HARU_TEST")
+             "F_HIT_CONFIRM", "HARU_TEST", "MIDARE_SLOT", "MIDARE_CMD")
 # rotulos do montador que ficam locais (nao entram em `code`)
-LOCAL_LABELS = ("cf_", "pr_", "pm_", "pt_", "to_haru", "sk_", "ss_")
+LOCAL_LABELS = ("mi_", "cf_", "pr_", "pm_", "pt_", "to_haru", "sk_", "ss_")
 
 
 def code_layout(files):
@@ -1519,6 +1554,8 @@ def code_layout(files):
     off += SHK_LEN_LEN
     code["shk_cmd"] = off               # tabela de comando 63214+P
     off += SHK_CMD_LEN
+    code["midare_tab"] = off            # tabela de comando 236236 + chute
+    off += len(MIDARE_CMD)
     code["air_handler"] = off
     off += A_HANDLER_LEN
     code["shk_handler"] = off
@@ -1614,7 +1651,7 @@ class Recipe:
                 "SHK_SPRITE": SHK_RADIUS + 0x2C, "SHK_REC": SHK_REC, "BAR_GAIN": S_BAR_GAIN + d,
                 "BAR_PLUS": BAR_GAIN, "DECISION_EXIT": S_EXIT + d, "ORIG_STAGE2": S_ORIG_STAGE2 + d,
                 "EXPLODE": S_EXPLODE + d, "F_HIT_CONFIRM": F_HIT_CONFIRM,
-                "HARU_TEST": LINK_LABELS["haru_cmd"] + d}
+                "HARU_TEST": LINK_LABELS["haru_cmd"] + d, "MIDARE_SLOT": MIDARE_SLOT, "MIDARE_CMD": c["midare_tab"]}
 
     def copy_handler(self, ranges, patches, dest, symtab):
         """Copia um handler do overlay do Akuma para `dest` (palavras do overlay do Akuma sem ajuste
@@ -1673,7 +1710,7 @@ class Recipe:
         words, labels = asm(AIR_ASM, self.code["air_asm"], self.air_syms())
         for k, w in enumerate(words):
             self.w32(self.code["air_asm"] + 4 * k, w)
-        for name in ("air_block", "shk_block", "can_fire", "proj_release", "shk_disp2", "shk_stage2",
+        for name in ("air_block", "shk_block", "can_fire", "midare_cmd", "proj_release", "shk_disp2", "shk_stage2",
                      "proj_move", "proj_tilt", "w_init", "w_spawn", "w_release"):
             if labels[name] != self.code[name]:
                 raise ValueError(f"rotulo {name} fora do lugar")
@@ -1687,6 +1724,8 @@ class Recipe:
             self.w32(self.code["shk_proj"] + 4 * k, speed)
         self.copy("aku_ovl", SHK_LEN_SRC - OVL_BASE[0], SHK_LEN_LEN, self.code["shk_len"])
         self.copy("aku_ovl", SHK_CMD_SRC - OVL_BASE[0], SHK_CMD_LEN, self.code["shk_cmd"])
+        for k, w in enumerate(struct.unpack("<5I", MIDARE_CMD)):
+            self.w32(self.code["midare_tab"] + 4 * k, w)
         syms = {"A_VEL": self.code["a_vel"], "SHK_LEN": self.code["shk_len"]}
         self.copy_handler(A_HANDLER, A_HANDLER_PATCHES, self.code["air_handler"], syms)
         self.copy_handler(SHK_HANDLER, SHK_HANDLER_PATCHES, self.code["shk_handler"], syms)
@@ -1836,7 +1875,8 @@ class Recipe:
         # ao chao e o estado de acerto (o despachante manda a magia marcada do Shakunetsu para o estagio proprio).
         for addr, name, target in ((S_PROJ_RELEASE, "proj_release", F_VEL), (S_PROJ_MOVE, "proj_move", F_MOVE),
                                    (S_PROJ_INIT, "proj_tilt", F_INIT_SPRITE),
-                                   (S_STAGE2_SITE, "shk_disp2", S_ORIG_STAGE2 + self.d)):
+                                   (S_STAGE2_SITE, "shk_disp2", S_ORIG_STAGE2 + self.d),
+                                   (MIDARE_SITE, "midare_cmd", F_CMD)):
             self.w32(addr + self.d, j_word(self.code[name], link=True), j_word(target, link=True))
         # Normais: ids da tabela de ataque (palavras de dois ids; guarda: palavra original)
         for addr, old, new in NORMAL_WORDS:
@@ -1984,10 +2024,12 @@ def check_air(rec, mem, files, md, need, side):
         need(mem.r32(c["air_proj"] + 8 * k) == speed and mem.r32(c["air_proj"] + 8 * k + 4) == vy & 0xFFFFFFFF,
              f"{tag}: tabela da magia no ar, forca {k}")
     need(mem.read(c["a_vel"], 24) == files["aku_ovl"][A_VEL - OVL_BASE[0]:][:24], f"{tag}: velocidades do Akuma")
+    need(mem.read(c["midare_tab"], len(MIDARE_CMD)) == MIDARE_CMD and mem.read(0x800430B0 + d, 16) == files["sak_ovl"][side][0xB0:0xC0],
+         f"{tag}: comandos do Midare-Sakura")
     tilt = struct.unpack("<3h", mem.read(c["air_tilt"], 6))
     need(tilt == AIR_TILT_EXPECTED, f"{tag}: inclinacao da magia no ar {tilt}")
     for addr, name in ((S_PROJ_RELEASE, "proj_release"), (S_PROJ_MOVE, "proj_move"), (S_PROJ_INIT, "proj_tilt"),
-                       (S_STAGE2_SITE, "shk_disp2")):
+                       (S_STAGE2_SITE, "shk_disp2"), (MIDARE_SITE, "midare_cmd")):
         need(mem.r32(addr + d) == j_word(c[name], link=True), f"{tag}: gancho da magia em 0x{addr:08X}")
 
     # Codigo novo: tudo decodifica; desvios ficam na propria regiao; saltos para o executavel, para
