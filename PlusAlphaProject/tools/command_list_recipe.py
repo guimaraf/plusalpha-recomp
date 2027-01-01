@@ -69,7 +69,7 @@ FIGHTERS = {
         (SUPER, "Shinku-Hado-Ken", "236 236 + P"),
         (SUPER, "Midare-Sakura", "236 236 + K"),
         (SUPER, "Haru-Ichiban", "214 214 + K"),
-        (SUPER, "Shungoku-Satsu", "L P L P 6 L K H P"),
+        (SUPER, "Shungoku-Satsu", "L P L P 6 L K H P lv3"),
     ]),
     "hayate": ("HAYATE", [
         (MOVE, "Kagura-Houzan (Air Throw)", "air 6 + M P or H P"),

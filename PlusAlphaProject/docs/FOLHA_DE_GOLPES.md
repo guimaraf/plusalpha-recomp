@@ -78,7 +78,7 @@ Direções como no teclado numérico, com o lutador olhando para a direita.
 
 - **Cores:** `MOVE` é azul (golpe único), `SPECIAL` é verde e `SUPER` é vermelho. Super que só sai com três barras
   termina com `lv3`, como o Shungoku-Satsu do Akuma na folha original. Confira o gasto no jogo antes de marcar: o Shungoku-Satsu da
-  Sakura e o da Evil Sakura gastam uma barra e não levam o aviso.
+  Sakura gasta uma barra e não leva o aviso; o da Evil Sakura é de nível 3 desde 2027-01-01 e leva.
 - **Guard Break não entra**, como nas folhas originais.
 - Para ver como uma folha original escreve um comando, olhe no jogo ou leia os 11 ícones da linha. `movelist` (`tools/model_view/moves.py`)
   lê só os 7 primeiros, e comandos longos, como o Shungoku-Satsu, saem cortados.

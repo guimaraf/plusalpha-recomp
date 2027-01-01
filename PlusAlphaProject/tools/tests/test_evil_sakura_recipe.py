@@ -331,6 +331,31 @@ class Behavior(unittest.TestCase):
                 for frame in range(30):             # no alto do pulo a animacao troca e o quadro volta a 0
                     self.assertEqual(self.haru(side, strength=strength, frame=frame, posture=3), "original")
 
+    def test_secret_costs_three_bars_and_takes_sixty_percent(self):
+        for side in (0, 1):
+            rec, sim = self.machine(side)
+            p, opp, d = self.PLAYER, self.OPP, rec.d
+            zeroed, damage = [], []
+            sim.hooks[R.F_ZERO_VEL] = lambda s: (zeroed.append(s.r[4]), END)[1]                # noqa: B023
+            sim.poke(p + 0x68, 4, opp)
+            for bar, mode, life, left in ((0x96, 4, 200, 50), (0x96, 5, 200, 0x96), (0x96, 4, 0xFF, 0x96)):
+                sim.poke(p + 0x1515, 1, bar)
+                sim.poke(0x801D39B9, 1, mode)
+                sim.poke(opp + 0x1514, 1, life)
+                sim.r[16] = p
+                sim.call(R.SECRET_CODE + d, (p,))
+                self.assertEqual(sim.rd(p + 0x1515, 1), left)       # o clarao debita as outras 50, com as mesmas condicoes
+            self.assertEqual(zeroed, [p] * 3)
+            sim.hooks[R.F_DAMAGE] = lambda s: (damage.append((s.r[4], s.r[29])), s.r[31])[1]   # noqa: B023
+            sim.r[17], sim.r[29] = opp, 0x801FF000
+            sim.call(rec_hit2 := 0x800469EC + d, (opp,))
+            self.assertEqual([a for a, _sp in damage], [opp, opp])
+            self.assertEqual(damage[1][1], 0x801FF000)
+            self.assertEqual(sim.rd(0x800473A4 + d, 4), R.j_word(rec_hit2, link=True))
+            self.assertEqual(sim.rd(0x80044B94 + d, 4) & 0xFFFF, 150)
+        sec6 = R.u32(self.files["sak_pac"], R.PAC_W_REC)
+        self.assertEqual(self.files["sak_pac"][sec6 + R.REC_OFF + R.REC_SIZE * R.SECRET_REC + 1], R.SECRET_LEVEL_OLD)
+
     def test_only_the_air_hadouken_is_held_in_the_front_hand(self):
         for side in (0, 1):
             rec, sim = self.machine(side)

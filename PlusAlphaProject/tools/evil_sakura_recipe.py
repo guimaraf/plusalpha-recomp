@@ -719,6 +719,11 @@ def box_plan(files):
         raise ValueError("entrada do Shakunetsu do Akuma mudou")
     add("shk entrada", "aku_pac", a7 + a_tab[SHK_ENTRY_SRC], e_len, s7 + s_tab[SHK_ENTRY_HOME],
         fix=((0, SHK_REC), (3, SHK_ATK), (9, SHK_BODY)))
+    # Shungoku-Satsu de nivel 3: so o nivel de dano do registro da cena (o dano fixo, sem reducao, ja era assim)
+    rec = s6 + REC_OFF + REC_SIZE * SECRET_REC
+    if sak[rec + 1] != SECRET_LEVEL_OLD or sak[rec + 12] != 0x44:
+        raise ValueError("registro de dano do Shungoku-Satsu mudou")
+    add("secreto dano", "sak_pac", rec, 4, rec, fix=((1, SECRET_LEVEL),))
     # Chute fraco em pe (0x201): a entrada da 0x302 (que a Evil Sakura deixou de tocar) com a janela da 0x201;
     # a palavra da 0x201 (0 na Sakura) passa a apontar para ela.
     lk_off = s_tab[NORMAL_LK_HOME]
@@ -1436,6 +1441,82 @@ hc_out:
 """
 
 
+# --- Shungoku-Satsu de nivel 3 (2027-01-01) ---------------------------------------------------------------------
+# O especial secreto (id 7, handler 0x800466E8) era de uma barra: correndo (0x323, 0x32C, 0x32D), 55 de 200 de vida. Na
+# Evil Sakura ele custa tres barras, tira 120 (60%) e ela desliza como no teleporte e no nivel 3 do Akuma: 0x330 na
+# partida, a 0x331 no avanco e 0x332 no fim. Tudo dentro do handler original; o espaco livre nao muda.
+#   avanco: 40 por quadro, constante (o do Akuma e o do Evil Ryu e 20; a corrida antiga, 32), e freia so na parada. A
+#   velocidade foi escolhida pelo usuario: a 64 nao dava tempo de reagir. Quem acabou de levar um golpe (o chute fraco do
+#   proprio comando) so pode ser agarrado quando se solta, ate 20 quadros depois: com 14 quadros de avanco o golpe errava.
+#   O id continua 0x32C, que tem a caixa de agarrao (quadros 0..27); so o registro da animacao passa a ser o da 0x331.
+#   A propria 0x331 segue sem caixas: o teleporte nao pode agarrar.
+SECRET_ID = 7
+SECRET_RUN = 0x2C               # indice da 0x32C, que so o secreto toca
+SECRET_SPEED, SECRET_TICKS = 0x280, 0x1A    # eram 0x200 (32 por quadro) e 0x19: 27 quadros de 40 = 1080, antes 26 de 32 = 832
+SECRET_BRAKE = 0x40             # freio na parada, por quadro (era 0x20): comeca na velocidade do avanco
+SECRET_BOX = 0x1C               # quadros da caixa de agarrao do avanco
+SECRET_REC, SECRET_LEVEL = 50, 0x1E         # registro de dano da cena; nivel 0x1E = 60 fixo (era 0x0B), aplicado duas vezes
+SECRET_LEVEL_OLD = 0x0B
+SECRET_CODE, SECRET_CODE_END = 0x800469B0, 0x80046A0C   # poeira e fala do fim da corrida: a 0x332 acaba antes
+F_ZERO_VEL, F_DAMAGE = 0x80159F18, 0x8015C054
+# (endereco, palavra original, palavra nova ou rotulo de SECRET_ASM chamado por jal)
+SECRET_WORDS = ((0x80044B94, 0x2C420032, 0x2C420096),           # decisao: tres barras
+                (0x80046718, 0x08011A6C, 0x08011A83),           # estado 3 comeca depois do trecho reaproveitado
+                (0x8004672C, 0x08011A6C, 0x08011A83),
+                (0x800467B8, 0x34050323, 0x34050330),           # partida
+                (0x8004683C, 0x0C0567C6, "pay3"),               # no clarao, que debita as outras 50
+                (0x800468CC, 0x34020200, 0x34020000 | SECRET_SPEED),
+                (0x80046978, 0x34020200, 0x34020000 | SECRET_SPEED),
+                (0x80046980, 0x2402FFE0, addiu(2, 0, -SECRET_BRAKE & 0xFFFF)),
+                (0x80046948, 0x28420019, 0x28420000 | SECRET_TICKS),
+                (0x8004695C, 0x3405032D, 0x34050332),           # fim
+                (0x800473A4, 0x0C057015, "hit2"))               # dano da cena
+SECRET_ASM = """
+pay3:                               # a0 = lutadora: mais 100 de barra, com as condicoes do Akuma (0x80047F8C)
+    lui   v1, 0x801D
+    lbu   v1, 0x39B9(v1)
+    ori   v0, zero, 5
+    beq   v1, v0, py_out
+    lw    v1, 0x68(a0)
+    ori   v0, zero, 0xFF
+    lbu   v1, 0x1514(v1)
+    nop
+    beq   v1, v0, py_out
+    lbu   v0, 0x1515(a0)
+    nop
+    addiu v0, v0, 0x9C
+    sb    v0, 0x1515(a0)
+py_out:
+    j     F_ZERO_VEL
+    nop
+hit2:                               # s1 = a0 = adversario: o mesmo dano duas vezes
+    addiu sp, sp, -0x18
+    sw    ra, 0x10(sp)
+    jal   F_DAMAGE
+    nop
+    lw    ra, 0x10(sp)
+    move  a0, s1
+    j     F_DAMAGE
+    addiu sp, sp, 0x18
+"""
+
+
+def secret_words(side):
+    """[(endereco do lado, palavra original, palavra nova)] do Shungoku-Satsu de nivel 3."""
+    d = SIDE_DELTA * side
+    words, labels = asm(SECRET_ASM, SECRET_CODE + d, {"F_ZERO_VEL": F_ZERO_VEL, "F_DAMAGE": F_DAMAGE})
+    if len(words) != (SECRET_CODE_END - SECRET_CODE) // 4:
+        raise ValueError("Shungoku-Satsu: tamanho diferente do trecho reaproveitado")
+    out = []
+    for addr, old, new in SECRET_WORDS:
+        if isinstance(new, str):
+            new = j_word(labels[new], link=True)
+        elif old >> 26 == 2:                    # saltos dentro do overlay: do lado 2 somam a diferenca
+            old, new = old + d // 4, new + d // 4
+        out.append((addr + d, old, new))
+    return out, [(SECRET_CODE + d + 4 * k, w) for k, w in enumerate(words)]
+
+
 def link_words(side, resume):
     """As 81 palavras dos tres handlers de golpe fraco de um lado, com a rotina comum e o atalho do Haru-Ichiban.
     `resume`: para onde o teste do atalho volta (air_resume)."""
@@ -1894,6 +1975,15 @@ class Recipe:
                 old = u32(sak, addr - OVL_BASE[0] + 4 * k)
                 if new != old:
                     self.w32(addr + self.d + 4 * k, new, old)
+        # Shungoku-Satsu de nivel 3: palavras do handler, rotinas no trecho reaproveitado, avanco com a 0x331 e dano
+        words, code = secret_words(self.side)
+        for addr, old, new in words:
+            if u32(sak, addr - self.d - OVL_BASE[0]) != old:
+                raise ValueError(f"Sakura: palavra inesperada do Shungoku-Satsu em 0x{addr:08X}")
+            self.w32(addr, new, old)
+        for addr, new in code:
+            self.w32(addr, new, u32(sak, addr - self.d - OVL_BASE[0]))
+        self.w32(self.bank + SECRET_RUN * 4, rel(self.g(G_RECS) + R_REC[1][0]), bank_offsets(sak_pac)[SECRET_RUN])
         # Magia do ar na palma da mao da frente enquanto ela segura
         self.w32(S_HAND_SITE + self.d, j_word(LINK_LABELS["air_hand"] + self.d, link=True), addiu(V0, REGS["s0"], HAND_BACK))
         # Vida do Akuma: a tabela de reducao de dano dele no lugar da da Sakura (guarda: palavra da Sakura)
@@ -2174,6 +2264,22 @@ def check_extra(rec, mem, stock, files, md, need, side):
          f"{tag}: handlers dos golpes fracos")
     need(all(mem.r32(a + d) == stock.r32(a + d) for a in (LINK_CODE - 4, LINK_CODE_END, CHAIN_ROWS - 4, CHAIN_ROWS + 5 * CHAIN_LEN)),
          f"{tag}: vizinhos dos handlers dos golpes fracos")
+    # Shungoku-Satsu de nivel 3: cada palavra, as rotinas, a caixa de agarrao do avanco e o dano; o resto do handler fica
+    words, code = secret_words(side)
+    want_w = {a: n for a, _o, n in words} | dict(code)
+    need(all(stock.r32(a) == o for a, o, _n in words), f"{tag}: palavras originais do Shungoku-Satsu")
+    for a in (*range(0x80044B3C + d, 0x80044BD8 + d, 4), *range(0x800466E8 + d, 0x80046A5C + d, 4), *range(0x80047250 + d, 0x80047664 + d, 4)):
+        poses = (PATCH_FLASH + d, PATCH_FINAL + d)
+        need(mem.r32(a) == want_w.get(a, stock.r32(a)) or a in poses, f"{tag}: Shungoku-Satsu em 0x{a:08X}")
+    sec6, sec7 = pac + u32(sak, PAC_W_REC), pac + u32(sak, PAC_W_BOX)
+    e_off = mem.r32(sec7 + 0x32C * 4)
+    need(e_off == stock.r32(sec7 + 0x32C * 4) and mem.read(sec7 + e_off, 19) == stock.read(sec7 + e_off, 19)
+         and mem.read(sec7 + e_off + 13, 3) == bytes((0, SECRET_BOX, 1)) and SECRET_TICKS + 1 < SECRET_BOX, f"{tag}: caixa de agarrao do avanco")
+    need(all(mem.r32(sec7 + i * 4) == 0 for i in S_ANIMS), f"{tag}: o teleporte nao pode ter caixas")
+    rec50 = mem.read(sec6 + REC_OFF + REC_SIZE * SECRET_REC, REC_SIZE)
+    was50 = stock.read(sec6 + REC_OFF + REC_SIZE * SECRET_REC, REC_SIZE)
+    need(rec50 == was50[:1] + bytes((SECRET_LEVEL,)) + was50[2:], f"{tag}: registro de dano do Shungoku-Satsu")
+    need(files["exe"][0x800 + 0x801B53D2 - EXE_BASE + 34 * SECRET_LEVEL:][:32] == bytes((60,)) * 32, f"{tag}: nivel de dano 0x{SECRET_LEVEL:X} nao e 60 fixo")
     # mao da magia: a chamada, o atraso de desvio original (lui at) e a leitura da segunda mao
     need(mem.r32(S_HAND_SITE + d) == j_word(LINK_LABELS["air_hand"] + d, link=True)
          and stock.r32(S_HAND_SITE + d) == addiu(V0, REGS["s0"], HAND_BACK) and mem.r32(S_HAND_SITE + d + 4) == lui(AT, 0x1F80)
@@ -2364,6 +2470,8 @@ def check(files):
             if i in FREED_ANIMS:
                 k = [a["id"] for a in layout].index(FREED_ANIMS[i])
                 need(mem.r32(bank + 4 * i) == mem.r32(bank + 4 * layout[k]["slot"]), f"lado {side + 1}: indice liberado 0x{i:X}")
+            elif i == SECRET_RUN:                       # o avanco do Shungoku-Satsu toca a 0x331
+                need(anim(mem, i) == anim(mem, S_ANIM_COUNT + 1) and anim(stock, i)[0] != anim(mem, i)[0], f"lado {side + 1}: avanco do Shungoku-Satsu")
             elif i in {r[0] for r in REPLACED_ANIMS}:
                 pass                                    # trocado: conferido com as animacoes novas, mais abaixo
             else:

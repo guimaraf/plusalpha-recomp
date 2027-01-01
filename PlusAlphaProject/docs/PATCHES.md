@@ -344,6 +344,8 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 
 O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas pouco úteis, e personagens com poucos recursos. Mude um golpe por vez e deixe o resto como está.
 
+**Registrado para depois (2027-01-01, não fazer sem pedido):** dar ao Shungoku-Satsu de nível 3 do Akuma e do Evil Ryu a velocidade do da Evil Sakura, 40 por quadro, constante. Hoje os dois usam 20 (`ori v0,zero,0x140` em `0x80047F30` no `PL10_1.OVL` e em `0x80047800` no `PL0C_1.OVL`), por 41 quadros. O motivo do usuário: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e hoje quase ninguém o usa. As medidas e os cuidados estão em [EVIL_SAKURA.md](EVIL_SAKURA.md).
+
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
 2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.
 3. Registre um plugin próprio (`explusalpha.patch.<lutador>`): `EX2_FIGHTER` em `ex2_fighters.c`, ou `character_patches.c` para ajuste sem o disco do EX2.

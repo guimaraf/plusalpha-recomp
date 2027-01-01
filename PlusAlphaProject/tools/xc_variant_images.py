@@ -96,7 +96,8 @@ EXTRA_ENTRIES = {"SAGAT": (0x80045158, 0x80045A7C, 0x8004823C, 0x80048280, 0x800
                  # links da Evil Sakura (evil_sakura_recipe.py, LINK_LABELS e HARU_START): rotinas novas em cima dos handlers
                  # de estoque, alcancadas so por `j`, os tres handlers que saltam para elas, o fim do teste do Haru-Ichiban e
                  # o fim comum da decisao, para onde ele salta; e o fim do teste do Hadouken, para onde o do ar salta
-                 "EVIL_SAKURA": (0x80044618, 0x80044624, 0x8004468C, 0x80044698, 0x800446E4, 0x80044700, 0x8004470C, 0x80044A84, 0x80044D6C, 0x80044ECC),
+                 "EVIL_SAKURA": (0x80044618, 0x80044624, 0x8004468C, 0x80044698, 0x800446E4, 0x80044700, 0x8004470C, 0x80044A84, 0x80044D6C, 0x80044ECC,
+                                 0x800469B0, 0x800469EC),      # Shungoku-Satsu de nivel 3 (SECRET_ASM): pay3 e hit2
                  # fim comum dos passos do Grand Slam Crasher: cada passo e uma raiz (tabela de estados) e chega la por desvio
                  "CJACK": (0x8004B0AC,)}
 REASON_RUNTIME = "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder"

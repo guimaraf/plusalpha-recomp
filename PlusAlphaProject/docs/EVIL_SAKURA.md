@@ -17,7 +17,8 @@ A Evil Sakura tem:
 - **soco fraco em pé ligando em chute fraco em pé** (2026-12-27), que por sua vez liga em Shouoken ou no Shinku-Hadouken. O Shunpukyaku e o Hadouken saem, mas dá para defender. A Sakura normal não tem esse combo;
 - **Shouoken médio ou forte ligando em Haru-Ichiban com `214 + chute`** (2026-12-27), do primeiro acerto até antes do último e só com ela no chão; o comando completo continua valendo. Como foi feito e medido: [LINKS.md](LINKS.md);
 - **Midare-Sakura com `236 236 + chute`** (2027-01-01); o `236 23 + chute` da Sakura normal continua valendo;
-- o **fim do especial secreto** (Shungoku-Satsu, `LP LP 6 LK HP`; gasta uma barra) com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
+- **Shungoku-Satsu de nível 3** (2027-01-01; `LP LP 6 LK HP`): gasta as três barras, tira 60% da vida, e ela desliza até o adversário em vez de correr. Não existe mais a versão de uma barra;
+- o **fim do Shungoku-Satsu** com a animação do Evil Ryu: no flash ela fica de braços cruzados, de costas para a câmera, e depois faz a pose final do Evil Ryu;
 - **vitória do round** com a pose da Kairi (reverência e braço erguido);
 - **vitória da luta** com a pose do Evil Ryu (braços cruzados, de costas).
 
@@ -209,6 +210,22 @@ Transplante do Shakunetsu do Akuma (overlay `PL10`) como **golpe especial**, id 
 | registro da `0x304` (Blair) | `0x8004E3E0` |
 
 - **Espaço (2027-01-01):** o código vai até `+0x2598` dos `+0x3800` da janela (`check`). Sobram 3.124 bytes em 10 trechos, para dados. Para código só há 32 bytes contíguos na janela, mas 4,7 KB dela estão com poses que podem mudar de lugar. Há ainda uma área não usada, do começo da seção 9 do PAC até o fim da janela do lado (`0x38E38..0x3E200`, 21.448 bytes): a textura da terceira roupa, sem uso depois que vai para a memória de vídeo. Conferido no jogo, nos dois lados: bytes trocados nela ficam intactos durante a luta, no nocaute e no segundo round, e a terceira roupa não muda. Falta só gravar depois do envio da textura, como em [PATCHES.md](PATCHES.md) (Ryu e C. Jack). O fim do arquivo do overlay (`0x8004AC74..0x8004B000`, 908 bytes de preenchimento de setor zerado e sem referências) passou a receber dados (poses), nunca código: `ES_OVL_TAIL` no plugin.
+- **Shungoku-Satsu de nível 3 (2027-01-01, `SECRET_*` na ferramenta):** tudo dentro do handler original (id 7, `0x800466E8`), sem usar o espaço livre.
+  - **Barra:** a decisão exige 150 (`0x80044B94`). O clarão debita 50, como em todo super; `pay3` debita mais 100 no mesmo quadro, com as condições do Akuma.
+  - **Animação:** `0x330` na partida (6 quadros, eram 11), `0x331` no avanço e `0x332` no fim (15, eram 28), a mesma sequência do nível 3 do Akuma. O avanço conserva o id `0x32C`, que tem a caixa de agarrão; só o índice dele no banco aponta para o registro da `0x331`. A `0x331` continua sem caixas, senão o teleporte agarraria.
+  - **Velocidade:** 40 por quadro, constante, durante 27 quadros (1.080 no total), e freia só na parada, 4 por quadro. É o dobro do Akuma e do Evil Ryu (20, por 41 quadros) e 25% mais que a corrida antiga (32, por 26). O usuário recusou 64 por quadro: de perto não dava tempo de reagir.
+  - **Por que 27 quadros:** quem acabou de levar um golpe só pode ser agarrado quando se solta dele, e o soco e o chute do próprio comando costumam acertar de perto. Uma versão com 14 quadros errava e perdia as três barras; o pior caso medido agarra no 20º quadro. A caixa de agarrão da `0x32C` vai até o 28º.
+  - **Dano:** 120 de 200. O registro 50 passou ao nível `0x1E`, que vale 60 fixos, e `hit2` o aplica duas vezes. Não sofre redução de combo; a opção de dano do jogo continua valendo.
+  - **Lugar das rotinas:** `0x800469B0..0x80046A0C`, a poeira e a fala do fim da corrida, que a `0x332` mais curta não alcança.
+  - **Medido contra o Ken** (distância na hora do comando, que já anda para a frente):
+
+    | Distância | Antes: agarra no quadro | Agora | Adversário segurando para cima desde o clarão |
+    |---:|---:|---:|---|
+    | 500 | 70 | 64 | é agarrado |
+    | 700 | 71 | cerca de 70 | escapa |
+    | 900 | não medido | 75 | escapa |
+
+    O clarão termina perto do quadro 58. Defender, em pé ou abaixado, não evita. Varredura com 2, 3 e 4 quadros por botão, de 120 a 700 de distância: agarrou em 15 de 15 no lado 1. No lado 2, só a versão anterior (64 por quadro, 31 quadros) foi medida: 11 de 11. Não é combo garantido: quem levou o chute e segura para cima pode pular ao se soltar.
 - **Midare-Sakura (2027-01-01):** o comando do disco (`0x800430B0`) termina em baixo-frente, e o botão só vale até 10 quadros depois do último passo. Quem terminava em frente em velocidade normal (5 quadros por direção) recebia um chute. O teste original chama `midare_cmd` no lugar da `F_CMD` (`0x80044AB8`): ela lê o comando do disco e uma tabela `236236 + chute` no contador livre `+0x1478`, e vale qualquer um. Um comando completado na pausa do acerto fica pendente (`0xFF`) no contador do disco, e não no novo: o jogo zera `+0x1340..+0x136F` na virada de round, mas não o `+0x1478`. Nível, custo e efeito não mudam.
 
 ### Garantias do plugin
