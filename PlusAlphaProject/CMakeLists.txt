@@ -226,5 +226,5 @@ add_custom_command(TARGET psx-runtime POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/game.toml" "$<TARGET_FILE_DIR:psx-runtime>/game.toml"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/../gameFiles/img/sfexp.png" "$<TARGET_FILE_DIR:psx-runtime>/assets/sfexp.png"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../gameFiles/img/sfexp.png" "$<TARGET_FILE_DIR:psx-runtime>/assets/bezel.png"
 )

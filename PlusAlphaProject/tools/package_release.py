@@ -131,7 +131,7 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
     objdump, strip = ucrt / 'objdump.exe', ucrt / 'strip.exe'
     launcher_profile = project / 'recomplauncher.json'
     required = [launcher_profile, binary, build / 'exPlusAlpha.execution.json', build / 'game.toml',
-                build / 'assets' / 'sfexp.png', objdump, strip,
+                build / 'assets' / 'bezel.png', objdump, strip,
                 build / 'psx_mod_catalog_psx-runtime.txt',
                 build / 'psx_mod_catalog_psx-runtime.excluded.txt']
     for path in required:
@@ -204,6 +204,7 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
         '  config  settings, buttons, mods and online account\n'
         '  saves   memory cards, save states and play time\n'
         '  logs    reports to send when something goes wrong\n'
+        'To change the bezel, replace assets/bezel.png.\n'
         'To update later, copy bios, config, ex1, ex2 and saves to the new\n'
         'version. Files from older versions are moved into these folders the\n'
         'first time the game runs.\n'

@@ -90,7 +90,7 @@ class ReleaseArchiveTests(unittest.TestCase):
             (build / 'psx_mod_catalog_psx-runtime.txt').write_text('fixture.mod\n')
             (build / 'psx_mod_catalog_psx-runtime.excluded.txt').write_text('')
             (build / 'assets').mkdir()
-            (build / 'assets' / 'sfexp.png').write_text('fixture')
+            (build / 'assets' / 'bezel.png').write_text('fixture')
             (build / 'mods' / 'bundled' / 'fixture.mod').mkdir(parents=True)
             for name in ('objdump.exe', 'strip.exe'):
                 (ucrt / name).touch()

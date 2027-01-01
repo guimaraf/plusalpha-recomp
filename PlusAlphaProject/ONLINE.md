@@ -444,8 +444,8 @@ antes dos testes do usuário.
 - Dois jogadores digitais, nome do jogo, ícone e configuração de baixa latência
   permanecem declarados no projeto.
 - O launcher é agora o `recomp-ui`; o menu de configurações também é o oficial.
-- `assets/sfexp.png` continua sendo copiado. Para bezel, use Mods → Bezel Artwork e
-  selecione essa imagem. O bezel oficial usa OpenGL; o botão `show_bezel` do
+- Mods → Bezel Artwork usa `assets/bezel.png` (copiado de `gameFiles/img/sfexp.png`)
+  sem pedir nada. Para trocar, substitua esse arquivo ou selecione outro. O bezel oficial usa OpenGL; o botão `show_bezel` do
   RmlUi antigo e os seus caminhos Software/Vulkan não foram portados.
 - A leitura de FPS é a do framework (`PSX_FPS_TELEMETRY=1` e hotkey do runtime).
   O botão persistente `Show FPS` do launcher antigo não integra a nova UI.
