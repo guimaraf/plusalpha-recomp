@@ -63,7 +63,6 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 ## Ideias registradas, ainda sem fazer
 
 - Dar ao secreto de nível 3 do Kairi X2 a mesma velocidade dos outros.
-- Mais um golpe para a Evil Sakura: o espaço já foi medido ([EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md)).
 
 ## Onde está cada mudança
 
@@ -73,4 +72,4 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 | Pasta limpa e moldura | `19e9c82`, `3e6e6b6` | [PLAYER_FILES.md](../psxrecomp/docs/PLAYER_FILES.md) |
 | Evil Sakura: Haru-Ichiban e Midare-Sakura | `23d46b5` | [LINKS.md](../PlusAlphaProject/docs/LINKS.md), [EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md) |
 | Evil Sakura: Shungoku-Satsu de nível 3 | `e1b9939` | [EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md) |
-| Akuma, Shin Akuma e Evil Ryu | commit "double the speed of Akuma's and Evil Ryu's level 3" | [PATCHES.md](../PlusAlphaProject/docs/PATCHES.md) |
+| Akuma, Shin Akuma e Evil Ryu | `b26c916` | [PATCHES.md](../PlusAlphaProject/docs/PATCHES.md) |
