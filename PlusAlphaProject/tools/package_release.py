@@ -185,8 +185,12 @@ def package(build, output, ucrt, archive=None, overlay_source='aot'):
                 shutil.copy2(path, target)
     (output / 'README.txt').write_text(
         'Ex Plus Alpha - Windows x64\n\n'
-        'Run exPlusAlpha.exe and select your own supported game disc image and\n'
-        'SCPH1001.BIN BIOS in the launcher. These files are not included.\n'
+        'Run exPlusAlpha.exe. The first time, the launcher asks for your own\n'
+        'SCPH1001.BIN BIOS and game disc images. Select each one once: they are\n'
+        'copied to the bios, ex1 and ex2 folders here. Street Fighter EX2 Plus\n'
+        'is optional. None of these files are included.\n'
+        'To update later, copy bios, ex1, ex2 and saves to the new version.\n'
+        'The installed discs need about 1 GB of free space.\n'
         'MSYS2, Python, CMake and compilers are not required to play.\n'
         'Extract to a writable folder; settings and saves are created locally.\n'
         'The package includes the launcher, online lobby and rollback.\n', encoding='utf-8')

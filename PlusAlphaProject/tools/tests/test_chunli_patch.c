@@ -25,10 +25,14 @@ void psx_mod_counter_add(const char* n, uint32_t v) {
                                          "patch.chunli_build_failed", "patch.chunli_list"};
     for (int i = 0; i < 5; ++i) if (!strcmp(n, names[i])) counts[i] += (int)v;
 }
-int psx_mod_current_resource_bytes(const char* id, const uint8_t** bytes, uint64_t* size) {
-    *bytes = disc;
-    *size = disc_size;
-    return disc && !strcmp(id, "ex2-disc");
+int psx_mod_current_resource_file(const char* id, const char* path, const uint8_t** bytes, uint64_t* size) {
+    const Ex2Disc d = {disc, disc_size, NULL};
+    uint32_t n = 0;
+    if (!disc || strcmp(id, "ex2-disc")) return 0;
+    if (!strcmp(path, "SYSTEM.CNF")) { *bytes = disc; *size = 1; return 1; }   /* every real disc has it */
+    if (!ex2_find_file(&d, path, bytes, &n)) return 0;
+    *size = n;
+    return 1;
 }
 int psx_mod_register_activation_plugin(const char* id, PSXModActivationCallback f) { (void)id; (void)f; return 1; }
 int psx_mod_register_instruction_plugin(const char* id, uint32_t a, uint32_t w, PSXModFunctionEntryCallback f) {

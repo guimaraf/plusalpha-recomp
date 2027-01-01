@@ -100,6 +100,7 @@ static int iso_lookup(const Ex2Disc* d, uint32_t lba, uint32_t size, const char*
 }
 
 int ex2_find_file(const Ex2Disc* d, const char* path, const uint8_t** data, uint32_t* size) {
+    if (d->file) return d->file(path, data, size);
     if (!d->bytes || d->size < 17u * SECTOR) return 0;
     const uint8_t* pvd = d->bytes + 16u * SECTOR;
     if (pvd[0] != 1 || memcmp(pvd + 1, "CD001", 5) != 0) return 0;

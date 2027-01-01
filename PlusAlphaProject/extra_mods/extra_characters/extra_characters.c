@@ -36,6 +36,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "extra_characters.h"
+#include "ex2/ex2_disc.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -43,7 +44,6 @@
 #define ES_MODE_ADDR     0x801DC9D0u /* game mode byte: 1 = Versus */
 #define ES_MODE_VERSUS   1u
 #define ES_SAKURA        0x19u
-#define XC_EX2_RESOURCE  "ex2-disc"
 #define ES_CELL          0x801DC9D1u /* + side: select-screen cell under the cursor */
 #define ES_CELL_RANDOM   0x17u
 #define ES_HOVER_ID      0x801D39C8u /* + side: fighter id under the cursor */
@@ -76,11 +76,7 @@ static int es_versus(void) {
 }
 
 int xc_ex2_disc(Ex2Disc* disc) {
-    const uint8_t* bytes = NULL;
-    uint64_t size = 0;
-    if (!psx_mod_current_resource_bytes(XC_EX2_RESOURCE, &bytes, &size) || !bytes) return 0;
-    if (disc) { disc->bytes = bytes; disc->size = size; }
-    return 1;
+    return ex2_disc_open(disc);
 }
 
 /* The variant a cell's fighter id offers (all but Evil Sakura only with the EX2 disc). */

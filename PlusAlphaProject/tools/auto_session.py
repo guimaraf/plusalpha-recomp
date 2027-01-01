@@ -624,7 +624,9 @@ class Session:
             raise FileNotFoundError(f"build incompleto em {self.build_dir}")
         memcard = self.evidence / "memcard"
         memcard.mkdir(parents=True, exist_ok=True)
-        disc = PROJECT_ROOT / "disc-a" / "Street Fighter EX Plus Alpha (USA).cue"
+        disc = self.build_dir / "ex1" / "disc.map"  # disco instalado nesta build, como o jogador usa
+        if not disc.is_file():
+            disc = PROJECT_ROOT / "disc-a" / "Street Fighter EX Plus Alpha (USA).cue"
         bios = REPO_ROOT / "gameFiles" / "bios" / "SCPH1001.BIN"  # somente leitura
         cmd = build_game_command(exe, game_toml, memcard, self.port,
                                  disc if disc.is_file() else None,

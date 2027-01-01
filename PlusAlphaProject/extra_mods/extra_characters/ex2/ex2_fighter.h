@@ -2,8 +2,8 @@
  * tools/model_view2/ex2_to_alpha.py, which documents the format decisions).
  *
  * The donor disc is the player's own Street Fighter EX2 Plus, handed over by
- * the mod framework as verified canonical 2048-byte sectors. Nothing from it
- * is stored in the port. */
+ * the mod framework as verified files (installed disc) or verified canonical
+ * 2048-byte sectors (disc image). Nothing from it is stored in the port. */
 #pragma once
 
 #include <stdint.h>
@@ -11,6 +11,8 @@
 typedef struct Ex2Disc {
     const uint8_t* bytes;   /* canonical sectors: sector n at n * 2048 */
     uint64_t size;
+    /* When set, files come from here and bytes/size are unused. */
+    int (*file)(const char* path, const uint8_t** data, uint32_t* size);
 } Ex2Disc;
 
 typedef struct Ex2Slot {

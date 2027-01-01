@@ -3,6 +3,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "ex2_patch.h"
+#include "../extra_characters/ex2/ex2_disc.h"
 
 #include <string.h>
 
@@ -59,7 +60,7 @@ static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
     uint32_t rooms[EX2_MOVE_ROOMS][2], room_bytes = 0;
     if (s->move.data) return 1;
     if (s->failed) return 0;
-    if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) {
+    if (!ex2_disc_open(&disc)) {
         psx_mod_counter_add(p->count.no_disc, 1);
         return 0;
     }
@@ -107,7 +108,7 @@ void ex2_patch_sheet(const Ex2Patch* p, uint32_t side) {
     uint32_t crc = 0xFFFFFFFFu;
     if (side >= 2 || !p->nsheet || p->nsheet > 4 || psx_mod_read_byte(CP_MODE) != 1u ||
         psx_mod_read_byte(CP_FIGHTER + side * CP_FIGHTER_STEP + 2u) != p->fighter) return;
-    if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) return;
+    if (!ex2_disc_open(&disc)) return;
     for (uint32_t i = 0; i < p->nsheet; ++i) {
         const Ex2PatchCopy* c = &p->sheet[i];
         uint32_t size = 0;

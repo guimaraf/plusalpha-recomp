@@ -203,7 +203,7 @@ Os arquivos de um lutador novo ficam numa pasta própria em `PlusAlphaProject/ex
 
 ### Disco do EX2 como mídia doadora
 
-O manifesto (formato 8) declara o recurso `ex2-disc` com `format = "psx-disc"`, tamanho `389332992` e o SHA-256 do conteúdo canônico (setores de 2048 bytes da faixa de dados): `98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5`. O jogador aponta o próprio disco no launcher; o motor confere tamanho e hash antes de ativar. O plugin lê os bytes com `psx_mod_current_resource_bytes`. Sem o disco, o Ryu não oferece variante e a Evil Sakura continua funcionando. Nenhum byte do EX2 vai para o repositório.
+O manifesto (formato 8) declara o recurso `ex2-disc` com `format = "psx-disc"`, tamanho `389332992` e o SHA-256 do conteúdo canônico (setores de 2048 bytes da faixa de dados): `98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5`. Com `installed = "ex2"`, o disco vem da pasta `ex2` que o jogador instala uma única vez pelo launcher (`psxrecomp/docs/DISC_INSTALL.md`); o motor confere a identidade antes de ativar. O plugin abre o disco com `ex2_disc_open` (`ex2/ex2_disc.h`) e lê cada arquivo com `ex2_find_file`. Sem o disco, o Ryu não oferece variante e a Evil Sakura continua funcionando. Nenhum byte do EX2 vai para o repositório.
 
 ### Conversão (o que foi preciso adaptar)
 

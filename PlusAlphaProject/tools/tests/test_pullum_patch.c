@@ -18,7 +18,7 @@ void psx_mod_write_half(uint32_t a, uint16_t v) { memcpy(ram + (a & 0x1FFFFF), &
 void psx_mod_write_word(uint32_t a, uint32_t v) { memcpy(ram + (a & 0x1FFFFF), &v, 4); }
 void psx_mod_write_code_word(uint32_t a, uint32_t v) { psx_mod_write_word(a, v); }
 int psx_mod_host_write_ram(uint32_t a, const void* p, uint32_t n) { memcpy(ram + (a & 0x1FFFFF), p, n); return 1; }
-int psx_mod_current_resource_bytes(const char* id, const uint8_t** bytes, uint64_t* size) { (void)id; (void)bytes; (void)size; return 0; }
+int psx_mod_current_resource_file(const char* id, const char* path, const uint8_t** bytes, uint64_t* size) { (void)id; (void)path; (void)bytes; (void)size; return 0; }
 int psx_mod_register_activation_plugin(const char* id, PSXModActivationCallback f) { (void)id; (void)f; return 1; }
 void psx_mod_counter_add(const char* n, uint32_t v) { if (!strncmp(n, "patch.pullum_wind", 17)) return; *(strstr(n, "guard") ? &guarded : &applied) += (int)v; }
 int psx_mod_register_instruction_plugin(const char* id, uint32_t a, uint32_t w, PSXModFunctionEntryCallback f) {

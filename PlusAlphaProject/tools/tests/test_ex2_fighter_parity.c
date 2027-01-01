@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
     uint8_t* canon = (uint8_t*)malloc((size_t)sectors * 2048);
     for (long i = 0; i < sectors; ++i) memcpy(canon + i * 2048, bin + i * 2352 + 24, 2048);
     free(bin);
-    Ex2Disc d = {canon, (uint64_t)sectors * 2048};
+    Ex2Disc d = {canon, (uint64_t)sectors * 2048, NULL};
     Ex2Slot s;
     memset(&s, 0, sizeof(s));
     s.pac = pac;

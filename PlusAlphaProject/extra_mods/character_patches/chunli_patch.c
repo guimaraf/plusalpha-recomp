@@ -15,7 +15,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "character_patches.h"
-#include "../extra_characters/ex2/ex2_fighter.h"
+#include "../extra_characters/ex2/ex2_disc.h"
 
 #include "chunli_patch_recipe.h"
 #include "chunli_ball_reach.h"
@@ -60,7 +60,7 @@ static int chunli_move(void) {
                               chl_records, CHL_NRECORDS, chl_spheres, CHL_NSPHERES, chl_levels, 0, 0, 0, 0, 0, 0};
     if (s_move.data) return 1;
     if (s_failed) return 0;
-    if (!psx_mod_current_resource_bytes("ex2-disc", &disc.bytes, &disc.size) || !disc.bytes) {
+    if (!ex2_disc_open(&disc)) {
         psx_mod_counter_add("patch.chunli_no_disc", 1);
         return 0;
     }
