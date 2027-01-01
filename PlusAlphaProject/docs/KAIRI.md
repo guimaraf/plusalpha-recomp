@@ -84,6 +84,23 @@ Nenhum nível 3 passa de 65% da vida. Por isso os registros 6 e 7 da aura usam n
   `PLTEX/KAO_00.DP`, guarda num canto vazio o quadro 32x32 da página comum do EX2 (`MOG16/GEF2.D`) e põe as 32 paletas nas linhas
   96 a 127.
 
+## Chamas nas mãos
+
+Com uma barra ou mais (`+0x1515` ≥ 50) as duas mãos ficam em chamas azuis, como no EX2. Pedido do usuário em 2027-01-01, aprovado
+por ele no mesmo dia, comparando com o EX2. O efeito é só imagem.
+
+- **No EX2:** objeto do overlay (`0x800355AC`, passo `0x8003585C`, 3.484 bytes). A cada 3 quadros nasce uma chama por mão (ossos 7 e 11, `0x23` à
+  frente). Ela vive 18 quadros: desce um pouco, sobe, estica, fica para trás da mão e escurece. São até 5 por mão, cada uma um retângulo aditivo de 76
+  unidades de largura, que nasce com 83 de altura e cresce, com um de 7 desenhos de 18x24. O brilho dobra a cada barra.
+- **Aqui:** `kairi_hands.h` tem os números e `kairi_hands.c` desenha, porque a rotina do EX2 não cabe nos 2.552 bytes que sobravam.
+- **Textura:** os 7 desenhos (`MOG16/GEF2.D`, `0x5080`) vão para uma faixa vazia da página do corpo dele, texels (0, 226) a (125, 249), que nenhum
+  polígono usa. A paleta (`MOG16/GAME.PAL`, linha 9) vai para a linha 125 da folha de efeitos. As duas vêm com o PAC dele, então não dependem do
+  adversário nem do cenário. **Uma repintura do corpo não pode usar essa faixa** (`test_kairi_hands.py` confere).
+- **Quando apagam:** sem barra, durante a aura do Shouki-Hatsudou e nos modos `0x1A`, `0x1C` e `0x1D`, como no EX2. Lá a aura as apaga até o fim do
+  round, porque só pode ser usada uma vez; aqui ela pode ser repetida, e as chamas voltam com a próxima barra.
+- **Medido nos dois jogos:** com 49 de barra, nenhuma; com 50, 100 e 150, 10 quadrados por lutador.
+- **Contadores:** `kairi.hands_texture` (uma vez por roupa montada); `kairi.hands_no_texture` deve ficar ausente.
+
 ## Textura do corpo
 
 As três roupas foram repintadas pelo dono (2026-12-29) e passam por `tools/ex2_texture_recipe.py` (lutador `kairi`), no modo por paleta: cada
@@ -115,7 +132,8 @@ uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textu
 | `0x8004E700..0x8004E800` | falas |
 | `0x80044458..0x80047420`, `0x80048190..0x800498DC` | rotinas e tabelas, sobre os golpes e as magias do Kairi do alpha |
 | `0x80043060..0x8004334C`, `0x800498F4..0x8004992C` | tabelas |
-| `0x80047618..0x80048190` | efeitos dos golpes antigos do alpha, que ninguém mais chama: 2.936 bytes livres |
+| `0x80047618..0x80047E70` | efeitos dos golpes antigos do alpha, que ninguém mais chama; sobram 1.752 bytes a partir de `0x80047798` |
+| `0x80047E70..0x80048190` | pacotes das chamas das mãos (`KM_HANDS_AREA`) |
 | `0x80047420..0x80047618`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
 | `0x8004334C..0x80044458` | tabelas do alpha para a CPU jogar com ele, vivas |
 
@@ -168,12 +186,13 @@ em 2026-12-31 e não travou.
 | `kairi_moves.c`, `kairi_moves_recipe.h` | golpes (cabeçalho gerado por `tools/kairi_moves_recipe.py`) |
 | `kairi_ball_shock.h` | o estouro dele contra as magias do outro lado |
 | `kairi_voice.c` | vozes, fala de vitória e o corte da voz em laço |
+| `kairi_hands.c`, `kairi_hands.h` | as chamas nas mãos |
 
 ## Verificação
 
 ```
 python tools/kairi_moves_recipe.py check
 python tools/ex2_texture_recipe.py check kairi
-python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_kairi_ball_shock tools.tests.test_ex2_pair_parity tools.tests.test_ex2_texture_recipe tools.tests.test_xc_variant_images
+python -m unittest tools.tests.test_kairi_moves_recipe tools.tests.test_kairi_ball_shock tools.tests.test_kairi_hands tools.tests.test_ex2_pair_parity tools.tests.test_ex2_texture_recipe tools.tests.test_xc_variant_images
 python tools/xc_probe.py --build-dir <build> --p1 00K --p2 0C --out <pasta> --script <roteiro.json> --mosaic
 ```

@@ -31,7 +31,8 @@ EX2_ID, SLOT = 0x00, 0x00
 VOICE_AREA = 0x8004E700                    # ate o PAC (0x8004E800): as linhas de voz (kairi_voice.c)
 # 0x800498DC a 0x800498F4 e a tabela da vitoria do alpha, que fica; 0x80043060 a 0x8004334C, as tabelas dos golpes que saem
 REGIONS = ((0x8004A000, VOICE_AREA), (0x80044458, 0x80047420), (0x80048190, 0x800498DC), (0x80043060, 0x8004334C), (0x800498F4, 0x8004992C),
-           (0x80047618, 0x80048190))       # efeitos dos golpes antigos: so as rotinas substituidas os chamavam. Quase tudo livre
+           (0x80047618, 0x80047E70))       # efeitos dos golpes antigos: so as rotinas substituidas os chamavam. Quase tudo livre
+HANDS_AREA, HANDS_BYTES = 0x80047E70, 0x320   # no fim deles: pacotes das chamas das maos (kairi_hands.c)
 
 ENTRIES = 0x80043000                       # normais, decisao, especiais, arremessos
 ENTRIES_OLD = (0x80044458, 0x800448D8, 0x80044F50, 0x800466C0)
@@ -517,7 +518,9 @@ OVERRIDES.update({
     0x800384FC: (0x00023083, 0x000230C3, "profundidade"), 0x80038500: (0x28C20580, 0x28C20400, "profundidade"),
     0x800399E4: (0x00029103, 0x00029143, "profundidade"), 0x800399E8: (0x2A420580, 0x2A420400, "profundidade"),
 })
-DEFINES = [f"#define KM_VOICE_AREA 0x{VOICE_AREA:08X}u"]
+DEFINES = [f"#define KM_VOICE_AREA 0x{VOICE_AREA:08X}u",
+           f"#define KM_HANDS_AREA 0x{HANDS_AREA:08X}u   /* pacotes das chamas das maos (kairi_hands.c) */",
+           f"#define KM_HANDS_BYTES 0x{HANDS_BYTES:X}u"]
 
 
 def symbols(d):

@@ -48,6 +48,18 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 
 **Mostrar no vídeo:** o golpe original e o novo lado a lado, da mesma distância.
 
+## Kairi X2
+
+| Novidade | Antes (0.5.0) | Agora | Situação |
+|---|---|---|---|
+| Energia nas mãos | as mãos ficavam sempre sem efeito | com uma barra ou mais, as duas mãos ficam em chamas azuis, como no EX2 Plus; o brilho aumenta com 1, 2 e 3 barras | aprovado |
+
+- **O que não mudou:** dano, golpes e comandos. É só visual.
+- **Quando apaga:** sem barra, e quando ele está caído, como no EX2.
+- **Diferença do EX2:** lá as chamas não voltam no round depois do Shouki-Hatsudou; aqui apagam durante a aura e voltam com a próxima barra.
+
+**Mostrar no vídeo:** a barra enchendo até as chamas aparecerem, e a diferença entre uma e três barras.
+
 ## Números para citar
 
 | Golpe de nível 3 | Velocidade por quadro | Dano |

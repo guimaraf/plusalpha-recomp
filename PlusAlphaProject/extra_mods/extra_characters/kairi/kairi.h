@@ -21,3 +21,8 @@ void kairi_moves_sync(uint32_t side);           /* after a state load, like the 
 void kairi_voice_sync(uint32_t side);
 void kairi_voice_register(const char* id);      /* kairi_voice.c */
 void kairi_voice_reset(void);
+
+/* kairi_hands.c: the flames in his hands with one bar or more */
+int kairi_hands_texture(Ex2Pac* pac, uint8_t* sheet);
+void kairi_hands_clear(uint32_t side);
+void kairi_hands_draw(struct CPUState* cpu, uint32_t side, uint32_t fighter, uint32_t now);

@@ -2,7 +2,7 @@
  *
  * Fourth fighter imported from Street Fighter EX2 Plus, on the same ground as Blanka: it needs the player's own EX2 disc (the
  * "ex2-disc" resource); without it Kairi offers no variant. Everything common to the imported fighters is in ex2/ex2_side.c.
- * His moves are kairi_moves.c and his voices kairi_voice.c. He is the same fighter in both games: same skeleton, and every
+ * His moves are kairi_moves.c, his voices kairi_voice.c and the flames in his hands kairi_hands.c. He is the same fighter in both games: same skeleton, and every
  * animation of the alpha has the EX2 one of the same id. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -90,6 +90,7 @@ static void kairi_finish(Ex2Pac* pac, uint32_t costume) {
         memcpy(image + 128u * (96u + r), kao + KA_KAO_PALETTES + 32u * r, 32);
     }
     psx_mod_counter_add("kairi.sheet", 1);
+    psx_mod_counter_add(kairi_hands_texture(pac, image) ? "kairi.hands_texture" : "kairi.hands_no_texture", 1);
 }
 
 static Ex2Side s_kairi = {
@@ -101,6 +102,8 @@ void kairi_reset(void) {
     ex2_side_reset(&s_kairi);
     kairi_moves_reset();
     kairi_voice_reset();
+    kairi_hands_clear(0);
+    kairi_hands_clear(1);
 }
 
 /* After a state load the RAM decides who is on each side. */
@@ -108,6 +111,7 @@ void kairi_sync(uint32_t side) {
     ex2_side_sync(&s_kairi, side);
     kairi_moves_sync(side);
     kairi_voice_sync(side);
+    kairi_hands_clear(side);
 }
 
 void kairi_apply_pac(uint32_t side) { ex2_side_apply_pac(&s_kairi, side); }
@@ -121,7 +125,10 @@ static void kairi_skeleton(struct CPUState* cpu, uint32_t address) {
 
 static void kairi_draw(struct CPUState* cpu, uint32_t address) {
     (void)address;
+    const uint32_t fighter = cpu->gpr[4];
+    const int side = ex2_side_of(&s_kairi, fighter);
     (void)ex2_side_draw(&s_kairi, cpu);
+    if (side >= 0 && kairi_moves_live((uint32_t)side)) kairi_hands_draw(cpu, (uint32_t)side, fighter, xc_vblanks);
 }
 
 static void kairi_anim_lookup(struct CPUState* cpu, uint32_t address) {

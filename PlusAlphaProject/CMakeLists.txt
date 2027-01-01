@@ -202,6 +202,7 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/kairi/kairi_model.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/kairi/kairi_moves.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/kairi/kairi_voice.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/kairi/kairi_hands.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/fighter_names/fighter_names.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/select_faces/select_faces.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/extra_characters/command_list/command_list.c"
