@@ -344,7 +344,20 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 
 O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas pouco úteis, e personagens com poucos recursos. Mude um golpe por vez e deixe o resto como está.
 
-**Registrado para depois (2027-01-01, não fazer sem pedido):** dar ao Shungoku-Satsu de nível 3 do Akuma e do Evil Ryu a velocidade do da Evil Sakura, 40 por quadro, constante. Hoje os dois usam 20 (`ori v0,zero,0x140` em `0x80047F30` no `PL10_1.OVL` e em `0x80047800` no `PL0C_1.OVL`), por 41 quadros. O motivo do usuário: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e hoje quase ninguém o usa. As medidas e os cuidados estão em [EVIL_SAKURA.md](EVIL_SAKURA.md).
+**Registrado para depois (2027-01-01, não fazer sem pedido):** dar ao secreto de nível 3 do Akuma, do Evil Ryu e do Kairi X2 a velocidade do da Evil Sakura, 40 por quadro, constante. O motivo do usuário: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e hoje quase ninguém o usa. Velocidades lidas no código:
+
+| Lutador | Barras | Velocidade por quadro | Quadros de avanço | Onde |
+|---|---:|---|---:|---|
+| Evil Sakura | 3 | 40 | 27 | `SECRET_SPEED` em `tools/evil_sakura_recipe.py` |
+| Akuma e Shin Akuma | 3 | 20 | 41 | `0x140` em `0x80047F30` (`PL10_1.OVL`, `PL11_1.OVL`) |
+| Evil Ryu | 3 | 20 | 41 | `0x140` em `0x80047800` (`PL12_1.OVL`; o `PL0C` tem uma cópia) |
+| Kairi X2 | 3 | 24 | 31 | `0x180` em `0x80030B38` do overlay do EX2, traduzido por `tools/kairi_moves_recipe.py` |
+| Kairi | 1 | 24 | 31 | `0x80046218` (`PL00_1.OVL`) |
+| Bloody Hokuto | 1 | 24 | 11 | `0x80046DC0` (`PL13_1.OVL`) |
+| Skullomania | 1 | 20 na partida, depois 32 | cerca de 5 e 21 | `0x800479E0` e `0x80047A38` (`PL06_1.OVL`) |
+| Sakura | 1 | 32 | 26 | `0x800468CC` (`PL19_1.OVL`) |
+
+Os quatro de uma barra estão aqui só para comparação. As medidas e os cuidados estão em [EVIL_SAKURA.md](EVIL_SAKURA.md).
 
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
 2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.
