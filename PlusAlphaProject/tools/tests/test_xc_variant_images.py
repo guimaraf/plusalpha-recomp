@@ -55,9 +55,9 @@ class GeneratedImages(unittest.TestCase):
         cls.second = X.generate(cls.disc, cls.H)
 
     def test_two_images_per_fighter_with_the_expected_names_and_bases(self):
-        self.assertEqual(sorted(self.first), ["BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "CJACK_1.bin", "CJACK_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "GUILE_1.bin", "GUILE_2.bin",
+        self.assertEqual(sorted(self.first), ["AKUMA_1.bin", "AKUMA_2.bin", "BLANKA_1.bin", "BLANKA_2.bin", "CHUNLI_1.bin", "CHUNLI_2.bin", "CJACK_1.bin", "CJACK_2.bin", "EVIL_RYU_1.bin", "EVIL_RYU_2.bin", "EVIL_SAKURA_1.bin", "EVIL_SAKURA_2.bin", "GUILE_1.bin", "GUILE_2.bin",
                                              "HAYATE_1.bin", "HAYATE_2.bin", "KAIRI_1.bin", "KAIRI_2.bin", "PULLUM_1.bin", "PULLUM_2.bin", "RYU_1.bin", "RYU_2.bin",
-                                             "SAGAT_1.bin", "SAGAT_2.bin"])
+                                             "SAGAT_1.bin", "SAGAT_2.bin", "SHIN_AKUMA_1.bin", "SHIN_AKUMA_2.bin"])
         self.assertEqual(len({m["sha256"] for _b, m, _w, _c in self.first.values()}), len(X.VARIANTS))
         for name, (body, manifest, win, _cls) in self.first.items():
             self.assertEqual(manifest["load_addr"], hex(X.OVL_BASE[int(name[-5]) - 1]))
@@ -73,7 +73,7 @@ class GeneratedImages(unittest.TestCase):
     def test_excluded_ranges_are_aligned_ordered_disjoint_and_hashed(self):
         for name, (body, manifest, win, _cls) in self.first.items():
             previous = win.base
-            self.assertTrue(manifest["excluded_ranges"], name)
+            self.assertTrue(manifest["excluded_ranges"] or name[:-6] in X.SECRET_SPEED, name)    # so duas palavras trocadas: nada a excluir
             for item in manifest["excluded_ranges"]:
                 start, end = int(item["start"], 16), int(item["end"], 16)
                 self.assertTrue(start % 4 == 0 and end % 4 == 0 and start < end, name)

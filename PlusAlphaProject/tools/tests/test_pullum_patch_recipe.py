@@ -188,7 +188,7 @@ class Package(unittest.TestCase):
         self.assertEqual((feature["id"], feature["group"], feature["default_enabled"]), ("character-patches", "Patches", False))
         options = manifest["option"]
         fighters = [o["id"] for o in options]
-        self.assertEqual(fighters, ["c-jack", "chun-li", "guile", "pullum", "ryu"])
+        self.assertEqual(fighters, ["akuma", "c-jack", "chun-li", "evil-ryu", "guile", "pullum", "ryu"])
         self.assertEqual({(o["feature"], o["type"], o["default"], o["group"]) for o in options},
                          {(feature["id"], "boolean", "true", "Fighters")})
         for option in options:
@@ -196,7 +196,7 @@ class Package(unittest.TestCase):
         disc, = manifest["resource"]
         self.assertEqual((disc["feature"], disc["id"], disc["required"]), (feature["id"], "ex2-disc", False))
         source = "".join((PROJECT / "extra_mods/character_patches" / name).read_text(encoding="utf-8")
-                         for name in ("character_patches.c", "chunli_patch.c", "ex2_fighters.c"))
+                         for name in ("character_patches.c", "chunli_patch.c", "ex2_fighters.c", "secret_speed.c"))
         # um plugin por lutador, que so entra no plano com a caixa dele marcada
         self.assertEqual([p["when"] for p in manifest["plugin"]], [{who: "true"} for who in fighters])
         for plugin in manifest["plugin"]:                           # os do ex2_fighters.c saem da macro EX2_FIGHTER(nome, ...)

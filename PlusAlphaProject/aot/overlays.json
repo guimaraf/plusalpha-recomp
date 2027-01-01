@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 79,
+  "expected_records": 85,
   "images": [
     {
       "method": "fixed_address_files",
@@ -186,6 +186,50 @@
           "sha256": "d66482601b93b72e8983c47f7be569d1b6546c80e10cf447a797d3e533108d86"
         }
       ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "AKUMA_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "e7540b7b045a5c18822ff2933c9c507dc5de4bedfc04aa17a5102484fb22de00",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80047df8",
+        "0x800488fc",
+        "0x8004e700"
+      ],
+      "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "AKUMA_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "0eb3e48b0c887e9257c2ea72aa7798b1348547408605a6b6e7c4d3dbb35c0fc5",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x800917f8",
+        "0x800922fc",
+        "0x80098100"
+      ],
+      "excluded_ranges": []
     },
     {
       "method": "generated_image_files",
@@ -800,6 +844,50 @@
           "sha256": "430f8803b9d04ad772f03401ecacd95a64cc6a941c0f44cee42dfbae9a5f06d0"
         }
       ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "EVIL_RYU_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "31bbceeb7617b066b84bceae5a9f9c4458105f430b084c5fe90fce6e535da070",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x800476c8",
+        "0x80047d88",
+        "0x8004c700"
+      ],
+      "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "EVIL_RYU_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "665f829075325f6039a4361531f6bb64288b0386f0f9e6d44b22ae140758682f",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x800910c8",
+        "0x80091788",
+        "0x80096100"
+      ],
+      "excluded_ranges": []
     },
     {
       "method": "generated_image_files",
@@ -2362,6 +2450,50 @@
           "sha256": "b5fdab78d8947eacc864bfeecb4d2100780e5afe1cd8efafb124887913ac49fa"
         }
       ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "SHIN_AKUMA_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "07acdb08663d6ee691653d8a84f9974067cbd4742f246f282f26d34a0a927827",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80047df8",
+        "0x800488fc",
+        "0x8004e700"
+      ],
+      "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "SHIN_AKUMA_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "7fdda22f5d7c595be72d162d9adcd6443364c0edc19fb0a743e166d113f26f88",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x800917f8",
+        "0x800922fc",
+        "0x80098100"
+      ],
+      "excluded_ranges": []
     }
   ]
 }

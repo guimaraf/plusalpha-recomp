@@ -1,0 +1,76 @@
+# Novidades da versão 0.6
+
+Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comunicado de lançamento. **A 0.6 ainda não foi lançada.**
+
+**Como manter:** toda mudança que o jogador percebe entra aqui no mesmo dia, com o antes, o agora e a situação. Detalhe técnico fica nos guias indicados em cada item.
+
+## Resumo para abrir o vídeo
+
+- **Instale os discos uma vez só.** BIOS, EX Plus Alpha e EX2 Plus são copiados para a pasta do jogo, e nada mais pede disco.
+- **O jogo abre quase na hora.** Com os mods do EX2 ligados, a espera depois do Play caiu de 7 segundos para cerca de 0,1.
+- **Pasta limpa.** Só quatro arquivos ao lado das pastas do jogo.
+- **Shungoku-Satsu de nível 3 mais rápido.** Evil Sakura, Akuma e Evil Ryu agora têm um golpe de três barras que dá para usar numa partida de verdade, com o mesmo dano para todos.
+
+## Instalação e abertura
+
+| Novidade | Antes (0.5.0) | Agora | Situação |
+|---|---|---|---|
+| Discos e BIOS | cada mod pedia o disco do EX2, e de novo a cada versão nova | uma janela só instala a BIOS e os dois discos nas pastas `bios`, `ex1` e `ex2`; para atualizar, basta copiar as pastas. O EX2 Plus continua opcional | aprovado |
+| Tempo entre o Play e o jogo, com os mods do EX2 ligados | 7,0 s | cerca de 0,1 s | aprovado |
+| Memória usada, com os mods do EX2 ligados | cerca de 1,1 GB | cerca de 350 MB | aprovado |
+| Pasta do jogo | configurações, saves e registros misturados ao lado do executável | quatro arquivos; o resto vai para as pastas `config`, `saves` e `logs`. Os arquivos antigos são movidos sozinhos, sem sobrescrever nada | aprovado |
+| Moldura da tela (bezel) | era preciso escolher a imagem | basta ligar. Para trocar, substitua `assets/bezel.png` | pronto; falta conferir no pacote |
+| Lista de bloqueados do online | perdida ao copiar só as configurações para a versão nova | fica junto das configurações | pronto |
+| Pasta com acento no nome | podia impedir a abertura de arquivos | funciona | pronto |
+
+**Mostrar no vídeo:** a janela de instalação e o clique no Play, lado a lado com a 0.5.0.
+
+## Evil Sakura
+
+| Novidade | Antes (0.5.0) | Agora | Situação |
+|---|---|---|---|
+| Haru-Ichiban depois do Shouoken (`214 + chute`) | podia sair com ela no ar | só sai no chão, a partir do primeiro acerto | aprovado |
+| Midare-Sakura | a folha mostrava `236 23 + chute`, e com `236 236` o golpe quase nunca saía | a folha mostra `236 236 + chute`, e o comando sai em velocidade normal; o antigo continua valendo | aprovado |
+| Shungoku-Satsu (`LP LP → LK HP`) | 1 barra, 27% da vida, ela corria até o adversário | **nível 3**: 3 barras, 60% da vida, e ela desliza com a animação do teleporte, 25% mais rápida que a corrida | aprovado |
+
+**Mostrar no vídeo:** o Shungoku-Satsu novo, com a barra cheia, de perto e de longe; a folha de golpes com "Lv3 only".
+
+## Akuma, Shin Akuma e Evil Ryu
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Velocidade do Shungoku-Satsu de nível 3 | 20 por quadro | 40, o dobro | aprovado |
+| Dano do mesmo golpe | 75% da vida | 60%, igual ao da Evil Sakura | aprovado |
+
+- **O motivo, para explicar no vídeo:** um golpe que gasta as três barras e deixa o lutador exposto quando o adversário pula quase nunca era usado. Agora ele chega a tempo de punir, mas tira menos vida. Os três ficam justos entre si.
+- **O que não mudou:** comando, custo, partida e recuperação. Os golpes parecidos de uma barra (Sakura, Kairi, Skullomania e Bloody Hokuto) continuam como no jogo original.
+- **Onde ligar:** mod **Character Patches**, caixas **Akuma** e **Evil Ryu**. Só no Versus offline; os outros modos e o online ficam com o golpe original.
+
+**Mostrar no vídeo:** o golpe original e o novo lado a lado, da mesma distância.
+
+## Números para citar
+
+| Golpe de nível 3 | Velocidade por quadro | Dano |
+|---|---:|---:|
+| Evil Sakura | 40 | 60% |
+| Akuma, Shin Akuma e Evil Ryu | 40 (eram 20) | 60% (era 75%) |
+| Kairi X2 | 24 | 60% |
+
+## Não entra no vídeo
+
+- **Congelamento ao fechar pelo X:** só acontecia nas builds internas de teste. Nenhuma versão publicada tinha o problema.
+
+## Ideias registradas, ainda sem fazer
+
+- Dar ao secreto de nível 3 do Kairi X2 a mesma velocidade dos outros.
+- Mais um golpe para a Evil Sakura: o espaço já foi medido ([EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md)).
+
+## Onde está cada mudança
+
+| Mudança | Commits | Guia |
+|---|---|---|
+| Discos lidos uma vez, instalação única | `d4ed665`, `61d003f` | [DISC_INSTALL.md](../psxrecomp/docs/DISC_INSTALL.md) |
+| Pasta limpa e moldura | `19e9c82`, `3e6e6b6` | [PLAYER_FILES.md](../psxrecomp/docs/PLAYER_FILES.md) |
+| Evil Sakura: Haru-Ichiban e Midare-Sakura | `23d46b5` | [LINKS.md](../PlusAlphaProject/docs/LINKS.md), [EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md) |
+| Evil Sakura: Shungoku-Satsu de nível 3 | `e1b9939` | [EVIL_SAKURA.md](../PlusAlphaProject/docs/EVIL_SAKURA.md) |
+| Akuma, Shin Akuma e Evil Ryu | commit "double the speed of Akuma's and Evil Ryu's level 3" | [PATCHES.md](../PlusAlphaProject/docs/PATCHES.md) |

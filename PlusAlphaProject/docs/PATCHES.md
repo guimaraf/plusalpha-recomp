@@ -14,6 +14,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Akuma, Shin Akuma e Evil Ryu | Shungoku-Satsu de nível 3 com o dobro da velocidade e 60% de dano | aprovado no teste manual em 2027-01-01 |
 
 ## Pullum: Drill Purrus
 
@@ -340,24 +341,42 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 - **A primeira batida (`0x35D`)** tem as mesmas poses da `0x304` do jogo, então só a entrada de colisão é nova.
 - **Terceira roupa:** as poses que não cabem na folga vão para o fim do PAC, onde fica a textura dela, depois que o jogo já a enviou para a memória de vídeo. O pacote Extra Skins não é afetado.
 
-## Outro lutador
+## Akuma e Evil Ryu: Shungoku-Satsu de nível 3
 
-O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas pouco úteis, e personagens com poucos recursos. Mude um golpe por vez e deixe o resto como está.
+Pedido do usuário em 2027-01-01, depois de aprovar o da Evil Sakura: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e quase ninguém o usava. Os de uma barra ficam como estão.
 
-**Registrado para depois (2027-01-01, não fazer sem pedido):** dar ao secreto de nível 3 do Akuma, do Evil Ryu e do Kairi X2 a velocidade do da Evil Sakura, 40 por quadro, constante. O motivo do usuário: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e hoje quase ninguém o usa. Velocidades lidas no código:
+| Medida | Original | Com o patch |
+|---|---|---|
+| Velocidade por quadro | 20 | 40, constante |
+| Quadros de avanço | 41 | 27 |
+| Alcance do avanço | 820 | 1.080, o da Evil Sakura |
+| Dano (vida de 200) | 150 (75%) | 120 (60%), o da Evil Sakura |
+
+O usuário pediu o dano igual para os três ficarem justos: punem mais, porque chegam antes, e tiram menos vida. Comando, custo, partida e recuperação são os do jogo. Com a velocidade nova e os 41 quadros originais o avanço chegaria a 1.640; por isso a duração também mudou.
+
+**Como foi feito:** poucas palavras (`secret_speed_recipe.h`), escritas por `extra_mods/character_patches/secret_speed.c` no gancho `0x8018ED60`, com guarda da palavra original. A velocidade e a duração são `0x80047F28` e `0x80047F30` no `PL10` (Akuma) e no `PL11` (Shin Akuma), e `0x800477F8` e `0x80047800` no `PL12` (Evil Ryu). O dano é o registro 70 do PAC, que só a cena do golpe usa: passa do nível `0x18` (150) para o `0x1E` (60 fixos), e a rotina `hit2` o aplica duas vezes, como na Evil Sakura. Ela fica na cauda zerada do arquivo do overlay (`0x8004E700` no Akuma, `0x8004C700` no Evil Ryu) e é chamada em `0x80048A3C` e `0x80047F08`. Os plugins são `explusalpha.patch.akuma` e `explusalpha.patch.evilryu`; os contadores, `patch.secret_speed_applied` e `patch.secret_speed_guard`. As imagens nativas são `AKUMA_*`, `SHIN_AKUMA_*` e `EVIL_RYU_*`. Não usa o disco do EX2. Teste: `tools/tests/test_secret_speed.py`, que também confere se os números são os da Evil Sakura.
+
+**Medido no jogo em 2027-01-01**, Akuma, Shin Akuma e Evil Ryu: 27 quadros a 40, vida de 200 para 80, barra de 150 para 0. Nocauteia com 50 e com 90 de vida (na primeira e na segunda parte do dano). Ao medir nocaute pela RAM, lembre que o replay recomeça a cena com a vida de antes.
+
+### Velocidade dos golpes com o comando LP, LP, frente, LK, HP
+
+Lidas no código do jogo:
 
 | Lutador | Barras | Velocidade por quadro | Quadros de avanço | Onde |
 |---|---:|---|---:|---|
 | Evil Sakura | 3 | 40 | 27 | `SECRET_SPEED` em `tools/evil_sakura_recipe.py` |
-| Akuma e Shin Akuma | 3 | 20 | 41 | `0x140` em `0x80047F30` (`PL10_1.OVL`, `PL11_1.OVL`) |
-| Evil Ryu | 3 | 20 | 41 | `0x140` em `0x80047800` (`PL12_1.OVL`; o `PL0C` tem uma cópia) |
+| Akuma, Shin Akuma e Evil Ryu com o patch | 3 | 40 | 27 | acima |
 | Kairi X2 | 3 | 24 | 31 | `0x180` em `0x80030B38` do overlay do EX2, traduzido por `tools/kairi_moves_recipe.py` |
 | Kairi | 1 | 24 | 31 | `0x80046218` (`PL00_1.OVL`) |
 | Bloody Hokuto | 1 | 24 | 11 | `0x80046DC0` (`PL13_1.OVL`) |
 | Skullomania | 1 | 20 na partida, depois 32 | cerca de 5 e 21 | `0x800479E0` e `0x80047A38` (`PL06_1.OVL`) |
 | Sakura | 1 | 32 | 26 | `0x800468CC` (`PL19_1.OVL`) |
 
-Os quatro de uma barra estão aqui só para comparação. As medidas e os cuidados estão em [EVIL_SAKURA.md](EVIL_SAKURA.md).
+## Outro lutador
+
+O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas pouco úteis, e personagens com poucos recursos. Mude um golpe por vez e deixe o resto como está.
+
+**Registrado para depois (2027-01-01, não fazer sem pedido):** o Kairi X2 também tem um secreto de nível 3, a 24 por quadro. A tabela está em [Shungoku-Satsu de nível 3](#akuma-e-evil-ryu-shungoku-satsu-de-nível-3).
 
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
 2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.

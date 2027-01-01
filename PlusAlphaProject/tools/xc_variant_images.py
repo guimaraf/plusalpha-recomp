@@ -68,6 +68,7 @@ HEADERS = {
     "guile": PROJECT / "extra_mods" / "character_patches" / "guile_patch_recipe.h",
     "ryu": PROJECT / "extra_mods" / "character_patches" / "ryu_patch_recipe.h",
     "cjack": PROJECT / "extra_mods" / "character_patches" / "cjack_patch_recipe.h",
+    "secret_speed": PROJECT / "extra_mods" / "character_patches" / "secret_speed_recipe.h",
 }
 
 # arquivo do overlay de estoque de cada variante, por lado
@@ -82,8 +83,11 @@ STOCK_FILE = {
     "GUILE": ("OVL/PL09_1.OVL", "OVL2/PL09_2.OVL"),
     "RYU": ("OVL/PL0C_1.OVL", "OVL2/PL0C_2.OVL"),
     "CJACK": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
+    "AKUMA": ("OVL/PL10_1.OVL", "OVL2/PL10_2.OVL"),
+    "SHIN_AKUMA": ("OVL/PL11_1.OVL", "OVL2/PL11_2.OVL"),
+    "EVIL_RYU": ("OVL/PL12_1.OVL", "OVL2/PL12_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "KAIRI", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "KAIRI", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK", "AKUMA", "SHIN_AKUMA", "EVIL_RYU") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -99,7 +103,9 @@ EXTRA_ENTRIES = {"SAGAT": (0x80045158, 0x80045A7C, 0x8004823C, 0x80048280, 0x800
                  "EVIL_SAKURA": (0x80044618, 0x80044624, 0x8004468C, 0x80044698, 0x800446E4, 0x80044700, 0x8004470C, 0x80044A84, 0x80044D6C, 0x80044ECC,
                                  0x800469B0, 0x800469EC),      # Shungoku-Satsu de nivel 3 (SECRET_ASM): pay3 e hit2
                  # fim comum dos passos do Grand Slam Crasher: cada passo e uma raiz (tabela de estados) e chega la por desvio
-                 "CJACK": (0x8004B0AC,)}
+                 "CJACK": (0x8004B0AC,),
+                 # o handler e a cena do Shungoku-Satsu, onde o plugin troca palavras (SECRET_SPEED)
+                 "AKUMA": (0x80047DF8, 0x800488FC), "SHIN_AKUMA": (0x80047DF8, 0x800488FC), "EVIL_RYU": (0x800476C8, 0x80047D88)}
 REASON_RUNTIME = "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder"
 
 
@@ -614,6 +620,25 @@ def pullum_window(disc, side, H, more=()):
     return win
 
 
+# --- Shungoku-Satsu mais rapido (secret_speed.c) -------------------------------------------------------------------
+SECRET_SPEED = {"AKUMA": "ssp_akuma", "SHIN_AKUMA": "ssp_akuma", "EVIL_RYU": "ssp_evil_ryu"}
+
+
+def secret_speed_window(disc, side, H, name):
+    """Janela do overlay com as palavras do plugin e a rotina hit2, na cauda zerada do arquivo; a linha do PAC fica fora."""
+    d = SIDE_DELTA * side
+    rows = [r for r in H["secret_speed"][SECRET_SPEED[name]] if r[0] < PAC_BASE[0]]
+    stub = [a + d for a, _new, old in rows if old == 0]
+    win = Window(side, stock_window_bytes(disc, name, side), [(stub[0], stub[-1] + 4, CODE)])
+    for addr, value, old in rows:
+        need(win.r32(addr + d) == old, f"guarda do {name} falhou em 0x{addr:08X}")
+        if value >> 24 == 0x0C and (value & 0x3FFFFFF) << 2 < 0x101000:     # jal para o proprio overlay
+            value += d >> 2
+        win.w32(addr + d, value)
+    win.starts = [stub[0]]
+    return win
+
+
 # --- Golpes do EX2 pela receita comum (ex2_patch.py) ----------------------------------------------------------------
 EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp"), "RYU": ("ryu", "ryp"), "CJACK": ("cjack", "cjp")}   # variante: (cabecalho, prefixo)
 EX2_PATCHES_BY_PREFIX = {prefix: key for key, prefix in EX2_PATCHES.values()}
@@ -695,6 +720,8 @@ def build_image(name, side, disc, headers, layouts):
         win = imported_window(disc, side, headers, name)
     elif name in EX2_PATCHES:
         win = ex2_patch_window(disc, side, headers, name)
+    elif name in SECRET_SPEED:
+        win = secret_speed_window(disc, side, headers, name)
     elif name == "CHUNLI":
         win = chunli_window(disc, side, headers)
     else:

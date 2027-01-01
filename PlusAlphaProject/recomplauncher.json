@@ -295,7 +295,7 @@
       "id": "character_patches",
       "label": "Character Patches",
       "group": "Mods",
-      "help": "New moves and balance changes for C. Jack, Chun-Li, Guile, Pullum and Ryu in offline Versus. The settings below pick the fighters.",
+      "help": "New moves and balance changes for Akuma, C. Jack, Chun-Li, Evil Ryu, Guile, Pullum and Ryu in offline Versus. The settings below pick the fighters.",
       "in": "args",
       "choices": [
         {
@@ -437,6 +437,56 @@
           "label": "Off",
           "args": [
             "--mod-option=explusalpha.versus.character-patches/character-patches/c-jack=false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_akuma",
+      "label": "Patch: Akuma",
+      "group": "Mods",
+      "help": "Akuma's and Shin Akuma's level 3 Shungoku-Satsu: twice the speed and 60% damage instead of 75%, in offline Versus. Picks the fighter inside Character Patches, which must be on.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/akuma=true"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/akuma=false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_evilryu",
+      "label": "Patch: Evil Ryu",
+      "group": "Mods",
+      "help": "Evil Ryu's level 3 Shungoku-Satsu: twice the speed and 60% damage instead of 75%, in offline Versus. Picks the fighter inside Character Patches, which must be on.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/evil-ryu=true"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/evil-ryu=false"
           ]
         }
       ]

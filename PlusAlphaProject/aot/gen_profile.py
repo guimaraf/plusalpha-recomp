@@ -122,7 +122,7 @@ def build_profile(disc):
         # 59 imagens de estoque + as geradas (xc_variant_images.VARIANTS: 2 por lutador).
         # strict_bounds: obrigatorio para excluded_ranges das imagens geradas.
         'strict_bounds': True,
-        'expected_records': 79,
+        'expected_records': 85,
         'images': images,
     }
 

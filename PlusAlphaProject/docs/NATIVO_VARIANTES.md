@@ -127,3 +127,7 @@ Nenhum dado do EX2 é distribuído.
 - **Receita mudou:** depois de regenerar um `*_recipe.h`, rode `python aot/gen_profile.py`, porque o perfil fixa o `sha256` de cada imagem. Sem isso, a build recusa a imagem.
 - **Lutador novo:** o gerador precisa conhecer a variante nova. Acrescente-a em `VARIANTS`/`STOCK_FILE` e na montagem da janela, siga o padrão das duas existentes e depois rode `gen_profile.py`.
 - **Conferência:** depois da build, rode `python tools/native_gaps.py --build-dir <build>`. Em seguida, meça com `dirty_ram_stats` (`per_pc`) numa luta. A meta é zero PCs de overlay interpretados.
+
+## Akuma, Shin Akuma e Evil Ryu com o patch (2027-01-01, build `build-auto-blanka`)
+
+- O perfil passou de 79 para 85 registros, com `AKUMA_*`, `SHIN_AKUMA_*` e `EVIL_RYU_*` (3 entradas cada: o handler e a cena do Shungoku-Satsu, onde mudam palavras, e a rotina `hit2`). `tools/native_gaps.py`: 78 imagens, todo salto direto é nativo.
