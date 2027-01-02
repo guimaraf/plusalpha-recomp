@@ -58,7 +58,7 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 - **O risco:** quem aperta fora do tempo fica exposto, e agarrão passa.
 - **Onde ligar:** mod **Character Patches**, caixa **Zangief**. Precisa do disco do EX2 Plus; só no Versus offline.
 
-**Mostrar no vídeo:** o Zangief aparando os 11 chutes do Senretsu-Kyaku da Chun-Li e punindo com um agarrão; o super de chão do Akuma, de 8 acertos, batendo parado no peito dele até acabar.
+**Mostrar no vídeo:** o Zangief aparando os 11 chutes do Senretsu-Kyaku da Chun-Li e fechando com o super de nível 3, a sequência mais difícil dele (feita no teste manual de 2027-01-01; também dá para punir com o pilão normal ou o super de nível 1); o super de chão do Akuma, de 8 acertos, batendo parado no peito dele até acabar.
 
 ## Kairi X2
 
