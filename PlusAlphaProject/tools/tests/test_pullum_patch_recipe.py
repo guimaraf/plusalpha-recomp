@@ -188,7 +188,7 @@ class Package(unittest.TestCase):
         self.assertEqual((feature["id"], feature["group"], feature["default_enabled"]), ("character-patches", "Patches", False))
         options = manifest["option"]
         fighters = [o["id"] for o in options]
-        self.assertEqual(fighters, ["akuma", "c-jack", "chun-li", "evil-ryu", "guile", "pullum", "ryu", "zangief"])
+        self.assertEqual(fighters, ["akuma", "allen", "c-jack", "chun-li", "evil-ryu", "guile", "pullum", "ryu", "zangief"])
         self.assertEqual({(o["feature"], o["type"], o["default"], o["group"]) for o in options},
                          {(feature["id"], "boolean", "true", "Fighters")})
         for option in options:

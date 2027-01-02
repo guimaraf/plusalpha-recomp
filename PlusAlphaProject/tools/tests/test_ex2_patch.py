@@ -1,4 +1,4 @@
-"""Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack, Zangief): cabecalho em dia,
+"""Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack, Zangief, e o do Allen, que nao usa o EX2): cabecalho em dia,
 animacoes lidas de volta, a decisao nova no simulador com a permissao real do executavel e o plugin em C comparado byte a byte com a
 receita. Precisa dos dois discos; a parte em C, de gcc. Um lutador so: python -m unittest tools.tests.test_ex2_patch.Guile"""
 import math
@@ -15,6 +15,7 @@ PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 
 import ex2_patch as P  # noqa: E402
+import allen_patch_recipe  # noqa: E402
 import cjack_patch_recipe  # noqa: E402
 import guile_patch_recipe  # noqa: E402
 import pullum_patch_recipe  # noqa: E402
@@ -660,6 +661,149 @@ class CJack(Base, unittest.TestCase):
                     frames += 1
                 self.assertEqual((sim.rd(PLAYER + 5, 1), frames), (10, self.S.SWING))
 
+
+
+class Allen(Base, unittest.TestCase):
+    S, PLUGIN, STATES, ROUTINES = allen_patch_recipe, "explusalpha.patch.allen", {9}, ("fist",)
+    LIST = [(1, [6, 6, 5, 0, 0, 0, 0x28], "Final Justice Fist")]
+    PUNCHES = 0x980
+
+    def test_the_level_3(self):
+        self.check_level_3(9, self.PUNCHES, 0x800)
+
+    def test_the_animations_read_back_as_the_ex2_ones(self):
+        """As poses sao as do Justice Fist; as outras animacoes dele nao mudam, nem a que saiu do lugar."""
+        stock = {a["id"]: a for a in P.F.decode_anims(self.files["pac"])}
+        for side in (0, 1):
+            ram, d = self.patched(side), P.SIDE_DELTA * side
+            bank = 0x4E800 + d + self.at["bank"]
+            at = [P.u32(ram, bank + 4 * k) for k in range(0x21)]
+            self.assertEqual((at[0x1F], at[0x20]), (at[0x09], 0x08000000))
+            rec = bank + at[0] - (1 << 32)
+            self.assertEqual(bytes(ram[rec:rec + self.at["rec0_size"]]), self.files["pac"][self.at["rec0"]:self.at["rec0"] + self.at["rec0_size"]])
+            for k in range(1, 0x1F):
+                self.assertEqual(at[k], P.u32(self.files["pac"], self.at["bank"] + 4 * k))
+            self.assertEqual(stock[0x309]["same"], 0x307)
+
+    def test_the_hit_is_the_justice_fist_one_stronger_and_still_knocks_fireballs_away(self):
+        ram, pac = self.patched(0), 0x4E800
+        recs = pac + self.at["sec6"] + P.H.REC_OFF
+        old, new = (bytes(ram[recs + 32 * r:recs + 32 * r + 32]) for r in (27, self.S.REC_FIRST))
+        self.assertEqual({k for k in range(32) if old[k] != new[k]}, set(self.S.RECORDS[0][1]))
+        flags = struct.unpack_from("<H", new, 12)[0]
+        self.assertEqual(flags & 0x1005, 0x1005)                    # rebate magia, tira vida na defesa, fim de luta de nivel 3
+        self.assertGreater(new[3] >> 4, old[3] >> 4)
+        sec7 = pac + self.at["sec7"]
+        entry = sec7 + P.u32(ram, sec7 + 4 * self.S.ANIM) - (1 << 32)
+        got, justice = bytes(ram[entry:entry + 19]), P.H.entry_table(self.files["pac"][self.at["sec7"]:])[self.S.JUSTICE]
+        self.assertEqual((got[0], got[3:9]), (self.S.REC_FIRST, justice[3:9]))
+        self.assertEqual(got[13:], bytes([13, 18, 3, 255, 255, 255]))
+        self.assertGreater(13 + 18, justice[16] + justice[17])      # vale por mais quadros
+
+    def play(self, side, held, ticks=420, cpu=False, bar=0x96):
+        """A rotina quadro a quadro, com a animacao do jogo resumida no contador de quadros. `held(t)`: os tres socos seguros?"""
+        S, sim, ram, d, log = self.S, ExeSim(), self.patched(side), P.SIDE_DELTA * side, []
+        sim.load(0x80043000 + d, ram[0x43000 + d:0x4E800 + d])
+        f, other = PLAYER + P.PLAYER_STEP * side, PLAYER + P.PLAYER_STEP * (1 - side)
+        self.turns = 0
+
+        def turn(_s):
+            self.turns += 1
+            return 0
+        sim.stubs[P.EXE["F_TURN"]] = turn
+        for name in ("F_ZERO", "F_POS"):
+            sim.stubs[P.EXE[name]] = lambda s: 0
+        sim.stubs[P.EXE["F_VOICE"]] = lambda s: log.append(("voice", s.r[6])) or 0
+        for name in ("F_STEP", "F_STOP", "F_SPEED"):
+            sim.stubs[S.SYMS[name]] = lambda s: 0
+        sim.stubs[P.EXE["F_ADV"]] = lambda s: s.poke(f + 0x1DA, 2, s16(s.rd(f + 0x1DA, 2)) + 1 & 0xFFFF) or 0
+        sim.stubs[P.EXE["F_SETANIM"]] = lambda s: log.append(("anim", s.r[5])) or s.poke(f + 0x1DA, 2, 0xFFFF) or 0
+        sim.stubs[P.EXE["F_EFFECT"]] = lambda s: log.append(("flash", s.rd(f + 0x1516, 1))) or 0x80100000
+        sim.stubs[S.OVL_SYMS["PUNCH"] + d] = lambda s: log.append(("punch", s.rd(f + 0x1518, 1))) or 0
+        for a, n, v in ((f + 0x68, 4, other), (f + 0x70, 2, side | (2 if cpu else 0)), (f + 0x1515, 1, bar), (f + 5, 1, 0), (0x801D39C4, 2, 1)):
+            sim.poke(a, n, v)
+        frames = []
+        for t in range(ticks):
+            sim.poke(f + 0x1500, 2, self.PUNCHES if held(t) else 0x800)
+            sim.r[4], sim.r[16] = f, 0x1234
+            sim.run(self.sides[side]["labels"]["fist"])
+            self.assertEqual((sim.r[16], sim.r[29]), (0x1234, SP))
+            frames.append((sim.rd(f + 5, 1), s16(sim.rd(f + 0x1DA, 2))))
+            if log[-1][0] == "punch":
+                break
+        self.speed = (sim.rd(f + 0x40, 4), s32(sim.rd(f + 0x44, 4)))
+        self.bar = sim.rd(f + 0x1515, 1)
+        return frames, log
+
+    def test_without_holding_it_comes_out_like_the_justice_fist(self):
+        for side in (0, 1):
+            frames, log = self.play(side, lambda t: False)
+            self.assertEqual(frames[:11], [(1, k) for k in range(11)])
+            self.assertEqual(frames[11], (2, 11))
+            self.assertEqual(log, [("anim", self.S.ANIM), ("flash", 3), ("voice", 1), ("voice", 16), ("punch", 2)])
+            self.assertEqual(self.speed, (0x400, -0x34))            # a saida do Justice Fist forte
+            self.assertEqual(self.bar, 0x32)                        # o clarao gasta a terceira
+
+    def test_holding_waits_for_the_player_up_to_five_seconds(self):
+        for side in (0, 1):
+            for release in (30, 150, 290):
+                frames, log = self.play(side, lambda t: t < release)
+                wait = [k for k, (step, _f) in enumerate(frames) if step == 3]
+                self.assertEqual((wait[0], wait[-1]), (3, release - 1))
+                self.assertEqual({f for s, f in frames if s == 3}, {2})             # parado no quadro 3 do Model View, com os dois pes no chao
+                self.assertEqual(self.turns, 1)                                         # so vira no comeco do golpe
+                self.assertEqual(frames[release:release + 9], [*((1, k) for k in range(3, 11)), (2, 11)])      # o resto do golpe, sem pular quadro
+                self.assertEqual(log.count(("flash", 3)), 1)
+            frames, _log = self.play(side, lambda t: True)
+            self.assertEqual(sum(s == 3 for s, _f in frames), self.S.HOLD_MAX)
+            self.assertEqual(frames[3 + self.S.HOLD_MAX], (1, 3))
+
+    def test_the_computer_does_not_wait(self):
+        frames, _log = self.play(0, lambda t: True, cpu=True)
+        self.assertNotIn(3, {s for s, _f in frames})
+
+    def test_plugin_writes_what_the_recipe_says(self):
+        """Sem o disco do EX2, que ele nao usa; no mais, as mesmas guardas dos outros."""
+        if not shutil.which("gcc"):
+            self.skipTest("sem gcc")
+        root = PROJECT.parent / ".tmp" / "claude"
+        with tempfile.TemporaryDirectory(dir=str(root) if root.is_dir() else None) as tmp:
+            tmp = Path(tmp)
+            subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(PROJECT.parent / "psxrecomp/runtime/include"),
+                            str(HERE / "test_ex2_patch.c"), str(PROJECT / "extra_mods/extra_characters/ex2/ex2_fighter.c"),
+                            "-o", str(tmp / "t.exe"), "-lm"], check=True)
+
+            def run(image, side, mode=1, fighter=self.S.FIGHTER_ID, times=1, extra=()):
+                (tmp / "a").write_bytes(image)
+                out = subprocess.run([str(tmp / "t.exe"), str(tmp / "a"), str(tmp / "b"), self.PLUGIN, str(side), str(mode), str(fighter),
+                                      str(times), "-", *extra], capture_output=True, text=True, check=True)
+                after = bytearray((tmp / "b").read_bytes())
+                after[0x1DC9D0] = after[0x1D4EA2 + side * 0x1528] = 0
+                return bytes(after), tuple(map(int, out.stdout.split()))
+
+            for side in (0, 1):
+                def clean(b):
+                    b = bytearray(b)
+                    b[0x1DC9D0] = b[0x1D4EA2 + side * 0x1528] = 0
+                    return bytes(b)
+                stock, want = clean(self.ram(side)), clean(self.patched(side))
+                got = run(stock, side)
+                self.assertEqual(got[1][:6], (1, 0, 0, 0, 0, 0))
+                self.assertEqual([hex(i) for i in range(len(want)) if got[0][i] != want[i]][:8], [])
+                self.assertEqual(run(stock, side, times=2)[0], want)
+                self.assertEqual(run(want, side)[0], want)
+                self.assertEqual(run(stock, side, mode=0), (stock, (0,) * 7))
+                self.assertEqual(run(stock, side, fighter=5), (stock, (0,) * 7))
+                base = 0x4E800 + P.SIDE_DELTA * side
+                for at in (base + self.at["rec0"] + 40, base + self.at["sec6"] + 0xA0 + 32 * self.S.REC_FIRST + 4,
+                           0x43004 + P.SIDE_DELTA * side, base + self.at["sec7"] + 4 * self.at["first"]):
+                    other = bytearray(stock)
+                    other[at] ^= 0x55
+                    self.assertEqual(run(bytes(other), side), (bytes(other), (0, 1, 0, 0, 0, 0, 0)))
+                after, counts = run(stock, side, extra=("list",))
+                self.assertEqual(counts[5], 1)
+                before = self.read_list(stock, P.u32(stock, (0x801B7CCC + 4 * self.S.FIGHTER_ID) & 0x1FFFFF))
+                self.assertEqual(self.read_list(after, counts[6]), before + self.LIST)
 
 
 class Zangief(Base, unittest.TestCase):

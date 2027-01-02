@@ -2,6 +2,8 @@
  * the player's EX2 disc the fighter stays as he is. docs/PATCHES.md has the moves; tools/<fighter>_patch_recipe.py, what is written
  * and where; ex2_patch.c, how.
  *
+ *  Allen ("explusalpha.patch.allen"): level 3 Final Justice Fist (214214 + the three punches). Made for this port and the only one
+ *  here that takes nothing from EX2; its damage and the light on his fist are in allen_fist.c.
  *  Guile ("explusalpha.patch.guile"): super Sonic Boom, from the arcade EX2 (charge back, 6 4 6 + punch), and level 3 Sonic Boom
  *  Typhoon (the same + the three punches). Opening Gambit, which had that command, becomes 236236 + punch.
  *  Ryu ("explusalpha.patch.ryu"): level 3 Shin Shoryuken (236236 + the three punches). Sagat uses the same slot: his PAC does not
@@ -15,6 +17,7 @@
 #include "cpu_state.h"
 #include "ex2_patch.h"
 
+#include "allen_patch_recipe.h"
 #include "cjack_patch_recipe.h"
 #include "guile_patch_recipe.h"
 #include "ryu_patch_recipe.h"
@@ -44,6 +47,9 @@
         (void)psx_mod_register_instruction_plugin(id, CP_SITE_OVL, CP_WORD_OVL, who##_overlay); \
         (void)psx_mod_register_instruction_plugin(id, EP_SITE_LIST, EP_WORD_LIST, who##_list); \
     }
+
+static const Ex2PatchRow k_allen_rows[] = {{{1, 0x06, 0x06, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Final Justice Fist"}};  /* 214 214 + P P P lv3 */
+EX2_FIGHTER(allen, alp_patch, k_allen_rows, 0)
 
 static const Ex2PatchRow k_guile_rows[] = {
     {{1, 0x07, 0x07, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Opening Gambit"},        /* the game's row: 236 236 + P */

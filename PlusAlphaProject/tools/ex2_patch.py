@@ -24,6 +24,8 @@ O que e de um lutador fica no modulo dele (`S`):
   DEFINES     {nome: valor} para o cabecalho C (opcional)
   COUNTERS    campos do lutador que os comandos novos usam (tem de estar livres no overlay)
   build_extra(sides)  opcional
+  OWN         {id novo no alpha: (animacao do lutador com as mesmas poses, entrada de colisao)}: golpe sem nada do EX2. Com EX2_ID = None;
+              RECORDS cita entao registros do proprio lutador, e OWN_ROOM sao bytes livres depois dos dados, para o plugin
 
 Na folga entre o overlay e o PAC: constantes e tabelas de saltos, codigo (ASM e rotinas traduzidas), a copia do registro da 0x300
 (que sai do lugar para o indice de animacoes crescer) e os dados do EX2, que o plugin le do disco do jogador (ex2_patch.c)."""
@@ -252,8 +254,9 @@ class Translator(T.Translator):
 def load_files(S):
     i, e = S.FIGHTER_ID, S.EX2_ID
     files = {"ovl": [C.read_disc(C.DISC_A, f"OVL/PL{i:02X}_1.OVL"), C.read_disc(C.DISC_A, f"OVL2/PL{i:02X}_2.OVL")],
-             "pac": C.read_disc(C.DISC_A, f"PL/P{i:02X}.PAC"), "ex2_ovl": C.read_disc(C.DISC_E, f"OVL/PL{e:02X}_1.OVL"),
-             "ex2_pac": C.read_disc(C.DISC_E, X.pac_path(e)), "ex2_exe": C.read_disc(C.DISC_E, EX2_EXE)}
+             "pac": C.read_disc(C.DISC_A, f"PL/P{i:02X}.PAC"), "ex2_exe": C.read_disc(C.DISC_E, EX2_EXE), "ex2_ovl": b""}
+    if e is not None:
+        files.update(ex2_ovl=C.read_disc(C.DISC_E, f"OVL/PL{e:02X}_1.OVL"), ex2_pac=C.read_disc(C.DISC_E, X.pac_path(e)))
     if getattr(S, "GUEST", None):
         files["guest_pac"] = C.read_disc(C.DISC_E, X.pac_path(S.GUEST[0]))
     files["sheet"] = {s[0]: C.read_disc(C.DISC_E, s[0]) for s in S.SHEET}
@@ -261,13 +264,13 @@ def load_files(S):
 
 
 def new_ids(S):
-    """{animacao do EX2: id no alpha}, com as que so tem entrada propria."""
-    return {**S.ANIMS, **{i: a for i, (a, _same) in getattr(S, "ALIASES", {}).items()}}
+    """{animacao do EX2: id no alpha}, com as que so tem entrada propria (em OWN, o id novo nos dois lugares)."""
+    return {**{i: i for i in getattr(S, "OWN", {})}, **S.ANIMS, **{i: a for i, (a, _same) in getattr(S, "ALIASES", {}).items()}}
 
 
 def layout(S, pac):
     so = F.sections(pac)
-    bank, first = so[0], min(S.ANIMS.values())
+    bank, first = so[0], min(new_ids(S).values())
     k = first - 0x300
     rec0 = 4 * (k + 1)
     need(u32(pac, bank + 4 * k) == 0x08000000 and u32(pac, bank) == rec0, "indice de animacoes mudou")
@@ -294,7 +297,8 @@ def check_sources(S, files, at, spheres, bodies):
     if bodies:
         free = H.free_slots(s6[H.XBODY_OFF:H.XBODY_OFF + 0x800], 8, used[2], bytes(8))
         need(set(range(S.BODY_FIRST, S.BODY_FIRST + bodies)) <= set(free), "vagas de esfera de corpo ocupadas")
-    need(not any(u32(s7, 4 * i) for i in new_ids(S).values()), "entradas de colisao ocupadas")
+    # as de OWN podem ser sobras do jogo (id sem animacao): a palavra antiga e conferida antes da troca
+    need(not any(u32(s7, 4 * i) for i in new_ids(S).values() if i not in getattr(S, "OWN", {})), "entradas de colisao ocupadas")
     for side, ovl in enumerate(files["ovl"]):
         need(align(len(ovl), 2048) == S.FREE - OVL_BASE, "tamanho do overlay mudou")
         words = struct.unpack(f"<{len(ovl) // 4}I", ovl[:len(ovl) & ~3])
@@ -431,6 +435,8 @@ def move_data(S, files, at):
     """(dados, {id do EX2: registro}, {id do EX2: entrada}, registros, esferas, corpos, [poses de cada ROOMS]); `at`: posicao do bloco a
     partir do banco. Com GUEST, o que vem do segundo doador fica depois, em cada uma das partes."""
     guest = getattr(S, "GUEST", None)
+    if S.EX2_ID is None:
+        return own_data(S, files)
     if not guest:
         return donor_data(S, files, at, files["ex2_pac"], list(S.ANIMS), S.RECORDS, S.REC_FIRST, S.SPHERE_FIRST, getattr(S, "BODY_FIRST", 0))
     _id, anims, records = guest
@@ -442,6 +448,20 @@ def move_data(S, files, at):
     moved = [{i: p + len(one[0]) for i, p in two[k].items()} for k in (1, 2)]
     return (one[0] + two[0], {**one[1], **moved[0]}, {**one[2], **moved[1]},
             *((list(one[k][0].items()) + list(two[k][0].items()), one[k][1] + two[k][1]) for k in (3, 4, 5)), one[6])
+
+
+def own_data(S, files):
+    """move_data de um golpe sem nada do EX2: as entradas de colisao de OWN e registros do proprio lutador com RECORDS mudado."""
+    out, entry_at, at = bytearray(), {}, F.sections(files["pac"])[6] + H.REC_OFF
+    for i, (_same, entry) in S.OWN.items():
+        entry_at[i] = len(out)
+        out += entry
+    out += bytes(-len(out) % 4) + bytes(getattr(S, "OWN_ROOM", 0))
+    recs = bytearray(b"".join(files["pac"][at + 32 * r:][:32] for r, _c in S.RECORDS))
+    for k, (_r, changes) in enumerate(S.RECORDS):
+        for byte, value in changes.items():
+            recs[32 * k + byte] = value
+    return bytes(out), {}, entry_at, ({r: S.REC_FIRST + k for k, (r, _c) in enumerate(S.RECORDS)}, bytes(recs)), ({}, b""), ({}, b""), []
 
 
 RAM_MIRROR, LAST_POSE = 0x200000, 0x08000000
@@ -578,6 +598,9 @@ def build(S, files):
                 need(same not in [0x300 + k for k in at["shared"]] and same_poses(files, i, same), f"0x{i:X} nao e a 0x{same:X} do jogo")
                 where = u32(files["pac"], at["bank"] + 4 * (same - 0x300))
             index.append((pac + at["index"] + 4 * (a - at["first"]), where))
+        for i, (same, _entry) in getattr(S, "OWN", {}).items():
+            need(same not in [0x300 + k for k in at["shared"]], f"0x{same:X} muda de lugar")
+            index.append((pac + at["index"] + 4 * (i - at["first"]), u32(files["pac"], at["bank"] + 4 * (same - 0x300))))
         index += [(pac + at["index"] + 4 * len(ids), 0x08000000)]
         index += [(bank + 4 * k, (rec0 - bank) & 0xFFFFFFFF) for k in at["shared"]]
         index += [(pac + at["sec7"] + 4 * ids[i], (data + pos - pac - at["sec7"]) & 0xFFFFFFFF) for i, pos in entry_at.items()]
@@ -651,7 +674,7 @@ def emit_header(S, files):
     changes = [(k, b, v) for k, (_r, c) in enumerate(S.RECORDS) for b, v in c.items()]
     out = [f"/* Gerado por tools/{Path(S.__file__).name}: nao edite. Posicoes, CRCs e palavras; nenhum dado dos discos. */", "#pragma once",
            "", '#include "ex2_patch.h"', "", *(f"#define {k} 0x{v:X}u" for k, v in getattr(S, "DEFINES", {}).items()),
-           f"static const uint16_t {p}_anims[] = {{{', '.join(f'0x{i:X}' for i in S.ANIMS)}}};",
+           f"static const uint16_t {p}_anims[] = {{{', '.join(f'0x{i:X}' for i in S.ANIMS) or '0'}}};",
            "/* registro ou esfera do EX2, vaga no alpha */",
            f"static const uint8_t {p}_records[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in slots(recs))}}};",
            f"static const uint8_t {p}_spheres[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in slots(spheres)) or '{0, 0}'}}};",
@@ -668,6 +691,14 @@ def emit_header(S, files):
             "/* area morta do lado 1: endereco, bytes, CRC do que o disco tem nela (0: nao confere) */", f"static const uint32_t {p}_rooms[][3] = {{"]
     out += [f"    {{0x{a:08X}u, {n}u, 0x{crc(room_bytes(files, a, n)) if check else 0:08X}u}}," for a, n, check in rooms] or ["    {0, 0, 0}"]
     out += ["};"]
+    own = S.EX2_ID is None
+    if own:
+        data = one["blob"] + recs[1]
+        used = len(data[:len(one["blob"])].rstrip(b"\0")) + 3 & ~3
+        words = struct.unpack(f"<{used // 4}I", data[:used])
+        out += ["/* golpe sem nada do EX2: as entradas de colisao (o resto dos dados e zero) e os registros, ja com as mudancas */",
+                f"static const uint32_t {p}_own[] = {{{', '.join(f'0x{w:08X}u' for w in words)}}};",
+                f"static const uint32_t {p}_own_hits[] = {{{', '.join(f'0x{w:08X}u' for w in struct.unpack(f'<{len(recs[1]) // 4}I', recs[1]))}}};"]
     fill = one["fill"]
     need(sides[1]["fill"] == fill, "os dois lados leem tabelas diferentes")
     if fill:
@@ -686,7 +717,7 @@ def emit_header(S, files):
         out += [f"    {{0x{a:08X}u, 0x{v:08X}u, 0x{old:08X}u}}," for a, v, old in s["rows"]] + ["};"]
     sheet = b"".join(b for _p, b in sheet_rows(S, files, at))
     out += [f"static const Ex2Patch {p}_patch = {{",
-            f'    .count = EX2_PATCH_COUNTERS("{S.NAME}"), .fighter = 0x{S.FIGHTER_ID:02X}, .ex2_id = 0x{S.EX2_ID:02X},',
+            f'    .count = EX2_PATCH_COUNTERS("{S.NAME}"), .fighter = 0x{S.FIGHTER_ID:02X}, .ex2_id = 0x{S.EX2_ID or 0:02X},',
             f"    .bank = 0x{at['bank']:X}u, .rec0 = 0x{at['rec0']:X}u, .rec0_bytes = {at['rec0_size']}u, "
             f".rec0_crc = 0x{crc(pac[at['rec0']:at['rec0'] + at['rec0_size']]):08X}u,",
             f"    .records_at = 0x{at['sec6'] + H.REC_OFF + 32 * S.REC_FIRST:X}u, .spheres_at = 0x{at['sec6'] + H.ATK_OFF + 8 * S.SPHERE_FIRST:X}u, "
@@ -697,6 +728,7 @@ def emit_header(S, files):
             f"    .aliases = {p}_aliases, .naliases = {len(alias)}u, .rooms = {p}_rooms, .nrooms = {len(rooms)}u,",
             f"    .sheet = {p}_sheet, .nsheet = {len(S.SHEET)}u, .sheet_crc = 0x{crc(sheet):08X}u,",
             f"    .data_bytes = {len(one['blob'])}u, .data_crc = 0x{crc(one['blob'] + b''.join(one['rooms'])):08X}u, .hits_crc = 0x{crc(recs[1] + spheres[1] + bodies[1]):08X}u,",
+            *([f"    .own = {p}_own, .own_bytes = {used}u, .own_hits = {p}_own_hits,"] if own else []),
             *([f"    .still = 0x{sum(1 << k for k, i in enumerate(S.ANIMS) if i in S.STILL):X}u,"] if getattr(S, "STILL", ()) else []),
             *([f"    .guest_id = 0x{S.GUEST[0]:02X}, .guest_anims = {len(S.GUEST[1])}u, .guest_records = {len(S.GUEST[2])}u, "
                f".guest_spheres = {guest_count(S, files, 4)}u, .guest_bodies = {guest_count(S, files, 5)}u,"] if getattr(S, "GUEST", None) else []),

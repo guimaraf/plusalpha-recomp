@@ -53,6 +53,8 @@ typedef struct Ex2Patch {
     uint32_t still;                     /* a bit for each of `anims`: its poses keep the body in place (the hip's z is zero) */
     uint8_t guest_id;                   /* a second EX2 fighter: the last ones of each list come from him; none without guest_anims */
     uint32_t guest_anims, guest_records, guest_spheres, guest_bodies;
+    const uint32_t *own, *own_hits;     /* a move with nothing from EX2: its data (the rest is zero) and hit records; NULL = read the disc */
+    uint32_t own_bytes;
     const Ex2PatchFill* fill;           /* NULL without tables */
     uint32_t nfill, fill_crc;           /* CRC of the tables, one after the other */
     uint32_t nwords, npatches, nentries;                /* the last `nentries` patches are overlay words */

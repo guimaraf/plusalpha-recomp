@@ -295,7 +295,7 @@
       "id": "character_patches",
       "label": "Character Patches",
       "group": "Mods",
-      "help": "New moves and balance changes for Akuma, C. Jack, Chun-Li, Evil Ryu, Guile, Pullum and Ryu in offline Versus. The settings below pick the fighters.",
+      "help": "New moves and balance changes for Akuma, Allen, C. Jack, Chun-Li, Evil Ryu, Guile, Pullum and Ryu in offline Versus. The settings below pick the fighters.",
       "in": "args",
       "choices": [
         {
@@ -412,6 +412,31 @@
           "label": "Off",
           "args": [
             "--mod-option=explusalpha.versus.character-patches/character-patches/ryu=false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patch_allen",
+      "label": "Patch: Allen",
+      "group": "Mods",
+      "help": "Gives Allen the level 3 Final Justice Fist, a punch he can hold for up to 5 seconds, in offline Versus. Picks the fighter inside Character Patches, which must be on.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/allen=true"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/allen=false"
           ]
         }
       ]

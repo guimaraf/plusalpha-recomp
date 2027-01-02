@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 87,
+  "expected_records": 89,
   "images": [
     {
       "method": "fixed_address_files",
@@ -230,6 +230,88 @@
         "0x80098100"
       ],
       "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "ALLEN_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "c25cda97a6220d54b1a7570256d680767043edd3f6f3e2a520a0d82d91a958cb",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80049014",
+        "0x80049124",
+        "0x80049144",
+        "0x80049388",
+        "0x800493cc",
+        "0x800493f4",
+        "0x8004944c",
+        "0x800494a8",
+        "0x800495cc"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80049000",
+          "end": "0x80049014",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "b4621366fbf59e74b956bc198c97f76f1e560d66b304d9a7685c40a8f31bf80e"
+        },
+        {
+          "start": "0x80049620",
+          "end": "0x80049ab4",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "c8d3d03b39a0415c1e1bb968a39b364d2c9dd3026d44b44158312b6292abdfbd"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "ALLEN_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "9cf45d0ff82efbfedf6df092f27112f7c6246ad0cc12ef95123261df8345b080",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80092a14",
+        "0x80092b24",
+        "0x80092b44",
+        "0x80092d88",
+        "0x80092dcc",
+        "0x80092df4",
+        "0x80092e4c",
+        "0x80092ea8",
+        "0x80092fcc"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x80092a00",
+          "end": "0x80092a14",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "bffa369ecdc952a2a3aae0153827ebcbebf0adc850a2c42a62355ab930a4825c"
+        },
+        {
+          "start": "0x80093020",
+          "end": "0x800934b4",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "c8d3d03b39a0415c1e1bb968a39b364d2c9dd3026d44b44158312b6292abdfbd"
+        }
+      ]
     },
     {
       "method": "generated_image_files",

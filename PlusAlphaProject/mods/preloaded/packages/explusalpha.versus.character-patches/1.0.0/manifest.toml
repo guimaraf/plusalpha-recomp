@@ -20,6 +20,9 @@ description = """Balance patches and new moves for the game's own fighters. Tick
 AKUMA
 - Level 3 Shungoku-Satsu: the glide is twice as fast and reaches a little farther, but it takes 60% of the life bar instead of 75%, like Evil Sakura's. Same command and 3 bars. Shin Akuma too.
 
+ALLEN
+- Level 3 Final Justice Fist, 3 bars, on the ground: QCB, QCB + the three punches (one punch or under 3 bars: Justice Fist). Hold the punches to keep charging for up to 5 seconds and let go to strike; a hit while he charges stops him. 50% of the life bar, always the same, and 10% when blocked. The punch knocks fireballs away and sends the opponent flying. New move, made for this port; no EX2 Plus disc needed.
+
 C. JACK
 - Grand Slam Crusher, 1 bar, on the ground: QCF, QCF + punch. Three juggling swings and a last one that sends the opponent away.
 - Home Run King, level 3, 3 bars: the same + the three punches (one punch or under 3 bars: Grand Slam Crusher). No timing game, unlike EX2 Plus: the swing is always on time.
@@ -60,6 +63,15 @@ feature = "character-patches"
 id = "akuma"
 label = "Akuma"
 description = "Level 3 Shungoku-Satsu: twice the speed, 60% damage. Includes Shin Akuma."
+group = "Fighters"
+type = "boolean"
+default = "true"
+
+[[option]]
+feature = "character-patches"
+id = "allen"
+label = "Allen"
+description = "Level 3 Final Justice Fist, a punch he can hold. Does not need the EX2 Plus disc."
 group = "Fighters"
 type = "boolean"
 default = "true"
@@ -131,7 +143,7 @@ default = "true"
 feature = "character-patches"
 id = "ex2-disc"
 label = "Street Fighter EX2 Plus disc"
-description = "Used for the EX2 moves of every fighter above. Install the disc once with Game files on the main page; without it, only Pullum's Drill Purrus changes."
+description = "Used for the EX2 moves of every fighter above. Install the disc once with Game files on the main page; without it, only Akuma, Allen, Evil Ryu and Pullum's Drill Purrus change."
 format = "psx-disc"
 installed = "ex2"
 file_patterns = "*.cue,*.bin,*.chd,*.iso"
@@ -144,6 +156,11 @@ sha256 = "98727291028b114f9577d352c27c5fcb4f7dfc0aff60e337e0f83090dba1f4a5"
 feature = "character-patches"
 id = "explusalpha.patch.akuma"
 when = { akuma = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.allen"
+when = { allen = "true" }
 
 [[plugin]]
 feature = "character-patches"

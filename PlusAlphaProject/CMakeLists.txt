@@ -216,7 +216,8 @@ target_sources(psx-runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/playe
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/ex2_patch.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/ex2_fighters.c"
                                    "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/chunli_patch.c"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/secret_speed.c")
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/secret_speed.c"
+                                   "${CMAKE_CURRENT_SOURCE_DIR}/extra_mods/character_patches/allen_fist.c")
 # The retained set is linked with --export-all-symbols. The AOT set has far more
 # symbols than a PE export table holds (ld: "export ordinal too large"), and the
 # build runs with overlay_cache = false, so nothing loads a DLL that imports them;

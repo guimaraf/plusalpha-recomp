@@ -106,6 +106,21 @@ void ex2_patch_reset(Ex2PatchState* state) {
     state->failed = 0;
 }
 
+/* A move with nothing from EX2: no disc needed. */
+static int ep_own(const Ex2Patch* p, Ex2Move* move) {
+    const uint32_t hits = 32u * p->nrecords;
+    uint8_t* data = calloc(1, p->data_bytes + hits);
+    if (!data) return 0;
+    for (uint32_t i = 0; i < p->own_bytes; ++i) data[i] = (uint8_t)(p->own[i / 4u] >> (8u * (i % 4u)));
+    for (uint32_t i = 0; i < hits; ++i) data[p->data_bytes + i] = (uint8_t)(p->own_hits[i / 4u] >> (8u * (i % 4u)));
+    memset(move, 0, sizeof(*move));
+    move->data = data;
+    move->size = p->data_bytes;
+    move->hits = data + p->data_bytes;
+    move->hits_size = hits;
+    return 1;
+}
+
 /* The moves read from the EX2 disc, once per activation; 0 without the disc or when it is not what the recipe was made from. */
 static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
     Ex2Disc disc = {0};
@@ -113,6 +128,7 @@ static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
     uint32_t rooms[EX2_MOVE_ROOMS][2], room_bytes = 0;
     if (s->move.data) return 1;
     if (s->failed) return 0;
+    if (p->own) return ep_own(p, &s->move);
     if (!ex2_disc_open(&disc)) {
         psx_mod_counter_add(p->count.no_disc, 1);
         return 0;

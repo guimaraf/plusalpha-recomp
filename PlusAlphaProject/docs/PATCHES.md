@@ -16,6 +16,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Akuma, Shin Akuma e Evil Ryu | Shungoku-Satsu de nível 3 com o dobro da velocidade e 60% de dano | aprovado no teste manual em 2027-01-01 |
+| Allen | nível 3 novo: Final Justice Fist (214214 + 3 socos, que podem ficar seguros), criado para o port | golpe aprovado no teste manual em 2027-01-02; faltam o som próprio e o nome definitivo |
 | Zangief | golpe novo: Daikaku (soco médio + chute fraco), do Darun do EX2. Rebatia magia (trocado pelo parry) | aprovado no teste manual em 2027-01-01 |
 | Zangief | Daikaku como parry: cada aperto defende um acerto de golpe ou de magia | aprovado no teste manual em 2027-01-01 |
 | Zangief | super novo: Aerial Russian Slam (214214 + chute), dele no EX2. Agarrão antiaéreo | aprovado no teste manual em 2027-01-02 |
@@ -463,6 +464,45 @@ Terceira parte do pedido do usuário de 2027-01-01: um antiaéreo para ele. Na d
 - **Rotinas do EX2, traduzidas:** o salto (estado 8 de lá, `0x8002FC74`; aqui 10) e a cena (arremesso 8, `0x800329F0`, um número que o jogo não usa), mais duas auxiliares. A entrada 3 do overlay (arremessos) passou a ser da receita.
 - **Dados:** seis animações (`0x33F` a `0x344`, duas delas do adversário) e os registros 17 (dano) e 56, do disco do jogador. Com a Daikaku, ocupa 11.416 dos 28.672 bytes da folga.
 - **Testes:** `test_ex2_patch.Zangief` confere barra, chão, cancelamentos, o número da cena e a regra de só agarrar quem está no ar.
+
+## Allen: Final Justice Fist
+
+Pedido do usuário em 2027-01-02: um soco concentrado no estilo do Ralf e do Yashiro do KOF. O Allen não está no EX2, então o golpe foi criado aqui. O nome é provisório.
+
+- **Comando:** 214214 + os três socos, no chão, com três barras. Com um ou dois socos, ou sem as três barras, sai o Justice Fist (421 + soco).
+- **Segurar:** com os três socos seguros ele espera até 300 quadros (5 segundos) e solta sozinho no fim. A espera não muda o golpe: serve para o jogador escolher a hora. Ele fica parado e virado para o mesmo lado, mesmo que o adversário passe para trás dele (pedidos do usuário no teste de 2027-01-02), e perde o golpe e as barras se apanhar.
+- **Dano, regra do usuário:** sempre 50% da vida cheia; defendido, 10%. Não diminui em combo. Eram 65%; ele baixou no mesmo dia, porque pulo com forte, forte e nível 3 tirava 85% (no Akuma, 90 a 95%).
+- **Magia:** o soco a joga para longe, sem devolver, pelo mesmo bit do bastão do C. Jack e do Lariat do Darun (`0x1000`). Super de vários acertos perde só parte deles.
+- **Computador:** não usa o golpe. **Disco do EX2:** não precisa.
+
+**Medido no jogo em 2027-01-02** (robô, contra o Ryu, vida 200):
+
+| Medida | Final Justice Fist | Justice Fist forte |
+|---|---|---|
+| Velocidade na saída | 64 por quadro | 64 por quadro |
+| Alcance | acerta a 950 | forte até 700, fraco a 800 |
+| Dano | 100; defendido, 20 | 42; defendido, 8 |
+| Distância que o adversário voa | cerca de 2.600 | cerca de 1.050 |
+| Depois de soltar os botões | acerta em 11 quadros: falta o resto do preparo | - |
+| Hadou-Ken | rebatido, e o soco ainda acerta o Ryu | não medido |
+| Shinku-Hadou-Ken | passam de 13 a 33 de dano, em vez de 50 | não medido |
+
+**Links:** combo depois de MP, LK, MK e HK em pé e de LP, MP, HP, LK e MK agachados, de Soul Force e de Justice Fist. LP em pé chega tarde; HP em pé não acertou a 110; a rasteira e o Rising Dragon derrubam. Justice Fist fraco e nível 3 somam 142 (71%).
+
+Depois do acerto o Allen corre atrás do adversário sozinho: é regra do jogo quando os dois ficam longe demais (modo `0x1E`).
+
+### Como foi feito
+
+| Parte | Onde |
+|---|---|
+| Receita (`OWN`: golpe sem nada do EX2 no motor comum) | `tools/allen_patch_recipe.py` |
+| Dano fixo (gancho `0x8015C5EC`) e brilho no punho (`0x8010C1E0`) | `extra_mods/character_patches/allen_fist.c` e `allen_fist.h` |
+| Testes | `test_ex2_patch.Allen` e `test_allen_fist.py` |
+
+- **Poses:** as do Justice Fist (`0x309`), pela animação nova `0x31F`, que só tem a entrada de colisão própria. Na espera ele fica no quadro 3 do Model View (índice 2, `HOLD`), com os dois pés no chão: escolha do usuário. O clarão sai no mesmo quadro.
+- **O soco** é a rotina original do Justice Fist forte (`0x8004573C`), com freio menor (`BRAKE`).
+- **Brilho:** os desenhos cinza da página de efeitos do jogo (704, 0), tingidos de vermelho: bola, estrela, anel e os 16 quadros de raios que se fecham. Sai só do passo, do quadro e do contador de espera, sem guardar estado.
+- **Para ajustar:** `HOLD_MAX`, `BRAKE`, `REACH` e o byte 3 de `RECORDS` (força) na receita; `AF_DAMAGE` e `AF_GUARDED` em `allen_fist.h`.
 
 ## Akuma e Evil Ryu: Shungoku-Satsu de nível 3
 

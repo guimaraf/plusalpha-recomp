@@ -61,6 +61,16 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 
 **Mostrar no vídeo:** o Super Sonic Boom e o Shinku-Hadou-Ken batendo um no outro no meio da tela até os dois sumirem (escolha do usuário); e o golpe lado a lado com o do fliperama.
 
+## Allen
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Final Justice Fist (`214214 + 3 socos`) | não tinha nível 3 | soco concentrado criado para o port: dá para segurar os três socos por até 5 segundos e soltar na hora certa. Tira 50% da vida (10% na defesa), rebate magia e joga o adversário longe | golpe aprovado; faltam o som próprio e o nome definitivo |
+
+- **Onde ligar:** mod **Character Patches**, caixa **Allen**. Não precisa do disco do EX2 Plus; só no Versus offline.
+
+**Mostrar no vídeo:** ele segurando o soco e soltando quando o adversário cai do pulo; e um Hadou-Ken rebatido com o soco acertando o Ryu.
+
 ## Zangief
 
 | Novidade | Antes | Agora | Situação |
