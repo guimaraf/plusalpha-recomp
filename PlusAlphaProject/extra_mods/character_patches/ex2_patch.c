@@ -48,6 +48,20 @@ static uint32_t ep_word(const Ex2Patch* p, const Ex2PatchState* s, uint32_t side
     return p->side[side].words[i];
 }
 
+/* `still`: no step forward or back. The hip's z is two bytes in an animation's first pose and one in the others. */
+static void ep_still(Ex2Move* move, uint32_t at, uint32_t nanims) {
+    uint32_t p = 0;
+    for (uint32_t i = 0; i < nanims; ++i, p += 8u) {
+        p += 8u;
+        for (uint32_t k = 0; p + 8u <= move->size && (ep_host_word(move->data + p + 4u) & ~3u) != 0x08000000u; ++k, p += 8u) {
+            const uint32_t pose = ep_host_word(move->data + p + 4u) - at;
+            if (pose > move->size - 6u) return;
+            if (k) move->data[pose + 2u] = 0;
+            else move->data[pose + 4u] = move->data[pose + 5u] = 0;
+        }
+    }
+}
+
 void ex2_patch_reset(Ex2PatchState* state) {
     ex2_move_free(&state->move);
     state->failed = 0;
@@ -74,6 +88,7 @@ static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
                               p->aliases, p->naliases, (const uint32_t (*)[2])rooms, p->nrooms};
     int ok = ex2_move_build(&disc, &spec, &s->move) && s->move.size == p->data_bytes &&
              s->move.hits_size == 32u * p->nrecords + 8u * (p->nspheres + p->nbodies);
+    if (ok && p->still) ep_still(&s->move, spec.at, p->nanims);
     for (uint32_t i = 0; ok && i < p->nchanges; ++i) s->move.hits[32u * p->changes[i][0] + p->changes[i][1]] = p->changes[i][2];
     for (uint32_t i = 0; ok && i < p->nrooms; ++i) room_bytes += s->move.room_bytes[i];
     ok = ok && ep_fill(p, &disc, s->fill);

@@ -139,7 +139,9 @@ class Base:
                 source = want[ex2]
                 while source["same"] is not None:
                     source = want[source["same"]]
-                self.assertEqual([(f["pos"], f["rot"]) for f in got["frames"]], [(f["pos"], f["rot"]) for f in source["frames"]], hex(ex2))
+                still = getattr(self.S, "STILL", False)                           # sem avancar nem recuar
+                self.assertEqual([(f["pos"], f["rot"]) for f in got["frames"]],
+                                 [([*f["pos"][:2], 0 if still else f["pos"][2]], f["rot"]) for f in source["frames"]], hex(ex2))
                 self.assertEqual(got["end"], source["end"])
             for i, same in getattr(self.S, "ALIASES", {}).values():
                 self.assertEqual(P.u32(ram, bank + 4 * (i - 0x300)), P.u32(ram, bank + 4 * (self.S.ANIMS.get(same, same) - 0x300)))
@@ -163,7 +165,7 @@ class Base:
         sim.stubs[old + d] = lambda s: calls.append(("stock", s.rd(PLAYER + 0x1500, 2))) or 0
         for name, (offset, size) in {"flags": (0x70, 2), "mode": (0x1512, 1), "air": (0x1513, 1), "bar": (0x1515, 1), "y": (0x16, 2),
                                      "state": (0x1517, 1), "cancel": (0x1521, 1), "now": (0x1500, 2), "before": (0x1502, 2),
-                                     "older": (0x1504, 2)}.items():
+                                     "older": (0x1504, 2), "used": (0x148C, 1)}.items():
             sim.poke(PLAYER + offset, size, fields.get(name, 0))
         for k, busy in enumerate(balls):
             for lado in (0, 1):
@@ -471,13 +473,15 @@ class Zangief(Base, unittest.TestCase):
             sim.r[4], sim.r[5], sim.r[6] = PLAYER, 6, 9
             self.assertEqual(fires(mode=mode, cancel=0x80, state=1), bool(sim.run(0x8015D718)), hex(mode))
         self.assertFalse(fires(mode=0x13, state=9))                                                 # nele mesmo
+        self.assertTrue(fires(mode=0x13, state=9, used=1))                                          # depois de defender, sim
+        self.assertFalse(fires(mode=0x1C, state=9, used=1))
         self.assertFalse(fires(mode=0x1C))                                                          # apanhando
 
-    def test_the_hit_record_clears_fireballs_and_is_blind_to_blows(self):
+    def test_the_hit_record_touches_nobody_and_he_is_free_after_a_parry(self):
         for side in (0, 1):
             _slots, rec = self.sides[side]["recs"]
             flags = struct.unpack_from("<H", rec, 0xC)[0]
-            self.assertEqual(flags & 0x1080, 0x1080)
+            self.assertEqual(flags & 0x1080, 0x80)
             self.assertEqual(rec[4] & 0xF, self.S.BLIND)
             lo, sim, log = 0x43000 + P.SIDE_DELTA * side, ExeSim(), []
             sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
@@ -497,6 +501,14 @@ class Zangief(Base, unittest.TestCase):
                     self.assertEqual(dict(log)["F_SETANIM"], 0x331)
                     self.assertEqual([sim.rd(PLAYER + o, 2) for o in (0x12, 0x1A)], [0x1234, 0x42])
                     self.assertEqual((sim.rd(PLAYER + 0x1519, 1), sim.rd(PLAYER + 0x70, 2) & 0x18), (self.S.BLIND, 0))
+            for used, step, want in ((0, 1, ["F_ADV"]), (1, 1, ["F_POSTURE"]), (1, 0, ["F_POSTURE"])):       # 1: defendeu
+                sim.poke(PLAYER + 5, 1, step)
+                log.clear()
+                sim.poke(PLAYER + 0x1D5, 1, 0)
+                sim.poke(PLAYER + self.S.USED, 1, used)
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["daikaku"])
+                self.assertEqual([n for n, _a in log], want)
 
 
 if __name__ == "__main__":

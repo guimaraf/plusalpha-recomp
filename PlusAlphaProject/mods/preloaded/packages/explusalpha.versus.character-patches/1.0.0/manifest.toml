@@ -47,7 +47,7 @@ RYU
 - Same links as his other supers. Sagat, on his slot, does not change.
 
 ZANGIEF
-- Daikaku, MP + LK together, on the ground, no bar: knocks fireballs out at the start of the move. Long recovery, so a bad guess leaves him open.
+- Daikaku, MP + LK together, on the ground, no bar: a parry. Each press takes one hit of a blow, a super or a fireball and frees him at once; press again for the next hit. Throws beat it, and a bad guess leaves him open.
 
 New moves are on the pause menu's list. Offline Versus only, both sides; other modes and online keep the original fighters."""
 group = "Patches"
@@ -120,7 +120,7 @@ default = "true"
 feature = "character-patches"
 id = "zangief"
 label = "Zangief"
-description = "Daikaku, a move that knocks fireballs out. Needs the EX2 Plus disc."
+description = "Daikaku, a parry against blows and fireballs. Needs the EX2 Plus disc."
 group = "Fighters"
 type = "boolean"
 default = "true"

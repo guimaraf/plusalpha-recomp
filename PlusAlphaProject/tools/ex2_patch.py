@@ -17,6 +17,8 @@ O que e de um lutador fica no modulo dele (`S`):
   ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal",
               "call" (uma instrucao qualquer que vira `jal`) ou "set" (rotulo ou valor)
   SHEET       copias do disco do EX2 para a folha de efeitos do PAC (secao 4): [(arquivo, posicao, passo, destino, passo, bytes, linhas)]
+  STILL       True: as poses novas nao levam o corpo para a frente nem para tras (o z do quadril vira 0; opcional)
+  DEFINES     {nome: valor} para o cabecalho C (opcional)
   COUNTERS    campos do lutador que os comandos novos usam (tem de estar livres no overlay)
   build_extra(sides)  opcional
 
@@ -385,6 +387,11 @@ def disc_fill(S, labels, base):
 
 
 # ---------------------------------------------------------------- dados do EX2 (o que o plugin monta)
+def still_bytes(first):
+    """Onde fica o z do quadril numa pose: s16 no primeiro quadro da animacao, s8 nos outros."""
+    return (4, 5) if first else (2,)
+
+
 def move_data(S, files, at):
     """(dados, {id do EX2: registro}, {id do EX2: entrada}, registros, esferas, corpos, [poses de cada ROOMS]); `at`: posicao do bloco a
     partir do banco."""
@@ -402,12 +409,13 @@ def move_data(S, files, at):
         anim_at[i] = len(out)
         out += pac[bank + off:bank + off + 8]
         for k, (dur, hands) in enumerate(A._ex2_frames(pac, bank, off)):
-            fix.append((len(out) + 4, A.encode_pose(a["frames"][k], k == 0, a["move"])))
+            need(not (getattr(S, "STILL", False) and a["move"]), "STILL so vale para animacao sem deslocamento proprio")
+            fix.append((len(out) + 4, A.encode_pose(a["frames"][k], k == 0, a["move"]), k == 0))
             out += struct.pack("<HBBI", dur, hands, 0, 0)
         out += struct.pack("<II", 0, 0x08000000 | {"stop": 0, "loop": 1}[a["end"]])
     rooms, r = [bytearray() for _ in getattr(S, "ROOMS", ())], 0
     alpha_bank = PAC_BASE + F.sections(files["pac"])[0]
-    for pos, pose in fix:                                    # as areas mortas primeiro, uma depois da outra; o resto, na folga
+    for pos, pose, first in fix:                             # as areas mortas primeiro, uma depois da outra; o resto, na folga
         while r < len(rooms) and len(rooms[r]) + len(pose) > S.ROOMS[r][1]:
             r += 1
         if r < len(rooms):
@@ -416,6 +424,9 @@ def move_data(S, files, at):
         else:
             struct.pack_into("<I", out, pos, (at + len(out)) & 0xFFFFFFFF)
             out += pose
+            if getattr(S, "STILL", False):
+                for k in still_bytes(first):
+                    out[len(out) - len(pose) + k] = 0
     for b in rooms:
         b += bytes(-len(b) % 4)
     ids = new_ids(S)
@@ -539,7 +550,7 @@ def emit_header(S, files):
     recs, spheres, bodies = one["recs"], one["spheres"], one["bodies"]
     changes = [(k, b, v) for k, (_r, c) in enumerate(S.RECORDS) for b, v in c.items()]
     out = [f"/* Gerado por tools/{Path(S.__file__).name}: nao edite. Posicoes, CRCs e palavras; nenhum dado dos discos. */", "#pragma once",
-           "", '#include "ex2_patch.h"', "",
+           "", '#include "ex2_patch.h"', "", *(f"#define {k} 0x{v:X}u" for k, v in getattr(S, "DEFINES", {}).items()),
            f"static const uint16_t {p}_anims[] = {{{', '.join(f'0x{i:X}' for i in S.ANIMS)}}};",
            "/* registro ou esfera do EX2, vaga no alpha */",
            f"static const uint8_t {p}_records[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in recs[0].items())}}};",
@@ -586,6 +597,7 @@ def emit_header(S, files):
             f"    .aliases = {p}_aliases, .naliases = {len(alias)}u, .rooms = {p}_rooms, .nrooms = {len(rooms)}u,",
             f"    .sheet = {p}_sheet, .nsheet = {len(S.SHEET)}u, .sheet_crc = 0x{crc(sheet):08X}u,",
             f"    .data_bytes = {len(one['blob'])}u, .data_crc = 0x{crc(one['blob'] + b''.join(one['rooms'])):08X}u, .hits_crc = 0x{crc(recs[1] + spheres[1] + bodies[1]):08X}u,",
+            *(["    .still = 1u,"] if getattr(S, "STILL", False) else []),
             *([f"    .fill = {p}_fill, .nfill = {len(fill)}u, .fill_crc = 0x"
                f"{crc(b''.join(struct.pack(f'<{size // 4}I', *one['words'][word:word + size // 4]) for _n, _a, size, word in fill)):08X}u,"] if fill else []),
             f"    .nwords = {len(one['words'])}u, .npatches = {len(one['rows'])}u, .nentries = {len(S.ENTRIES)}u,", "    .side = {"]

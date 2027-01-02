@@ -2499,7 +2499,7 @@
       "method": "generated_image_files",
       "file": "ZANGIEF_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "87b6aed7292221f97378c61372da37ffded7635c481feb0fb39f316eec43edd0",
+      "sha256": "f66883e3c557fa2c97868b3882b8ec9c6474f6ed4fb7af3ffe8691277f5f9243",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -2512,15 +2512,15 @@
       ],
       "entries": [
         "0x80047800",
-        "0x8004789c",
-        "0x800478bc"
+        "0x800478d0",
+        "0x800478f0"
       ],
       "excluded_ranges": [
         {
-          "start": "0x8004799c",
-          "end": "0x80048530",
+          "start": "0x800479e4",
+          "end": "0x80048580",
           "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
-          "sha256": "b4278cbdec2a8435f38607912cf6004d98efb115dec33b547152f7514200f644"
+          "sha256": "98965ad4f150c81e7b059d892b1e6dc37b2680cd8fd6a80ee6a28f3261c14b78"
         }
       ]
     },
@@ -2528,7 +2528,7 @@
       "method": "generated_image_files",
       "file": "ZANGIEF_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "e11f5b51de5fcaaaa998e7e33f92d1d5267bea290faee3001f6cfa705864b251",
+      "sha256": "5fc402bfd9078f353c2ffc123690ca62f38e6d633e0a9c1f2b27bf5aef8131ca",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -2541,15 +2541,15 @@
       ],
       "entries": [
         "0x80091200",
-        "0x8009129c",
-        "0x800912bc"
+        "0x800912d0",
+        "0x800912f0"
       ],
       "excluded_ranges": [
         {
-          "start": "0x8009139c",
-          "end": "0x80091f30",
+          "start": "0x800913e4",
+          "end": "0x80091f80",
           "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
-          "sha256": "b4278cbdec2a8435f38607912cf6004d98efb115dec33b547152f7514200f644"
+          "sha256": "98965ad4f150c81e7b059d892b1e6dc37b2680cd8fd6a80ee6a28f3261c14b78"
         }
       ]
     }

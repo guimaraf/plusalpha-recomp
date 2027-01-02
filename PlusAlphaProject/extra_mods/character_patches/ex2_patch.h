@@ -50,6 +50,7 @@ typedef struct Ex2Patch {
     const Ex2PatchCopy* sheet;
     uint32_t nsheet, sheet_crc;
     uint32_t data_bytes, data_crc, hits_crc;
+    uint32_t still;                     /* 1: the new poses keep the body in place (the hip's z is zero) */
     const Ex2PatchFill* fill;           /* NULL without tables */
     uint32_t nfill, fill_crc;           /* CRC of the tables, one after the other */
     uint32_t nwords, npatches, nentries;                /* the last `nentries` patches are overlay words */

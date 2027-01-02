@@ -38,6 +38,12 @@ int psx_mod_current_resource_file(const char* id, const char* path, const uint8_
     *size = n;
     return 1;
 }
+uint16_t psx_mod_read_half(uint32_t a) { uint16_t v; memcpy(&v, ram + (a & 0x1FFFFF), 2); return v; }
+uint32_t psx_mod_call_guest(struct CPUState* c, uint32_t f, uint32_t ra, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
+    (void)c; (void)f; (void)ra; (void)a0; (void)a1; (void)a2; (void)a3;
+    return 0;
+}
+int psx_mod_register_function_entry_plugin(const char* id, uint32_t a, PSXModFunctionEntryCallback f) { (void)id; (void)a; (void)f; return 1; }
 int psx_mod_register_activation_plugin(const char* id, PSXModActivationCallback f) { (void)id; (void)f; return 1; }
 int psx_mod_register_instruction_plugin(const char* id, uint32_t a, uint32_t w, PSXModFunctionEntryCallback f) {
     (void)w;

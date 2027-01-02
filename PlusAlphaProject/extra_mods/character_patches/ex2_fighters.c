@@ -7,7 +7,8 @@
  *  pass the checks and his side is left alone.
  *  C. Jack ("explusalpha.patch.cjack"): super Grand Slam Crusher (236236 + punch) and level 3 Home Run King (the same + the three
  *  punches). Blanka uses the same slot, with the same care.
- *  Zangief ("explusalpha.patch.zangief"): special Daikaku (MP + LK), from EX2's Darun. It knocks fireballs out. */
+ *  Zangief ("explusalpha.patch.zangief"): special Daikaku (MP + LK), from EX2's Darun. It takes one
+ *  hit, a blow or a fireball (zangief_daikaku.h). */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "ex2_patch.h"
@@ -16,6 +17,7 @@
 #include "guile_patch_recipe.h"
 #include "ryu_patch_recipe.h"
 #include "zangief_patch_recipe.h"
+#include "zangief_daikaku.h"
 
 #include <stdint.h>
 
@@ -55,3 +57,15 @@ EX2_FIGHTER(cjack, cjp_patch, k_cjack_rows, 0)
 
 static const Ex2PatchRow k_zangief_rows[] = {{{0, 0x03, 0x00, 0x05, 0x02, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Daikaku"}};   /* M P + L K */
 EX2_FIGHTER(zangief, zgp_patch, k_zangief_rows, 1)
+
+static void zangief_hit(struct CPUState* cpu, uint32_t address) {
+    (void)address;
+    const uint32_t side = (cpu->gpr[4] - CP_FIGHTER) / CP_FIGHTER_STEP;
+    if (side >= 2 || cpu->gpr[4] != CP_FIGHTER + side * CP_FIGHTER_STEP || psx_mod_read_byte(CP_MODE) != 1u ||
+        psx_mod_read_byte(cpu->gpr[4] + 2u) != zgp_patch.fighter) return;
+    const uint32_t* entry = zgp_patch.side[side].patches[zgp_patch.npatches - zgp_patch.nentries];
+    if (psx_mod_read_word(entry[0]) == entry[1]) zangief_daikaku_hit(cpu, cpu->gpr[4]);     /* the side has the move */
+}
+PSX_MOD_CONSTRUCTOR(psx_register_zangief_daikaku) {
+    (void)psx_mod_register_function_entry_plugin("explusalpha.patch.zangief", ZD_SITE, zangief_hit);
+}

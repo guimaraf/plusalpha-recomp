@@ -15,7 +15,8 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Akuma, Shin Akuma e Evil Ryu | Shungoku-Satsu de nível 3 com o dobro da velocidade e 60% de dano | aprovado no teste manual em 2027-01-01 |
-| Zangief | golpe novo: Daikaku (soco médio + chute fraco), do Darun do EX2. Etapa 1: apaga magia | aprovado no teste manual em 2027-01-01 |
+| Zangief | golpe novo: Daikaku (soco médio + chute fraco), do Darun do EX2. Rebatia magia (trocado pelo parry) | aprovado no teste manual em 2027-01-01 |
+| Zangief | Daikaku como parry: cada aperto defende um acerto de golpe ou de magia | aprovado no teste manual em 2027-01-01 |
 
 ## Pullum: Drill Purrus
 
@@ -344,39 +345,49 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 
 ## Zangief: Daikaku
 
-Pedido do usuário em 2027-01-01: o Zangief é lento e só tem agarrões e os lariats, sem resposta contra magia. O plano tem três etapas, cada uma com teste manual antes da próxima:
-
-1. **Daikaku apagando magia** (esta).
-2. Daikaku defendendo um golpe. Quando defender, a recuperação cai para 1 quadro e o turno passa a ser dele.
-3. Aerial Russian Slam, do EX2 (214214 + chute, uma barra): agarra o adversário no ar.
+Pedido do usuário em 2027-01-01: o Zangief é lento e só tem agarrões e os lariats, sem resposta contra magia nem contra pressão. A primeira versão rebatia magia e a segunda defendia só o primeiro acerto de cada golpe. No teste manual ele quis um parry de verdade, e a regra mudou no mesmo dia.
 
 - **Comando:** soco médio + chute fraco juntos, em pé ou agachado, no chão, sem gastar barra. Aceita um quadro de diferença entre os botões, a mesma folga do Guard Break. Com mais algum botão apertado junto, saem os lariats ou o Guard Break de sempre; um botão que já estava seguro não atrapalha.
-- **Magia:** estoura na mão dele, e uma bola pequena voa para longe; não volta contra o adversário. É o efeito do Lariat do Darun e do bastão do C. Jack.
-- **Visual:** a animação `0x329` do Darun do EX2, lida do disco do jogador. Os dois têm o mesmo esqueleto, então ela entra sem ajuste.
-- **Fala:** a 8, do Double Lariat.
-- **Computador:** não usa o golpe.
+- **Visual:** a animação `0x329` do Darun do EX2, lida do disco do jogador. Os dois têm o mesmo esqueleto. Só o avanço do corpo foi tirado: o Zangief faz o gesto sem sair do lugar. **Fala:** a 8, do Double Lariat. **Computador:** não usa o golpe.
 
-**Medido no jogo em 2027-01-01** (robô, Zangief nos dois lados, vida 200):
+### A regra
 
-| Medida | Valor |
+- **Cada aperto defende um acerto**, de golpe, super ou magia, sem dano. Para o próximo acerto, é preciso apertar de novo.
+- **Ativa no quadro em que o comando é aceito** e vale por 11 quadros. Errou: mais 19 de recuperação, e o resto do golpe pega.
+- **Defendeu:** ele e quem o golpeou param 10 quadros, e o Zangief fica livre no quadro seguinte. O próximo aperto já é lido durante a pausa. O adversário não é interrompido.
+- **Magia:** se desfaz no peito dele. A de vários acertos fica parada onde encostou e bate de novo 16 a 19 quadros depois, até gastar todos e se destruir. Quem soltou a magia não para.
+- **Agarrão passa.** Ele só usa no chão. **Não dá barra.**
+
+**Medido no jogo em 2027-01-01** (robô que aprende o ritmo, Zangief no lado 1, vida 200):
+
+| Ataque | Sem defesa | Com o parry | Quadros entre as defesas |
+|---|---|---|---|
+| Chun-Li: Senretsu-Kyaku | 11 acertos, 57 | 11 defesas, 0 | 25, 29 e depois 15 a 16 |
+| Ryu: Shinku-Hadou-Ken | 5 acertos, 46 a 49 | 5 defesas, 0 | 17 a 19 |
+| Akuma: Messatsu-Gou-Hado, no chão | 8 acertos, 57 | 8 defesas, 0 | 16 a 17 |
+| Akuma: Shakunetsu | 3 acertos, 25 | 3 defesas, 0 | 16 |
+| Ken: Shoryu-Ken forte | 3 acertos, 39 | 3 defesas, 0 | 13 e 12 |
+
+No Shoryu-Ken forte do Akuma e no Shinryu-Ken do Ken, depois da primeira defesa os outros acertos não alcançaram o Zangief.
+
+**Ainda sem limite, a combinar depois do teste (ideia do usuário):** não valer contra golpe de quem está pulando.
+
+### Como foi feito
+
+| Parte | Onde |
 |---|---|
-| Duração | 30 quadros: 11 ativos, desde o primeiro, e 19 de recuperação |
-| Depois de apagar uma magia | mais 3 quadros, da pausa do contato |
-| Hadou-Ken, Sonic Boom, Kikoken (mod), Tiger Shot alto e baixo (Sagat) | apagados, sem dano |
-| Sonic Boom Typhoon (mod) | some só o acerto que toca a Daikaku; os outros pegam (106 a 109 de dano, em vez de 118) |
-| Shinku-Hadou-Ken a 950 de distância | apagado inteiro, sem dano |
-| Shinku-Hadou-Ken a 420 e a 700, Kikosho, Kikosho Goku e Tiger Cannon | passam (ver abaixo) |
-| Golpe físico do adversário | acerta o Zangief: a defesa é da etapa 2 |
-| LP, LK, LP, MP, LK e MK agachados, Daikaku | cancela, como nos especiais dele; o MP em pé não cancela depois do acerto |
-| Lariats, Guard Break, Super Stomping, 360 + soco e 360 + chute | saem como antes |
+| Receita (animação, registro, comando e rotina) | `tools/zangief_patch_recipe.py` |
+| Parry | `extra_mods/character_patches/zangief_daikaku.h`, ligado em `ex2_fighters.c` |
+| Gancho | entrada da função `0x8015201C`, em `mod_function_entry_funcs` do `game.toml` |
+| Testes | `test_ex2_patch.Zangief` e `test_zangief_daikaku.py` (golpes reais do disco) |
 
-**Supers de perto passam por uma regra do jogo:** o clarão de um super desliga os pontos de ataque do adversário por 10 quadros (`+0x151F`, gravado em `0x80131290` e `0x80134668`, lido em `0x80121744`). A magia que chega nesse tempo não pode ser apagada. Vale igual para o Lariat do Darun e o bastão do C. Jack.
-
-**Como foi feito** (`tools/zangief_patch_recipe.py`):
-
-- Usa o motor comum, com um doador diferente do lutador: `FIGHTER_ID` é o Zangief e `EX2_ID`, o Darun. Ocupa 3.376 dos 28.672 bytes da folga.
-- O registro de golpe (EX2 63) traz dois bits que o motor do alpha já conhece, no campo `+0xC`: `0x1000` apaga a magia que tocar os pontos de ataque (`0x80121F2C`), e `0x80` faz o golpe não acertar o corpo, só o golpe do adversário (`0x8012254C`), como no contragolpe da Hokuto.
-- **Chave da etapa 2:** o golpe começa com `+0x1519` igual ao grupo do registro (`BLIND`), e por isso o motor ignora o contato com golpes físicos. Com `0xFF`, o contato passa a valer.
+- **Motor comum com outro doador:** `FIGHTER_ID` é o Zangief e `EX2_ID`, o Darun. Ocupa 3.456 dos 28.672 bytes da folga.
+- **Onde age:** `0x8015201C` trata, uma vez por lado e por quadro, o acerto que a colisão deixou em `+0x6C`. O gancho roda antes, tira o acerto e deixa no atacante as marcas de um golpe defendido.
+- **Campos:** `+0x148C` = 1 quando o aperto já defendeu; a rotina do golpe solta o Zangief, e a decisão aceita outro. `+0x148D` = 1 enquanto a pausa é de um parry. Tudo fica na memória do jogo.
+- **Registro de golpe (EX2 63), campo `+0xC`:** sem o `0x1000`, que apagava a magia antes de ela chegar ao corpo. O `0x80` faz o golpe não acertar o corpo do adversário, e `+0x1519` igual ao grupo do registro (`BLIND`) faz o motor pular o contragolpe, que o interromperia.
+- **Magia de vários acertos:** depois de cada acerto ela conta `+0xC` até voltar, e enquanto isso segue andando devagar. Na defesa comum o recuo do lutador compensa; no parry não há recuo, e ela atravessava o Zangief. O gancho segura a conta durante a pausa e desfaz o passo de cada quadro (`+0x148E` marca que há uma magia aparada viva).
+- **Sem sair do lugar:** no Darun o quadril avança 120 nos dois primeiros quadros, e cada parry seguido somava mais um avanço. `STILL`, no motor comum (`tools/ex2_patch.py` e `ep_still` em `ex2_patch.c`), zera esse eixo nas poses novas.
+- **Super solto de perto:** o clarão congela o Zangief, mas o parry aceito durante ele já vale.
 
 ## Akuma e Evil Ryu: Shungoku-Satsu de nível 3
 
