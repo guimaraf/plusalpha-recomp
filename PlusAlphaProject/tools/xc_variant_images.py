@@ -68,6 +68,7 @@ HEADERS = {
     "guile": PROJECT / "extra_mods" / "character_patches" / "guile_patch_recipe.h",
     "ryu": PROJECT / "extra_mods" / "character_patches" / "ryu_patch_recipe.h",
     "cjack": PROJECT / "extra_mods" / "character_patches" / "cjack_patch_recipe.h",
+    "zangief": PROJECT / "extra_mods" / "character_patches" / "zangief_patch_recipe.h",
     "secret_speed": PROJECT / "extra_mods" / "character_patches" / "secret_speed_recipe.h",
 }
 
@@ -83,11 +84,12 @@ STOCK_FILE = {
     "GUILE": ("OVL/PL09_1.OVL", "OVL2/PL09_2.OVL"),
     "RYU": ("OVL/PL0C_1.OVL", "OVL2/PL0C_2.OVL"),
     "CJACK": ("OVL/PL08_1.OVL", "OVL2/PL08_2.OVL"),
+    "ZANGIEF": ("OVL/PL0F_1.OVL", "OVL2/PL0F_2.OVL"),
     "AKUMA": ("OVL/PL10_1.OVL", "OVL2/PL10_2.OVL"),
     "SHIN_AKUMA": ("OVL/PL11_1.OVL", "OVL2/PL11_2.OVL"),
     "EVIL_RYU": ("OVL/PL12_1.OVL", "OVL2/PL12_2.OVL"),
 }
-VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "KAIRI", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK", "AKUMA", "SHIN_AKUMA", "EVIL_RYU") for side in (0, 1)]
+VARIANTS = [(name, side) for name in ("SAGAT", "EVIL_SAKURA", "HAYATE", "BLANKA", "KAIRI", "PULLUM", "CHUNLI", "GUILE", "RYU", "CJACK", "ZANGIEF", "AKUMA", "SHIN_AKUMA", "EVIL_RYU") for side in (0, 1)]
 
 REASON_STALE = "unwritten tail: stale RAM"
 REASON_DATA = "plugin-written data table inside the generated block (not code)"
@@ -640,7 +642,7 @@ def secret_speed_window(disc, side, H, name):
 
 
 # --- Golpes do EX2 pela receita comum (ex2_patch.py) ----------------------------------------------------------------
-EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp"), "RYU": ("ryu", "ryp"), "CJACK": ("cjack", "cjp")}   # variante: (cabecalho, prefixo)
+EX2_PATCHES = {"PULLUM": ("pullum_wind", "pwd"), "GUILE": ("guile", "glp"), "RYU": ("ryu", "ryp"), "CJACK": ("cjack", "cjp"), "ZANGIEF": ("zangief", "zgp")}   # variante: (cabecalho, prefixo)
 EX2_PATCHES_BY_PREFIX = {prefix: key for key, prefix in EX2_PATCHES.values()}
 
 

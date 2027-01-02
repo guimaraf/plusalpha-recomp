@@ -46,6 +46,9 @@ RYU
 - Level 3 Shin Shoryuken, 3 bars, on the ground: QCF, QCF + the three punches (one punch or under 3 bars: Shinku-Hado-Ken; one QCF: Hado-Ken). Up close on a grounded opponent the first hit starts the full sequence; from afar, a plain uppercut with less damage.
 - Same links as his other supers. Sagat, on his slot, does not change.
 
+ZANGIEF
+- Daikaku, MP + LK together, on the ground, no bar: knocks fireballs out at the start of the move. Long recovery, so a bad guess leaves him open.
+
 New moves are on the pause menu's list. Offline Versus only, both sides; other modes and online keep the original fighters."""
 group = "Patches"
 default_enabled = false
@@ -113,6 +116,15 @@ group = "Fighters"
 type = "boolean"
 default = "true"
 
+[[option]]
+feature = "character-patches"
+id = "zangief"
+label = "Zangief"
+description = "Daikaku, a move that knocks fireballs out. Needs the EX2 Plus disc."
+group = "Fighters"
+type = "boolean"
+default = "true"
+
 [[resource]]
 feature = "character-patches"
 id = "ex2-disc"
@@ -160,3 +172,8 @@ when = { pullum = "true" }
 feature = "character-patches"
 id = "explusalpha.patch.ryu"
 when = { ryu = "true" }
+
+[[plugin]]
+feature = "character-patches"
+id = "explusalpha.patch.zangief"
+when = { zangief = "true" }

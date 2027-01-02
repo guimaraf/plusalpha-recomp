@@ -490,6 +490,31 @@
           ]
         }
       ]
+    },
+    {
+      "id": "patch_zangief",
+      "label": "Patch: Zangief",
+      "group": "Mods",
+      "help": "Gives Zangief the Daikaku (MP + LK), a move that knocks fireballs out, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Game launcher's choice",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/zangief=true"
+          ]
+        },
+        {
+          "label": "Off",
+          "args": [
+            "--mod-option=explusalpha.versus.character-patches/character-patches/zangief=false"
+          ]
+        }
+      ]
     }
   ],
   "saves": [

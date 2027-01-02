@@ -6,7 +6,8 @@
  *  Ryu ("explusalpha.patch.ryu"): level 3 Shin Shoryuken (236236 + the three punches). Sagat uses the same slot: his PAC does not
  *  pass the checks and his side is left alone.
  *  C. Jack ("explusalpha.patch.cjack"): super Grand Slam Crusher (236236 + punch) and level 3 Home Run King (the same + the three
- *  punches). Blanka uses the same slot, with the same care. */
+ *  punches). Blanka uses the same slot, with the same care.
+ *  Zangief ("explusalpha.patch.zangief"): special Daikaku (MP + LK), from EX2's Darun. It knocks fireballs out. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "ex2_patch.h"
@@ -14,6 +15,7 @@
 #include "cjack_patch_recipe.h"
 #include "guile_patch_recipe.h"
 #include "ryu_patch_recipe.h"
+#include "zangief_patch_recipe.h"
 
 #include <stdint.h>
 
@@ -50,3 +52,6 @@ static const Ex2PatchRow k_cjack_rows[] = {
     {{1, 0x07, 0x07, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Grand Slam Crusher"},    /* 236 236 + P */
     {{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Home Run King"}};        /* 236 236 + P P P lv3 */
 EX2_FIGHTER(cjack, cjp_patch, k_cjack_rows, 0)
+
+static const Ex2PatchRow k_zangief_rows[] = {{{0, 0x03, 0x00, 0x05, 0x02, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Daikaku"}};   /* M P + L K */
+EX2_FIGHTER(zangief, zgp_patch, k_zangief_rows, 1)

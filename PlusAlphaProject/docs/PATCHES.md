@@ -15,6 +15,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Akuma, Shin Akuma e Evil Ryu | Shungoku-Satsu de nível 3 com o dobro da velocidade e 60% de dano | aprovado no teste manual em 2027-01-01 |
+| Zangief | golpe novo: Daikaku (soco médio + chute fraco), do Darun do EX2. Etapa 1: apaga magia | aprovado no teste manual em 2027-01-01 |
 
 ## Pullum: Drill Purrus
 
@@ -341,6 +342,42 @@ Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo n
 - **A primeira batida (`0x35D`)** tem as mesmas poses da `0x304` do jogo, então só a entrada de colisão é nova.
 - **Terceira roupa:** as poses que não cabem na folga vão para o fim do PAC, onde fica a textura dela, depois que o jogo já a enviou para a memória de vídeo. O pacote Extra Skins não é afetado.
 
+## Zangief: Daikaku
+
+Pedido do usuário em 2027-01-01: o Zangief é lento e só tem agarrões e os lariats, sem resposta contra magia. O plano tem três etapas, cada uma com teste manual antes da próxima:
+
+1. **Daikaku apagando magia** (esta).
+2. Daikaku defendendo um golpe. Quando defender, a recuperação cai para 1 quadro e o turno passa a ser dele.
+3. Aerial Russian Slam, do EX2 (214214 + chute, uma barra): agarra o adversário no ar.
+
+- **Comando:** soco médio + chute fraco juntos, em pé ou agachado, no chão, sem gastar barra. Aceita um quadro de diferença entre os botões, a mesma folga do Guard Break. Com mais algum botão apertado junto, saem os lariats ou o Guard Break de sempre; um botão que já estava seguro não atrapalha.
+- **Magia:** estoura na mão dele, e uma bola pequena voa para longe; não volta contra o adversário. É o efeito do Lariat do Darun e do bastão do C. Jack.
+- **Visual:** a animação `0x329` do Darun do EX2, lida do disco do jogador. Os dois têm o mesmo esqueleto, então ela entra sem ajuste.
+- **Fala:** a 8, do Double Lariat.
+- **Computador:** não usa o golpe.
+
+**Medido no jogo em 2027-01-01** (robô, Zangief nos dois lados, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Duração | 30 quadros: 11 ativos, desde o primeiro, e 19 de recuperação |
+| Depois de apagar uma magia | mais 3 quadros, da pausa do contato |
+| Hadou-Ken, Sonic Boom, Kikoken (mod), Tiger Shot alto e baixo (Sagat) | apagados, sem dano |
+| Sonic Boom Typhoon (mod) | some só o acerto que toca a Daikaku; os outros pegam (106 a 109 de dano, em vez de 118) |
+| Shinku-Hadou-Ken a 950 de distância | apagado inteiro, sem dano |
+| Shinku-Hadou-Ken a 420 e a 700, Kikosho, Kikosho Goku e Tiger Cannon | passam (ver abaixo) |
+| Golpe físico do adversário | acerta o Zangief: a defesa é da etapa 2 |
+| LP, LK, LP, MP, LK e MK agachados, Daikaku | cancela, como nos especiais dele; o MP em pé não cancela depois do acerto |
+| Lariats, Guard Break, Super Stomping, 360 + soco e 360 + chute | saem como antes |
+
+**Supers de perto passam por uma regra do jogo:** o clarão de um super desliga os pontos de ataque do adversário por 10 quadros (`+0x151F`, gravado em `0x80131290` e `0x80134668`, lido em `0x80121744`). A magia que chega nesse tempo não pode ser apagada. Vale igual para o Lariat do Darun e o bastão do C. Jack.
+
+**Como foi feito** (`tools/zangief_patch_recipe.py`):
+
+- Usa o motor comum, com um doador diferente do lutador: `FIGHTER_ID` é o Zangief e `EX2_ID`, o Darun. Ocupa 3.376 dos 28.672 bytes da folga.
+- O registro de golpe (EX2 63) traz dois bits que o motor do alpha já conhece, no campo `+0xC`: `0x1000` apaga a magia que tocar os pontos de ataque (`0x80121F2C`), e `0x80` faz o golpe não acertar o corpo, só o golpe do adversário (`0x8012254C`), como no contragolpe da Hokuto.
+- **Chave da etapa 2:** o golpe começa com `+0x1519` igual ao grupo do registro (`BLIND`), e por isso o motor ignora o contato com golpes físicos. Com `0xFF`, o contato passa a valer.
+
 ## Akuma e Evil Ryu: Shungoku-Satsu de nível 3
 
 Pedido do usuário em 2027-01-01, depois de aprovar o da Evil Sakura: um golpe de três barras precisa ter chance de entrar numa partida de verdade, e quase ninguém o usava. Os de uma barra ficam como estão.
@@ -381,5 +418,5 @@ O usuário quer ajustar outros lutadores no mesmo sentido: golpes bonitos, mas p
 1. Meça a frame data e combine o ajuste com o usuário. O método está em [LINKS.md](LINKS.md), "Como medir".
 2. Golpe do EX2: siga o motor comum (acima), com a receita do Ryu ou a do Guile de molde. Ajuste de um golpe do jogo: siga `tools/pullum_patch_recipe.py`.
 3. Registre um plugin próprio (`explusalpha.patch.<lutador>`): `EX2_FIGHTER` em `ex2_fighters.c`, ou `character_patches.c` para ajuste sem o disco do EX2.
-4. No manifesto, acrescente uma `[[option]]` (`type = "boolean"`, `default = "true"`, `group = "Fighters"`, em ordem alfabética) e o `[[plugin]]` com `when = { <lutador> = "true" }`, os dois da feature `character-patches`. Não crie outra `[[feature]]` nem outro `[[resource]]`: o disco do EX2 é um só. Some o bloco do lutador à descrição do item (em inglês, menos de 2048 bytes, o limite do launcher) e a escolha em `recomplauncher.json`.
+4. No manifesto, acrescente uma `[[option]]` (`type = "boolean"`, `default = "true"`, `group = "Fighters"`, em ordem alfabética) e o `[[plugin]]` com `when = { <lutador> = "true" }`, os dois da feature `character-patches`. Não crie outra `[[feature]]` nem outro `[[resource]]`: o disco do EX2 é um só. Some o bloco do lutador à descrição do item (em inglês, até 8191 bytes, o limite do launcher (`RECOMP_LAUNCHER_MOD_FEATURE_DESCRIPTION_MAX`)) e a escolha em `recomplauncher.json`.
 5. Se o código do overlay mudar, acrescente a imagem em `tools/xc_variant_images.py`, atualize `expected_records` e rode `aot/gen_profile.py`.

@@ -1,4 +1,4 @@
-"""Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack): cabecalho em dia,
+"""Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack, Zangief): cabecalho em dia,
 animacoes lidas de volta, a decisao nova no simulador com a permissao real do executavel e o plugin em C comparado byte a byte com a
 receita. Precisa dos dois discos; a parte em C, de gcc. Um lutador so: python -m unittest tools.tests.test_ex2_patch.Guile"""
 import shutil
@@ -20,6 +20,7 @@ import pullum_patch_recipe  # noqa: E402
 import pullum_wind_recipe  # noqa: E402
 import ryu_patch_recipe  # noqa: E402
 import xc_variant_images as xc  # noqa: E402
+import zangief_patch_recipe  # noqa: E402
 from mips_sim import END, SimFull, s32  # noqa: E402
 
 PLAYER, OTHER, SP, EXE_LOAD = P.PLAYER, P.PLAYER + P.PLAYER_STEP, 0x801FFF00, 0x80101000
@@ -68,6 +69,7 @@ class ExeSim(SimFull):
 
 class Base:
     S = PLUGIN = None
+    ROUTINES = ()                                           # rotinas de estado escritas em ASM, fora de UNITS
     CHANGED = ()                                            # animacoes do lutador que o mesmo plugin muda por outra receita
 
     @classmethod
@@ -186,7 +188,7 @@ class Base:
                 sim.poke(PLAYER + 0x1517, 1, state)
                 sim.r[4], sim.r[29], sim.r[31] = PLAYER, SP, END
                 pc = P.u32(ram, lo + 8)
-                targets = {old, *(self.sides[side]["labels"][u.name] for u in self.S.UNITS)}
+                targets = {old, *(self.sides[side]["labels"][n] for n in (*self.ROUTINES, *(u.name for u in self.S.UNITS)))}
                 while pc not in targets:
                     pc = sim.step(pc)
                 self.assertEqual(pc != old, state in self.STATES, state)
@@ -260,8 +262,9 @@ class Base:
                 self.assertEqual(counts[5], 1)
                 rows = self.read_list(after, counts[6])
                 before = self.read_list(stock, P.u32(stock, (0x801B7CCC + 4 * self.S.FIGHTER_ID) & 0x1FFFFF))
-                self.assertEqual(rows[:len(before)], before)
-                self.assertEqual(rows[len(before):], self.LIST)
+                new = [r for r in self.LIST if r[0] == 0]                 # os especiais entram antes dos supers
+                cut = next(k for k, r in enumerate(before) if r[0] == 1) if new else len(before)
+                self.assertEqual(rows, before[:cut] + new + before[cut:] + self.LIST[len(new):])
                 self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][5], 0)
 
     @staticmethod
@@ -432,6 +435,68 @@ class CJack(Base, unittest.TestCase):
                     sim.run(self.sides[side]["labels"]["king"])
                     frames += 1
                 self.assertEqual((sim.rd(PLAYER + 5, 1), frames), (10, self.S.SWING))
+
+
+
+class Zangief(Base, unittest.TestCase):
+    S, PLUGIN, STATES = zangief_patch_recipe, "explusalpha.patch.zangief", {9}
+    ROUTINES = ("daikaku",)
+    LIST = [(0, [3, 0, 5, 2, 1], "Daikaku")]
+    MP, LK = 0x100, 0x400
+
+    def test_the_command_is_medium_punch_and_light_kick_together(self):
+        both, go = self.MP | self.LK, ([("mode", 0x13)], 9)
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, now=both), go)
+            self.assertEqual(self.decide(side, now=both | 0x4000), go)                              # agachado
+            for one in (self.MP, self.LK):                                                          # um deles um quadro antes
+                self.assertEqual(self.decide(side, now=both, before=one), go)
+                self.assertEqual(self.decide(side, now=both, before=one, older=one), ([("stock", both)], 0))
+                self.assertEqual(self.decide(side, now=one), ([("stock", one)], 0))
+            self.assertEqual(self.decide(side, now=both, before=both, older=both), ([("stock", both)], 0))       # seguros
+            for more in (0x800, 0x80, 0x200, 0x40):                                                 # Lariat e Guard Break
+                self.assertEqual(self.decide(side, now=both | more), ([("stock", both | more)], 0))
+            self.assertEqual(self.decide(side, now=both, air=3), ([("stock", both)], 0))
+            self.assertEqual(self.decide(side, now=both, flags=2), ([("stock", both)], 0))          # o computador
+
+    def test_it_cancels_what_his_specials_cancel(self):
+        def fires(**f):
+            return self.decide(now=self.MP | self.LK, **f)[0] == [("mode", 0x13)]
+        for mode in range(0x20):
+            sim = ExeSim()
+            sim.load(0x8015D718, self.exe[0x800 + 0x8015D718 - EXE_LOAD:0x800 + 0x8015D8F0 - EXE_LOAD])
+            sim.poke(PLAYER + 0x1512, 1, mode)
+            sim.poke(PLAYER + 0x1521, 1, 0x80)
+            sim.poke(PLAYER + 0x1517, 1, 1)
+            sim.r[4], sim.r[5], sim.r[6] = PLAYER, 6, 9
+            self.assertEqual(fires(mode=mode, cancel=0x80, state=1), bool(sim.run(0x8015D718)), hex(mode))
+        self.assertFalse(fires(mode=0x13, state=9))                                                 # nele mesmo
+        self.assertFalse(fires(mode=0x1C))                                                          # apanhando
+
+    def test_the_hit_record_clears_fireballs_and_is_blind_to_blows(self):
+        for side in (0, 1):
+            _slots, rec = self.sides[side]["recs"]
+            flags = struct.unpack_from("<H", rec, 0xC)[0]
+            self.assertEqual(flags & 0x1080, 0x1080)
+            self.assertEqual(rec[4] & 0xF, self.S.BLIND)
+            lo, sim, log = 0x43000 + P.SIDE_DELTA * side, ExeSim(), []
+            sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+            for name in ("F_TURN", "F_ZERO", "F_SETANIM", "F_POS", "F_VOICE", "F_ADV", "F_POSTURE"):
+                sim.stubs[P.EXE[name]] = lambda s, name=name: log.append((name, s.r[5])) or 0
+            for a, v in ((0x1F800000, 0x1234), (0x1F800008, 0x0042)):
+                sim.poke(a, 2, v)
+            sim.poke(PLAYER + 0x1519, 1, 0xFF)
+            sim.poke(PLAYER + 0x70, 2, 0x18)
+            for frame, done in enumerate((0, 0, 1)):
+                sim.poke(PLAYER + 0x1D5, 1, done)
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["daikaku"])
+                self.assertEqual([n for n, _a in log].count("F_POSTURE"), done)
+                if not frame:
+                    self.assertEqual([n for n, _a in log], ["F_TURN", "F_ZERO", "F_SETANIM", "F_POS", "F_VOICE"])
+                    self.assertEqual(dict(log)["F_SETANIM"], 0x331)
+                    self.assertEqual([sim.rd(PLAYER + o, 2) for o in (0x12, 0x1A)], [0x1234, 0x42])
+                    self.assertEqual((sim.rd(PLAYER + 0x1519, 1), sim.rd(PLAYER + 0x70, 2) & 0x18), (self.S.BLIND, 0))
 
 
 if __name__ == "__main__":

@@ -48,6 +48,18 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 
 **Mostrar no vídeo:** o golpe original e o novo lado a lado, da mesma distância.
 
+## Zangief
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Daikaku (`soco médio + chute fraco`) | não tinha resposta contra magia além de pular ou defender | golpe novo, do Darun do EX2 Plus: rebate para longe a magia que encostar nele, sem gastar barra (ela não volta contra o adversário) | aprovado |
+
+- **O risco:** só funciona no começo do golpe. Quem erra o tempo fica exposto.
+- **Limite:** super de magia soltado de perto passa; de longe, dá para apagar.
+- **Onde ligar:** mod **Character Patches**, caixa **Zangief**. Precisa do disco do EX2 Plus; só no Versus offline.
+
+**Mostrar no vídeo:** Ryu soltando Hadou-Ken atrás de Hadou-Ken e o Zangief apagando e avançando.
+
 ## Kairi X2
 
 | Novidade | Antes (0.5.0) | Agora | Situação |

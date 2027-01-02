@@ -7,7 +7,7 @@
     "md5": "2a57b43b0b2f3f094ce203d32e910e2a"
   },
   "strict_bounds": true,
-  "expected_records": 85,
+  "expected_records": 87,
   "images": [
     {
       "method": "fixed_address_files",
@@ -2494,6 +2494,64 @@
         "0x80098100"
       ],
       "excluded_ranges": []
+    },
+    {
+      "method": "generated_image_files",
+      "file": "ZANGIEF_1.bin",
+      "load_addr": "0x80043000",
+      "sha256": "87b6aed7292221f97378c61372da37ffded7635c481feb0fb39f316eec43edd0",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80047800",
+        "0x8004789c",
+        "0x800478bc"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8004799c",
+          "end": "0x80048530",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "b4278cbdec2a8435f38607912cf6004d98efb115dec33b547152f7514200f644"
+        }
+      ]
+    },
+    {
+      "method": "generated_image_files",
+      "file": "ZANGIEF_2.bin",
+      "load_addr": "0x8008ca00",
+      "sha256": "e11f5b51de5fcaaaa998e7e33f92d1d5267bea290faee3001f6cfa705864b251",
+      "allow_missing": true,
+      "supplemental_entries": false,
+      "trusted_entry_roots": true,
+      "entry_pointer_offsets": [
+        "0x0",
+        "0x4",
+        "0x8",
+        "0xc",
+        "0x10"
+      ],
+      "entries": [
+        "0x80091200",
+        "0x8009129c",
+        "0x800912bc"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x8009139c",
+          "end": "0x80091f30",
+          "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
+          "sha256": "b4278cbdec2a8435f38607912cf6004d98efb115dec33b547152f7514200f644"
+        }
+      ]
     }
   ]
 }
