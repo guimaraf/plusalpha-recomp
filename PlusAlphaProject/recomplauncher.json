@@ -495,7 +495,7 @@
       "id": "patch_zangief",
       "label": "Patch: Zangief",
       "group": "Mods",
-      "help": "Gives Zangief the Daikaku (MP + LK), a parry against blows and fireballs, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
+      "help": "Gives Zangief the Daikaku (MP + LK), a parry against blows and fireballs, and the super Aerial Russian Slam (214214 + kick), an anti-air throw, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {

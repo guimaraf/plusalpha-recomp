@@ -5,6 +5,7 @@
 #include "ex2_patch.h"
 #include "../extra_characters/ex2/ex2_disc.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define EP_LISTS        0x801B7CCCu
@@ -49,17 +50,55 @@ static uint32_t ep_word(const Ex2Patch* p, const Ex2PatchState* s, uint32_t side
 }
 
 /* `still`: no step forward or back. The hip's z is two bytes in an animation's first pose and one in the others. */
-static void ep_still(Ex2Move* move, uint32_t at, uint32_t nanims) {
+static void ep_still(Ex2Move* move, uint32_t at, uint32_t nanims, uint32_t still) {
     uint32_t p = 0;
     for (uint32_t i = 0; i < nanims; ++i, p += 8u) {
         p += 8u;
         for (uint32_t k = 0; p + 8u <= move->size && (ep_host_word(move->data + p + 4u) & ~3u) != 0x08000000u; ++k, p += 8u) {
-            const uint32_t pose = ep_host_word(move->data + p + 4u) - at;
+            const uint32_t pose = (ep_host_word(move->data + p + 4u) - at) & 0x1FFFFFu;     /* maybe through the RAM's mirror */
             if (pose > move->size - 6u) return;
+            if (!(still >> i & 1u)) continue;
             if (k) move->data[pose + 2u] = 0;
             else move->data[pose + 4u] = move->data[pose + 5u] = 0;
         }
     }
+}
+
+/* The second fighter's part goes after the first one's in the data and in each of the hit tables. Takes both moves. */
+static int ep_join(const Ex2Patch* p, Ex2Move* one, Ex2Move* two) {
+    const uint32_t size = one->size + two->size, hits = one->hits_size + two->hits_size;
+    const uint32_t bytes[3] = {32u, 8u, 8u}, all[3] = {p->nrecords, p->nspheres, p->nbodies};
+    const uint32_t last[3] = {p->guest_records, p->guest_spheres, p->guest_bodies};
+    uint32_t rooms = 0;
+    for (uint32_t i = 0; i < EX2_MOVE_ROOMS; ++i) rooms += one->room_bytes[i];
+    uint8_t* data = malloc(size + hits + rooms);
+    if (!data || one->hits_size + two->hits_size != 32u * all[0] + 8u * (all[1] + all[2]) ||
+        two->hits_size != 32u * last[0] + 8u * (last[1] + last[2])) {
+        free(data);
+        ex2_move_free(two);
+        return 0;
+    }
+    memcpy(data, one->data, one->size);
+    memcpy(data + one->size, two->data, two->size);
+    uint8_t* out = data + size;
+    const uint8_t *a = one->hits, *b = two->hits;
+    for (uint32_t i = 0; i < 3; ++i) {
+        const uint32_t na = bytes[i] * (all[i] - last[i]), nb = bytes[i] * last[i];
+        memcpy(out, a, na);
+        memcpy(out + na, b, nb);
+        out += na + nb;
+        a += na;
+        b += nb;
+    }
+    if (rooms) memcpy(out, one->rooms, rooms);
+    ex2_move_free(two);
+    free(one->data);
+    one->data = data;
+    one->size = size;
+    one->hits = data + size;
+    one->hits_size = hits;
+    one->rooms = data + size + hits;
+    return 1;
 }
 
 void ex2_patch_reset(Ex2PatchState* state) {
@@ -83,12 +122,23 @@ static int ep_move(const Ex2Patch* p, Ex2PatchState* s) {
         rooms[i][0] = p->rooms[i][0] - (cp_pac_base[0] + p->bank);
         rooms[i][1] = p->rooms[i][1];
     }
-    const Ex2MoveSpec spec = {p->ex2_id, p->side[0].data - (cp_pac_base[0] + p->bank), p->anims, p->nanims,
-                              p->records, p->nrecords, p->spheres, p->nspheres, keep, p->bodies, p->nbodies,
+    const uint32_t anims = p->nanims - p->guest_anims, records = p->nrecords - p->guest_records;
+    const uint32_t spheres = p->nspheres - p->guest_spheres, bodies = p->nbodies - p->guest_bodies;
+    const Ex2MoveSpec spec = {p->ex2_id, p->side[0].data - (cp_pac_base[0] + p->bank), p->anims, anims,
+                              p->records, records, p->spheres, spheres, keep, p->bodies, bodies,
                               p->aliases, p->naliases, (const uint32_t (*)[2])rooms, p->nrooms};
-    int ok = ex2_move_build(&disc, &spec, &s->move) && s->move.size == p->data_bytes &&
-             s->move.hits_size == 32u * p->nrecords + 8u * (p->nspheres + p->nbodies);
-    if (ok && p->still) ep_still(&s->move, spec.at, p->nanims);
+    int ok = ex2_move_build(&disc, &spec, &s->move);
+    if (ok) ep_still(&s->move, spec.at, anims, p->still);
+    if (ok && p->guest_anims) {
+        Ex2Move guest;
+        const Ex2MoveSpec second = {p->guest_id, spec.at + s->move.size, p->anims + anims, p->guest_anims,
+                                    p->records + records, p->guest_records, p->spheres + spheres, p->guest_spheres, keep,
+                                    p->bodies + bodies, p->guest_bodies, NULL, 0, NULL, 0};
+        ok = ex2_move_build(&disc, &second, &guest);
+        if (ok) ep_still(&guest, second.at, p->guest_anims, p->still >> anims);
+        ok = ok && ep_join(p, &s->move, &guest);
+    }
+    ok = ok && s->move.size == p->data_bytes && s->move.hits_size == 32u * p->nrecords + 8u * (p->nspheres + p->nbodies);
     for (uint32_t i = 0; ok && i < p->nchanges; ++i) s->move.hits[32u * p->changes[i][0] + p->changes[i][1]] = p->changes[i][2];
     for (uint32_t i = 0; ok && i < p->nrooms; ++i) room_bytes += s->move.room_bytes[i];
     ok = ok && ep_fill(p, &disc, s->fill);

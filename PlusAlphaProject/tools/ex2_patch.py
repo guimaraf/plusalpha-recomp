@@ -17,7 +17,9 @@ O que e de um lutador fica no modulo dele (`S`):
   ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal",
               "call" (uma instrucao qualquer que vira `jal`) ou "set" (rotulo ou valor)
   SHEET       copias do disco do EX2 para a folha de efeitos do PAC (secao 4): [(arquivo, posicao, passo, destino, passo, bytes, linhas)]
-  STILL       True: as poses novas nao levam o corpo para a frente nem para tras (o z do quadril vira 0; opcional)
+  GUEST       (id no EX2, animacoes, registros): golpe de um segundo doador (opcional). As animacoes e os registros dele sao os
+              ultimos de ANIMS e de RECORDS; as rotinas e as tabelas (UNITS, DATA) sao sempre do primeiro
+  STILL       animacoes novas que nao levam o corpo para a frente nem para tras (o z do quadril vira 0; opcional)
   DEFINES     {nome: valor} para o cabecalho C (opcional)
   COUNTERS    campos do lutador que os comandos novos usam (tem de estar livres no overlay)
   build_extra(sides)  opcional
@@ -124,14 +126,14 @@ def decision(moves, reader_field=None):
     return "\n".join(out) + "\n"
 
 
-def dispatch(states):
-    """ASM da entrada 2: {estado: rotina}; os outros estados seguem o despacho do lutador."""
-    out = ["specials:", "lbu v0, 0x1517(a0)"]
+def dispatch(states, label="specials"):
+    """ASM da entrada 2 (ou da 3, com label="throws"): {estado: rotina}; os outros estados seguem o despacho do lutador."""
+    out = [f"{label}:", "lbu v0, 0x1517(a0)"]
     for n, state in enumerate(states):
-        out += [f"ori v1, zero, {state}", f"beq v0, v1, s_state{n}", "nop"]
-    out += ["j OLD_SPECIALS", "nop"]
+        out += [f"ori v1, zero, {state}", f"beq v0, v1, {label[0]}_state{n}", "nop"]
+    out += [f"j OLD_{label.upper()}", "nop"]
     for n, routine in enumerate(states.values()):
-        out += [f"s_state{n}:", f"j {routine}", "nop"]
+        out += [f"{label[0]}_state{n}:", f"j {routine}", "nop"]
     return "\n".join(out) + "\n"
 
 
@@ -250,6 +252,8 @@ def load_files(S):
     files = {"ovl": [C.read_disc(C.DISC_A, f"OVL/PL{i:02X}_1.OVL"), C.read_disc(C.DISC_A, f"OVL2/PL{i:02X}_2.OVL")],
              "pac": C.read_disc(C.DISC_A, f"PL/P{i:02X}.PAC"), "ex2_ovl": C.read_disc(C.DISC_E, f"OVL/PL{e:02X}_1.OVL"),
              "ex2_pac": C.read_disc(C.DISC_E, X.pac_path(e)), "ex2_exe": C.read_disc(C.DISC_E, EX2_EXE)}
+    if getattr(S, "GUEST", None):
+        files["guest_pac"] = C.read_disc(C.DISC_E, X.pac_path(S.GUEST[0]))
     files["sheet"] = {s[0]: C.read_disc(C.DISC_E, s[0]) for s in S.SHEET}
     return files
 
@@ -394,13 +398,61 @@ def still_bytes(first):
 
 def move_data(S, files, at):
     """(dados, {id do EX2: registro}, {id do EX2: entrada}, registros, esferas, corpos, [poses de cada ROOMS]); `at`: posicao do bloco a
-    partir do banco."""
-    pac = files["ex2_pac"]
+    partir do banco. Com GUEST, o que vem do segundo doador fica depois, em cada uma das partes."""
+    guest = getattr(S, "GUEST", None)
+    if not guest:
+        return donor_data(S, files, at, files["ex2_pac"], list(S.ANIMS), S.RECORDS, S.REC_FIRST, S.SPHERE_FIRST, getattr(S, "BODY_FIRST", 0))
+    _id, anims, records = guest
+    need(tuple(S.ANIMS)[-len(anims):] == tuple(anims) and tuple(r for r, _c in S.RECORDS)[-len(records):] == tuple(records), "GUEST nao esta no fim")
+    cut = len(S.RECORDS) - len(records)
+    one = donor_data(S, files, at, files["ex2_pac"], list(S.ANIMS)[:-len(anims)], S.RECORDS[:cut], S.REC_FIRST, S.SPHERE_FIRST, S.BODY_FIRST)
+    two = donor_data(S, files, at + len(one[0]), files["guest_pac"], list(anims), S.RECORDS[cut:], S.REC_FIRST + cut,
+                     S.SPHERE_FIRST + len(one[4][0]), S.BODY_FIRST + len(one[5][0]), own=False)
+    moved = [{i: p + len(one[0]) for i, p in two[k].items()} for k in (1, 2)]
+    return (one[0] + two[0], {**one[1], **moved[0]}, {**one[2], **moved[1]},
+            *((list(one[k][0].items()) + list(two[k][0].items()), one[k][1] + two[k][1]) for k in (3, 4, 5)), one[6])
+
+
+RAM_MIRROR, LAST_POSE = 0x200000, 0x08000000
+
+
+def pose_word(word, keyed):
+    """Posicao de uma pose, contada do banco. Numa animacao com poses de duracao variavel (marca 2 do registro), o motor toma o bit 27 por
+    fim (0x80117084), e uma posicao negativa o tem: a pose e lida pelo espelho da RAM, 2 MB acima."""
+    return word + RAM_MIRROR & 0xFFFFFFFF if keyed and word & LAST_POSE else word
+
+
+def other_form(r):
+    """O mesmo giro de um osso escrito do outro jeito: os tres angulos dao a mesma matriz."""
+    return [(r[0] + 0x800) & 0xFFF, (0x800 - r[1]) & 0xFFF, (r[2] + 0x800) & 0xFFF]
+
+
+def turn_cost(a, b):
+    """O que o EX2 compara (0x8013F280): quanto x e z andam de uma pose a outra, pelo lado mais curto."""
+    return sum(abs((b[k] - a[k] + 0x800 & 0xFFF) - 0x800) for k in (0, 2))
+
+
+def short_turns(rots):
+    """Poses de uma animacao interpolada. Entre duas poses os motores andam cada angulo em separado. O do EX2 antes escolhe, por osso, a
+    forma do giro mais perto da pose seguinte; o do alpha nao, e o osso dava a volta pelo lado errado. A escolha vem feita nas poses."""
+    out = [list(rots[0])]
+    for rot in rots[1:]:
+        pose = []
+        for k in range(0, len(rot), 3):
+            was, turn = out[-1][k:k + 3], list(rot[k:k + 3])
+            pose += other_form(turn) if turn_cost(was, other_form(turn)) < turn_cost(was, turn) else turn
+        out.append(pose)
+    return out
+
+
+def donor_data(S, files, at, pac, ids, records, rec_first, sphere_first, body_first, own=True):
+    """move_data de um doador so. `own`: o primeiro, o unico com ALIASES e ROOMS."""
     sec = X.split_sections(pac)
     bank, hits = sec[3][0], [pac[a:b] for a, b in (sec[0], sec[1])]
     anims, entries = {a["id"]: a for a in X.decode_anims(pac)}, H.entry_table(hits[1])
     out, anim_at, fix = bytearray(), {}, []
-    for i in S.ANIMS:
+    still = getattr(S, "STILL", ())
+    for i in ids:
         a = anims[i]
         while a["same"] is not None:
             a = anims[a["same"]]
@@ -408,35 +460,39 @@ def move_data(S, files, at):
         off = u32(pac, bank + 4 * (i - 0x300))
         anim_at[i] = len(out)
         out += pac[bank + off:bank + off + 8]
+        keyed = pac[bank + off + 4] & 2
+        frames = a["frames"]
+        if keyed:
+            frames = [{**f, "rot": r} for f, r in zip(frames, short_turns([f["rot"] for f in frames]))]
         for k, (dur, hands) in enumerate(A._ex2_frames(pac, bank, off)):
-            need(not (getattr(S, "STILL", False) and a["move"]), "STILL so vale para animacao sem deslocamento proprio")
-            fix.append((len(out) + 4, A.encode_pose(a["frames"][k], k == 0, a["move"]), k == 0))
+            need(not (i in still and a["move"]), "STILL so vale para animacao sem deslocamento proprio")
+            fix.append((len(out) + 4, A.encode_pose(frames[k], k == 0, a["move"]), k == 0, i in still, keyed))
             out += struct.pack("<HBBI", dur, hands, 0, 0)
         out += struct.pack("<II", 0, 0x08000000 | {"stop": 0, "loop": 1}[a["end"]])
-    rooms, r = [bytearray() for _ in getattr(S, "ROOMS", ())], 0
+    rooms, r = [bytearray() for _ in (getattr(S, "ROOMS", ()) if own else ())], 0
     alpha_bank = PAC_BASE + F.sections(files["pac"])[0]
-    for pos, pose, first in fix:                             # as areas mortas primeiro, uma depois da outra; o resto, na folga
+    for pos, pose, first, hold, keyed in fix:                             # as areas mortas primeiro, uma depois da outra; o resto, na folga
         while r < len(rooms) and len(rooms[r]) + len(pose) > S.ROOMS[r][1]:
             r += 1
         if r < len(rooms):
-            struct.pack_into("<I", out, pos, (S.ROOMS[r][0] - alpha_bank + len(rooms[r])) & 0xFFFFFFFF)
+            struct.pack_into("<I", out, pos, pose_word((S.ROOMS[r][0] - alpha_bank + len(rooms[r])) & 0xFFFFFFFF, keyed))
             rooms[r] += pose
         else:
-            struct.pack_into("<I", out, pos, (at + len(out)) & 0xFFFFFFFF)
+            struct.pack_into("<I", out, pos, pose_word((at + len(out)) & 0xFFFFFFFF, keyed))
             out += pose
-            if getattr(S, "STILL", False):
+            if hold:
                 for k in still_bytes(first):
                     out[len(out) - len(pose) + k] = 0
     for b in rooms:
         b += bytes(-len(b) % 4)
-    ids = new_ids(S)
+    ids = [*ids, *(getattr(S, "ALIASES", ()) if own else ())]
     used = {i: H.used_indices(entries[i]) for i in ids if i in entries}
     spheres = sorted(set().union(*(u[1] for u in used.values()))) if used else []
-    rec_map = {r: S.REC_FIRST + k for k, (r, _b) in enumerate(S.RECORDS)}
+    rec_map = {r: rec_first + k for k, (r, _b) in enumerate(records)}
     need(set().union(*(u[0] for u in used.values())) <= set(rec_map) if used else True, "registro de golpe sem vaga")
     bodies = sorted(set().union(*(u[2] for u in used.values()))) if used else []
-    body_map = {b: S.BODY_FIRST + k for k, b in enumerate(bodies)}
-    sphere_map = {s: S.SPHERE_FIRST + k for k, s in enumerate(spheres)}
+    body_map = {b: body_first + k for k, b in enumerate(bodies)}
+    sphere_map = {s: sphere_first + k for k, s in enumerate(spheres)}
     entry_at = {}
     for i in ids:
         if i in used:
@@ -444,7 +500,7 @@ def move_data(S, files, at):
             out += H.rewrite_header(entries[i], rec_map, sphere_map, body_map)
     out += bytes(-len(out) % 4)
     recs = bytearray(b"".join(H.translate_record(hits[0][H.REC_OFF + 32 * r:][:32]) for r in rec_map))
-    for k, (_r, changes) in enumerate(S.RECORDS):
+    for k, (_r, changes) in enumerate(records):
         for byte, value in changes.items():
             recs[32 * k + byte] = value
     return (bytes(out), anim_at, entry_at, (rec_map, bytes(recs)),
@@ -515,6 +571,17 @@ def build(S, files):
     return at, sides
 
 
+def slots(part):
+    """[(indice no EX2, vaga no alpha)] de registros, esferas ou corpos; com dois doadores um indice pode aparecer duas vezes."""
+    return list(part[0].items()) if isinstance(part[0], dict) else part[0]
+
+
+def guest_count(S, files, part):
+    """Quantas esferas (4) ou corpos (5) sao do segundo doador."""
+    _id, anims, records = S.GUEST
+    return len(donor_data(S, files, 0, files["guest_pac"], list(anims), S.RECORDS[-len(records):], 0, 0, 0, own=False)[part][0])
+
+
 def sheet_rows(S, files, at):
     """[(posicao no PAC, bytes)] das copias da folha de efeitos."""
     return [(at["sheet"] + dst + dst_step * r, files["sheet"][name][src + src_step * r:][:size])
@@ -553,9 +620,9 @@ def emit_header(S, files):
            "", '#include "ex2_patch.h"', "", *(f"#define {k} 0x{v:X}u" for k, v in getattr(S, "DEFINES", {}).items()),
            f"static const uint16_t {p}_anims[] = {{{', '.join(f'0x{i:X}' for i in S.ANIMS)}}};",
            "/* registro ou esfera do EX2, vaga no alpha */",
-           f"static const uint8_t {p}_records[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in recs[0].items())}}};",
-           f"static const uint8_t {p}_spheres[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in spheres[0].items()) or '{0, 0}'}}};",
-           f"static const uint8_t {p}_bodies[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in bodies[0].items()) or '{0, 0}'}}};",
+           f"static const uint8_t {p}_records[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in slots(recs))}}};",
+           f"static const uint8_t {p}_spheres[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in slots(spheres)) or '{0, 0}'}}};",
+           f"static const uint8_t {p}_bodies[][2] = {{{', '.join(f'{{{a}, {b}}}' for a, b in slots(bodies)) or '{0, 0}'}}};",
            "/* registro (posicao na lista), byte, valor */",
            f"static const uint8_t {p}_changes[][3] = {{{', '.join(f'{{{a}, {b}, 0x{c:X}}}' for a, b, c in changes) or '{0, 0, 0}'}}};",
            "/* arquivo do EX2, posicao, passo, posicao no PAC, passo, bytes por linha, linhas */",
@@ -597,7 +664,9 @@ def emit_header(S, files):
             f"    .aliases = {p}_aliases, .naliases = {len(alias)}u, .rooms = {p}_rooms, .nrooms = {len(rooms)}u,",
             f"    .sheet = {p}_sheet, .nsheet = {len(S.SHEET)}u, .sheet_crc = 0x{crc(sheet):08X}u,",
             f"    .data_bytes = {len(one['blob'])}u, .data_crc = 0x{crc(one['blob'] + b''.join(one['rooms'])):08X}u, .hits_crc = 0x{crc(recs[1] + spheres[1] + bodies[1]):08X}u,",
-            *(["    .still = 1u,"] if getattr(S, "STILL", False) else []),
+            *([f"    .still = 0x{sum(1 << k for k, i in enumerate(S.ANIMS) if i in S.STILL):X}u,"] if getattr(S, "STILL", ()) else []),
+            *([f"    .guest_id = 0x{S.GUEST[0]:02X}, .guest_anims = {len(S.GUEST[1])}u, .guest_records = {len(S.GUEST[2])}u, "
+               f".guest_spheres = {guest_count(S, files, 4)}u, .guest_bodies = {guest_count(S, files, 5)}u,"] if getattr(S, "GUEST", None) else []),
             *([f"    .fill = {p}_fill, .nfill = {len(fill)}u, .fill_crc = 0x"
                f"{crc(b''.join(struct.pack(f'<{size // 4}I', *one['words'][word:word + size // 4]) for _n, _a, size, word in fill)):08X}u,"] if fill else []),
             f"    .nwords = {len(one['words'])}u, .npatches = {len(one['rows'])}u, .nentries = {len(S.ENTRIES)}u,", "    .side = {"]

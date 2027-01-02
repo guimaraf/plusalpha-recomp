@@ -53,12 +53,14 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 | Novidade | Antes | Agora | Situação |
 |---|---|---|---|
 | Parry, a Daikaku (`soco médio + chute fraco`) | não tinha resposta contra magia nem pressão além de pular ou defender | cada aperto certo anula um acerto de golpe, super ou magia, sem dano e sem gastar barra, e ele fica livre na hora | aprovado |
+| Aerial Russian Slam (`214214 + chute`, uma barra) | só existia no EX2; ele não tinha resposta boa contra quem pula | agarrão antiaéreo: ele salta na direção do adversário, pega no ar e crava no chão; 30% da vida | aprovado |
 
 - **A regra, para explicar no vídeo:** um aperto, um acerto. Golpe de três acertos pede três parries; errou um, leva o resto.
 - **O risco:** quem aperta fora do tempo fica exposto, e agarrão passa.
+- **O super antiaéreo:** só pega quem está no alto. Contra quem está no chão ele passa direto e fica exposto.
 - **Onde ligar:** mod **Character Patches**, caixa **Zangief**. Precisa do disco do EX2 Plus; só no Versus offline.
 
-**Mostrar no vídeo:** o Zangief aparando os 11 chutes do Senretsu-Kyaku da Chun-Li e fechando com o super de nível 3, a sequência mais difícil dele (feita no teste manual de 2027-01-01; também dá para punir com o pilão normal ou o super de nível 1); o super de chão do Akuma, de 8 acertos, batendo parado no peito dele até acabar.
+**Mostrar no vídeo:** o Zangief aparando os 11 chutes do Senretsu-Kyaku da Chun-Li e fechando com o super de nível 3, a sequência mais difícil dele (feita no teste manual de 2027-01-01; também dá para punir com o pilão normal ou o super de nível 1); o super de chão do Akuma, de 8 acertos, batendo parado no peito dele até acabar; e o Aerial Russian Slam tirando um adversário do pulo e cravando no chão.
 
 ## Kairi X2
 

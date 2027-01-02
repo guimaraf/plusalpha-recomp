@@ -2499,7 +2499,7 @@
       "method": "generated_image_files",
       "file": "ZANGIEF_1.bin",
       "load_addr": "0x80043000",
-      "sha256": "f66883e3c557fa2c97868b3882b8ec9c6474f6ed4fb7af3ffe8691277f5f9243",
+      "sha256": "b932e7e68a18fc336fb08ab2ee23a8c336fa7631dfed39868dd83b6d03e486c4",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -2511,16 +2511,31 @@
         "0x10"
       ],
       "entries": [
-        "0x80047800",
-        "0x800478d0",
-        "0x800478f0"
+        "0x80047850",
+        "0x80047918",
+        "0x800479e8",
+        "0x80047a1c",
+        "0x80047a3c",
+        "0x80047b30",
+        "0x80047ed0",
+        "0x8004823c",
+        "0x800482bc",
+        "0x80048310",
+        "0x8004836c",
+        "0x80048490"
       ],
       "excluded_ranges": [
         {
-          "start": "0x800479e4",
-          "end": "0x80048580",
+          "start": "0x80047800",
+          "end": "0x80047850",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "c390b38b238221bd933a43781f98da12aecfb221dc034c1ac06af4ed0b13702e"
+        },
+        {
+          "start": "0x800484e4",
+          "end": "0x8004a498",
           "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
-          "sha256": "98965ad4f150c81e7b059d892b1e6dc37b2680cd8fd6a80ee6a28f3261c14b78"
+          "sha256": "aa4da90e7da8df734e21a84111af38bc2bf080a65eac96826a98555d46b195da"
         }
       ]
     },
@@ -2528,7 +2543,7 @@
       "method": "generated_image_files",
       "file": "ZANGIEF_2.bin",
       "load_addr": "0x8008ca00",
-      "sha256": "5fc402bfd9078f353c2ffc123690ca62f38e6d633e0a9c1f2b27bf5aef8131ca",
+      "sha256": "f1fa33def9f1ee7ac14d8e92ae75f8ccf437efef0dc720e1c45de1699df6fe76",
       "allow_missing": true,
       "supplemental_entries": false,
       "trusted_entry_roots": true,
@@ -2540,16 +2555,31 @@
         "0x10"
       ],
       "entries": [
-        "0x80091200",
-        "0x800912d0",
-        "0x800912f0"
+        "0x80091250",
+        "0x80091318",
+        "0x800913e8",
+        "0x8009141c",
+        "0x8009143c",
+        "0x80091530",
+        "0x800918d0",
+        "0x80091c3c",
+        "0x80091cbc",
+        "0x80091d10",
+        "0x80091d6c",
+        "0x80091e90"
       ],
       "excluded_ranges": [
         {
-          "start": "0x800913e4",
-          "end": "0x80091f80",
+          "start": "0x80091200",
+          "end": "0x80091250",
+          "reason": "plugin-written data table inside the generated block (not code)",
+          "sha256": "19bd2f68e9a2451fd4f1ba228d58e0a4831d6effc9d4964be2774209f3307a7f"
+        },
+        {
+          "start": "0x80091ee4",
+          "end": "0x80093e98",
           "reason": "depends on the EX2 disc at run time (voice lines, animations or effect packets); zero placeholder",
-          "sha256": "98965ad4f150c81e7b059d892b1e6dc37b2680cd8fd6a80ee6a28f3261c14b78"
+          "sha256": "aa4da90e7da8df734e21a84111af38bc2bf080a65eac96826a98555d46b195da"
         }
       ]
     }

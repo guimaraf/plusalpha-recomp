@@ -2264,6 +2264,36 @@ done:
 
 /* ------------------------------------------------------------------ one move for a stock fighter */
 
+static uint32_t turn_cost(const int a[3], const int b[3]) {
+    uint32_t sum = 0;
+    for (int k = 0; k < 3; k += 2) sum += (uint32_t)abs((int)((uint32_t)(b[k] - a[k] + 0x800) & 0xFFFu) - 0x800);
+    return sum;
+}
+
+static void bone_turn(const uint8_t* o, int r[3]) {
+    r[0] = ((o[0] >> 5) << 8 | o[1]) << 1;
+    r[1] = ((o[0] >> 2 & 7) << 8 | o[2]) << 1;
+    r[2] = ((o[0] & 3) << 8 | o[3]) << 2;
+}
+
+/* Poses of several frames: between two of them both engines move each angle on its own, but EX2 first takes, bone by bone, the
+ * form of the turn that is nearer (0x8013F280; x + 180, 180 - y, z + 180 is the same turn). The alpha does not, and the bone went
+ * the long way round: the choice is made here, in the poses. Reference: short_turns in tools/ex2_patch.py. */
+static void short_turns(AnimFrame* f, uint32_t n) {
+    for (uint32_t k = 1; k < n; ++k)
+        for (uint32_t i = 0; i < A_ANIM_BONES; ++i) {
+            uint8_t* o = f[k].pose + f[k].len - 4 * (A_ANIM_BONES - i);
+            int was[3], turn[3];
+            bone_turn(f[k - 1].pose + f[k - 1].len - 4 * (A_ANIM_BONES - i), was);
+            bone_turn(o, turn);
+            const int other[3] = {(turn[0] + 0x800) & 0xFFF, (0x800 - turn[1]) & 0xFFF, (turn[2] + 0x800) & 0xFFF};
+            if (turn_cost(was, other) >= turn_cost(was, turn)) continue;
+            const int x = other[0] >> 1, y = other[1] >> 1, z = other[2] >> 2;
+            o[0] = (uint8_t)((x >> 8) << 5 | (y >> 8) << 2 | z >> 8);
+            o[1] = (uint8_t)x; o[2] = (uint8_t)y; o[3] = (uint8_t)z;
+        }
+}
+
 static int move_slot(const uint8_t (*map)[2], uint32_t n, uint8_t ex2, uint8_t* slot) {
     for (uint32_t i = 0; i < n; ++i)
         if (map[i][0] == ex2) { *slot = map[i][1]; return 1; }
@@ -2297,6 +2327,7 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
         const uint32_t off = rd32(pac + slot);
         count[i] = ex2_anim_frames(pac, size, bank, (int32_t)off, f, &end, &target);
         if (!count[i] || end > 1) goto done;
+        if (pac[bank + off + 4] & 2) short_turns(f, count[i]);
         first[i] = b.n + 8;
         buf_put(&b, pac + bank + off, 8);
         for (uint32_t k = 0; k < count[i]; ++k) {
@@ -2310,6 +2341,7 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
     }
     for (uint32_t i = 0; i < spec->nanims; ++i) {
         const AnimFrame* f = frames + A_MAX_FRAMES * i;
+        const int keyed = !b.fail && (b.p[first[i] - 4] & 2);
         for (uint32_t k = 0; k < count[i]; ++k) {
             const uint32_t p = first[i] + 8 * k + 4;
             while (room < spec->nrooms && room_at + f[k].len > spec->rooms[room][1]) {
@@ -2318,7 +2350,10 @@ int ex2_move_build(const Ex2Disc* disc, const Ex2MoveSpec* spec, Ex2Move* out) {
                 room_at = 0;
             }
             const int apart = room < spec->nrooms;
-            const uint32_t word = apart ? spec->rooms[room][0] + room_at : spec->at + b.n;
+            uint32_t word = apart ? spec->rooms[room][0] + room_at : spec->at + b.n;
+            /* With poses of several frames the engine takes bit 27 for the end (0x80117084), and a place before the bank has it:
+             * read the pose through the RAM's mirror. */
+            if (keyed && (word & A_TERM_STOP)) word += 0x200000u;
             if (b.fail) goto done;
             for (uint32_t j = 0; j < 4; ++j) b.p[p + j] = (uint8_t)(word >> (8 * j));
             buf_put(apart ? &held : &b, f[k].pose, f[k].len);

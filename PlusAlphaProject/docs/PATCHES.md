@@ -17,6 +17,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Akuma, Shin Akuma e Evil Ryu | Shungoku-Satsu de nível 3 com o dobro da velocidade e 60% de dano | aprovado no teste manual em 2027-01-01 |
 | Zangief | golpe novo: Daikaku (soco médio + chute fraco), do Darun do EX2. Rebatia magia (trocado pelo parry) | aprovado no teste manual em 2027-01-01 |
 | Zangief | Daikaku como parry: cada aperto defende um acerto de golpe ou de magia | aprovado no teste manual em 2027-01-01 |
+| Zangief | super novo: Aerial Russian Slam (214214 + chute), dele no EX2. Agarrão antiaéreo | aprovado no teste manual em 2027-01-02 |
 
 ## Pullum: Drill Purrus
 
@@ -255,9 +256,12 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Testes | `tools/tests/test_ex2_patch.py` e `test_ex2_patch.c` |
 
 - **Disco do EX2:** poses, registros de golpe e imagens são lidos do disco do jogador. Sem ele, o lutador fica original (a Pullum fica só com o Drill Purrus novo).
-- **Tabelas do EX2** (velocidades, roteiros e invencibilidade das rotinas novas; hoje no Ryu e no C. Jack): também não vão para o repositório. Na receita, a constante vale `P.DISC` e `DATA` dá o endereço dela no overlay do EX2; o cabeçalho leva zeros no lugar, mais arquivo, posição, tamanho e CRC, e o plugin as lê do disco. Se o CRC não bater, nada é escrito e conta `patch.<nome>_build_failed`. `tools/xc_variant_images.py` as lê do disco do EX2 para montar as imagens nativas.
+- **Tabelas do EX2** (velocidades, roteiros e invencibilidade das rotinas novas; hoje no Ryu, no C. Jack e no Zangief): também não vão para o repositório. Na receita, a constante vale `P.DISC` e `DATA` dá o endereço dela no overlay do EX2; o cabeçalho leva zeros no lugar, mais arquivo, posição, tamanho e CRC, e o plugin as lê do disco. Se o CRC não bater, nada é escrito e conta `patch.<nome>_build_failed`. `tools/xc_variant_images.py` as lê do disco do EX2 para montar as imagens nativas.
 - **Campos do lutador:** nunca use `+0x1370..+0x1393`. O motor guarda ali a posição anterior dos pontos de acerto; o leitor de comando do C. Jack ficou nessa área até 2026-12-29. A ferramenta recusa de `+0x1370` a `+0x13BB`.
 - **Guardas:** se o overlay, o PAC, as vagas ou a folha de efeitos não forem os do jogo, nada é escrito e conta `patch.<nome>_guard`. O Sagat usa o lugar do Ryu, e o Blanka, o do C. Jack: o PAC deles não passa nas guardas, e o lado deles não muda.
+- **Dois doadores:** `GUEST` traz animações e registros de um segundo lutador do EX2 (no Zangief, a Daikaku do Darun). As rotinas e tabelas vêm sempre do primeiro.
+- **Poses de duração variável** (marca 2 no registro da animação): o motor toma o bit 27 da posição da pose por "fim da animação" (`0x80117084`), e uma pose guardada antes do banco tem esse bit. Ela tocava uma pose por quadro e o golpe travava. O construtor aponta essas poses pelo espelho da RAM, 2 MB acima (`pose_word` na receita e `ex2_move_build` no C).
+- **Giro pelo lado errado** (mesmas animações, achado no teste manual de 2027-01-02): entre duas poses os dois motores andam cada ângulo em separado, mas um mesmo giro pode ser escrito de duas formas (x + 180, 180 − y, z + 180). O EX2 escolhe antes, por osso, a forma mais perto (`0x8013F280`); o nosso motor não, e o Zangief torcia o tronco ao se levantar do Aerial Russian Slam. O construtor faz a mesma escolha nas poses (`short_turns`). Nas seis animações do golpe, a maior distância entre a pose do meio do caminho e o giro mais curto caiu de 180 para 9 graus; o que sobra é da interpolação ângulo por ângulo, que o EX2 também faz.
 - **Três botões:** o nível 3 é lido antes do super comum. Vale com os três seguros ou apertados com até três leituras de diferença; senão, sai o super de uma barra.
 - **Onde cabem as poses:** primeiro na folga entre o overlay e o PAC. Se não couber, em áreas mortas (`ROOMS`): o fim do PAC, que só guarda a textura da terceira roupa até ela ir para a memória de vídeo, poses que ninguém pede e vagas livres da tabela de golpes.
 - **`j` dentro de uma rotina traduzida** vira desvio (`beq`): o alvo de um `j` seria uma raiz de código nativo no meio da rotina, e o laço que passa por ele cairia no interpretador.
@@ -381,13 +385,42 @@ No Shoryu-Ken forte do Akuma e no Shinryu-Ken do Ken, depois da primeira defesa 
 | Gancho | entrada da função `0x8015201C`, em `mod_function_entry_funcs` do `game.toml` |
 | Testes | `test_ex2_patch.Zangief` e `test_zangief_daikaku.py` (golpes reais do disco) |
 
-- **Motor comum com outro doador:** `FIGHTER_ID` é o Zangief e `EX2_ID`, o Darun. Ocupa 3.456 dos 28.672 bytes da folga.
+- **Motor comum com outro doador:** a animação e o registro vêm do Darun, o segundo doador da receita (`GUEST`; o primeiro é o Zangief do EX2, do Aerial Russian Slam).
 - **Onde age:** `0x8015201C` trata, uma vez por lado e por quadro, o acerto que a colisão deixou em `+0x6C`. O gancho roda antes, tira o acerto e deixa no atacante as marcas de um golpe defendido.
 - **Campos:** `+0x148C` = 1 quando o aperto já defendeu; a rotina do golpe solta o Zangief, e a decisão aceita outro. `+0x148D` = 1 enquanto a pausa é de um parry. Tudo fica na memória do jogo.
 - **Registro de golpe (EX2 63), campo `+0xC`:** sem o `0x1000`, que apagava a magia antes de ela chegar ao corpo. O `0x80` faz o golpe não acertar o corpo do adversário, e `+0x1519` igual ao grupo do registro (`BLIND`) faz o motor pular o contragolpe, que o interromperia.
 - **Magia de vários acertos:** depois de cada acerto ela conta `+0xC` até voltar, e enquanto isso segue andando devagar. Na defesa comum o recuo do lutador compensa; no parry não há recuo, e ela atravessava o Zangief. O gancho segura a conta durante a pausa e desfaz o passo de cada quadro (`+0x148E` marca que há uma magia aparada viva).
 - **Sem sair do lugar:** no Darun o quadril avança 120 nos dois primeiros quadros, e cada parry seguido somava mais um avanço. `STILL`, no motor comum (`tools/ex2_patch.py` e `ep_still` em `ex2_patch.c`), zera esse eixo nas poses novas.
 - **Super solto de perto:** o clarão congela o Zangief, mas o parry aceito durante ele já vale.
+
+## Zangief: Aerial Russian Slam
+
+Terceira parte do pedido do usuário de 2027-01-01: um antiaéreo para ele. Na definição dele, "esse super só deve acertar quem está no alto".
+
+- **Comando:** 214214 + qualquer chute, no chão, uma barra, o mesmo do EX2. O botão não muda nada, também como no EX2.
+- **O que faz:** depois do clarão ele salta na direção do adversário, com a força conforme a distância. Se encostar em quem está no ar, agarra, cai com ele e o crava no chão.
+- **Só pega no ar:** contra quem está no chão ele passa direto e fica exposto. Agarra do quadro 4 ao 23 do salto.
+- **Invencível** por 23 quadros a partir da partida, como no EX2.
+- **Fala:** a 11 dele, a mesma dos outros agarrões. **Computador:** não usa o golpe.
+
+**Medido no jogo em 2027-01-02:**
+
+| Medida | Valor |
+|---|---|
+| Dano, vida de 200 | 60 (30%) |
+| Barra | uma (50); o primeiro ataque do round devolve os 25 de sempre |
+| Alcance do salto com o adversário a 200, 700 e 1.000 | 556, 1.049 e 1.370 a 1.391 |
+| Contra o Ryu no chão (parado, atacando, ou apanhando de qualquer normal) | nunca agarra |
+| Lados e adversários | os dois lados; Ryu, C. Jack, Hayate, Blanka, Sagat e Evil Sakura |
+| Código interpretado | nada a mais: 4.320 instruções em 200 quadros, contra 4.032 parado |
+
+**Links:** sai cancelando os 12 normais, os dois lariats, o Guard Break e o parry. Como o adversário atingido no chão não está no ar, ele não agarra em combo nesses casos. Quem é derrubado pelos lariats ou pela rasteira também não foi agarrado: o motor só aceita três reações de queda (`0x11`, `0x16` e `0x42`). Depois de um parry num ataque aéreo ele sai logo que a pausa acaba; no caso medido (chute forte do Ryu perto do chão) o adversário já tinha pousado e escapou.
+
+### Como foi feito
+
+- **Rotinas do EX2, traduzidas:** o salto (estado 8 de lá, `0x8002FC74`; aqui 10) e a cena (arremesso 8, `0x800329F0`, um número que o jogo não usa), mais duas auxiliares. A entrada 3 do overlay (arremessos) passou a ser da receita.
+- **Dados:** seis animações (`0x33F` a `0x344`, duas delas do adversário) e os registros 17 (dano) e 56, do disco do jogador. Com a Daikaku, ocupa 11.416 dos 28.672 bytes da folga.
+- **Testes:** `test_ex2_patch.Zangief` confere barra, chão, cancelamentos, o número da cena e a regra de só agarrar quem está no ar.
 
 ## Akuma e Evil Ryu: Shungoku-Satsu de nível 3
 

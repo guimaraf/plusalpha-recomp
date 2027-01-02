@@ -7,8 +7,9 @@
  *  pass the checks and his side is left alone.
  *  C. Jack ("explusalpha.patch.cjack"): super Grand Slam Crusher (236236 + punch) and level 3 Home Run King (the same + the three
  *  punches). Blanka uses the same slot, with the same care.
- *  Zangief ("explusalpha.patch.zangief"): special Daikaku (MP + LK), from EX2's Darun. It takes one
- *  hit, a blow or a fireball (zangief_daikaku.h). */
+ *  Zangief ("explusalpha.patch.zangief"): special Daikaku (MP + LK), from EX2's Darun, a parry: it takes one hit, a blow or a
+ *  fireball (zangief_daikaku.h). Super Aerial Russian Slam (214214 + kick), his own in EX2: a throw that only grabs who is in the
+ *  air. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "ex2_patch.h"
@@ -55,7 +56,9 @@ static const Ex2PatchRow k_cjack_rows[] = {
     {{1, 0x07, 0x07, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF}, "Home Run King"}};        /* 236 236 + P P P lv3 */
 EX2_FIGHTER(cjack, cjp_patch, k_cjack_rows, 0)
 
-static const Ex2PatchRow k_zangief_rows[] = {{{0, 0x03, 0x00, 0x05, 0x02, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Daikaku"}};   /* M P + L K */
+static const Ex2PatchRow k_zangief_rows[] = {
+    {{0, 0x03, 0x00, 0x05, 0x02, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Daikaku"},               /* M P + L K */
+    {{1, 0x06, 0x06, 0x05, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Aerial Russian Slam"}};  /* 214 214 + K */
 EX2_FIGHTER(zangief, zgp_patch, k_zangief_rows, 1)
 
 static void zangief_hit(struct CPUState* cpu, uint32_t address) {

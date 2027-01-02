@@ -116,6 +116,8 @@ class Base:
 
     def test_the_animations_read_back_as_the_ex2_ones(self):
         want = {a["id"]: a for a in P.X.decode_anims(self.files["ex2_pac"])}
+        if getattr(self.S, "GUEST", None):                                            # as do segundo doador
+            want.update({a["id"]: a for a in P.X.decode_anims(self.files["guest_pac"]) if a["id"] in self.S.GUEST[1]})
         stock = {a["id"]: a for a in P.F.decode_anims(self.files["pac"])}
         for side in (0, 1):
             ram, low = self.patched(side), 0x43000 + P.SIDE_DELTA * side
@@ -129,7 +131,9 @@ class Base:
                 view = bytearray(ram)
                 for q in range(struct.unpack_from("<H", ram, rec)[0] + 1):     # o leitor do Model View nao aceita pose abaixo do banco
                     p = P.u32(view, rec + 12 + 8 * q)
-                    struct.pack_into("<I", view, rec + 12 + 8 * q, (p + bank - low) & 0xFFFFFFFF)
+                    if P.u32(ram, rec + 4) & 2:                            # poses de duracao variavel: o bit 27 seria o fim
+                        self.assertFalse(p & P.LAST_POSE, hex(i))
+                    struct.pack_into("<I", view, rec + 12 + 8 * q, (p + bank - low) & 0x1FFFFF)
                 return P.F.decode_anim(bytes(view), low, rec - low)
             for i, anim in stock.items():
                 if anim["same"] is None and i not in self.CHANGED:
@@ -139,9 +143,16 @@ class Base:
                 source = want[ex2]
                 while source["same"] is not None:
                     source = want[source["same"]]
-                still = getattr(self.S, "STILL", False)                           # sem avancar nem recuar
-                self.assertEqual([(f["pos"], f["rot"]) for f in got["frames"]],
-                                 [([*f["pos"][:2], 0 if still else f["pos"][2]], f["rot"]) for f in source["frames"]], hex(ex2))
+                still = ex2 in getattr(self.S, "STILL", ())                       # sem avancar nem recuar
+                self.assertEqual([f["pos"] for f in got["frames"]], [[*f["pos"][:2], 0 if still else f["pos"][2]] for f in source["frames"]], hex(ex2))
+                turns = [[[f["rot"][k:k + 3] for k in range(0, 57, 3)] for f in a["frames"]] for a in (got, source)]
+                if source["interp"]:                                              # o mesmo giro, na forma mais perto da pose anterior
+                    for have, asked in zip(*turns):
+                        self.assertTrue(all(h in (w, P.other_form(w)) for h, w in zip(have, asked)), hex(ex2))
+                    for was, now in zip(turns[0], turns[0][1:]):
+                        self.assertTrue(all(P.turn_cost(a, b) <= P.turn_cost(a, P.other_form(b)) for a, b in zip(was, now)), hex(ex2))
+                else:
+                    self.assertEqual(*turns, hex(ex2))
                 self.assertEqual(got["end"], source["end"])
             for i, same in getattr(self.S, "ALIASES", {}).values():
                 self.assertEqual(P.u32(ram, bank + 4 * (i - 0x300)), P.u32(ram, bank + 4 * (self.S.ANIMS.get(same, same) - 0x300)))
@@ -208,17 +219,27 @@ class Base:
                             "-o", str(tmp / "t.exe"), "-lm"], check=True)
             pac = P.X.pac_path(self.S.EX2_ID)
             ovl = f"OVL/PL{self.S.EX2_ID:02X}_1.OVL"                      # as tabelas que o cabecalho nao leva
-            (tmp / "iso").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: self.files["ex2_ovl"], **self.files["sheet"]}))
+            sheet = {**self.files["sheet"], **({P.X.pac_path(self.S.GUEST[0]): self.files["guest_pac"]} if "guest_pac" in self.files else {})}
+            (tmp / "iso").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: self.files["ex2_ovl"], **sheet}))
             bad = bytearray(self.files["ex2_pac"])
-            bank, first = P.X.split_sections(self.files["ex2_pac"])[3][0], min(self.S.ANIMS) - 0x300
+            bank, first = P.X.split_sections(self.files["ex2_pac"])[3][0], next(iter(self.S.ANIMS)) - 0x300
             bad[bank + P.u32(bad, bank + 4 * first) + 8] ^= 1            # duracao de um quadro
-            (tmp / "bad").write_bytes(tiny_iso({pac: bytes(bad), ovl: self.files["ex2_ovl"], **self.files["sheet"]}))
+            (tmp / "bad").write_bytes(tiny_iso({pac: bytes(bad), ovl: self.files["ex2_ovl"], **sheet}))
+            broken = ["bad"]
+            if "guest_pac" in self.files:                                 # o segundo doador com uma pose diferente, ou sem o arquivo
+                path, guest = P.X.pac_path(self.S.GUEST[0]), bytearray(self.files["guest_pac"])
+                bank = P.X.split_sections(self.files["guest_pac"])[3][0]
+                guest[bank + P.u32(guest, bank + 4 * (self.S.GUEST[1][0] - 0x300)) + 8] ^= 1
+                host = {pac: self.files["ex2_pac"], ovl: self.files["ex2_ovl"], **self.files["sheet"]}
+                (tmp / "guest").write_bytes(tiny_iso({**host, path: bytes(guest)}))
+                (tmp / "alone").write_bytes(tiny_iso(host))
+                broken += ["guest", "alone"]
             tables = self.sides[0]["fill"]
             if tables:                                                    # tabela diferente, ou disco sem o overlay: nada e escrito
                 table = bytearray(self.files["ex2_ovl"])
                 table[tables[0][1]] ^= 1
-                (tmp / "table").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: bytes(table), **self.files["sheet"]}))
-                (tmp / "none").write_bytes(tiny_iso({pac: self.files["ex2_pac"], **self.files["sheet"]}))
+                (tmp / "table").write_bytes(tiny_iso({pac: self.files["ex2_pac"], ovl: bytes(table), **sheet}))
+                (tmp / "none").write_bytes(tiny_iso({pac: self.files["ex2_pac"], **sheet}))
 
             def run(image, side, mode=1, fighter=self.S.FIGHTER_ID, times=1, disc="iso", extra=()):
                 (tmp / "a").write_bytes(image)
@@ -246,8 +267,8 @@ class Base:
                 self.assertEqual(run(stock, side, mode=0), (stock, (0,) * 7))
                 self.assertEqual(run(stock, side, fighter=5), (stock, (0,) * 7))
                 self.assertEqual(run(stock, side, disc=None), (alone, (0, 0, 1, 0, 0, 0, 0)))
-                after, counts = run(stock, side, disc="bad", times=2)
-                self.assertEqual(counts[:4], (0, 0, 0, 1))
+                for image in broken:
+                    self.assertEqual(run(stock, side, disc=image, times=2)[1][:4], (0, 0, 0, 1), image)
                 for image in ("table", "none") if tables else ():
                     self.assertEqual(run(stock, side, disc=image, times=2), (alone, (0, 0, 0, 1, 0, 0, 0)), image)
                 base = 0x4E800 + P.SIDE_DELTA * side
@@ -441,9 +462,9 @@ class CJack(Base, unittest.TestCase):
 
 
 class Zangief(Base, unittest.TestCase):
-    S, PLUGIN, STATES = zangief_patch_recipe, "explusalpha.patch.zangief", {9}
+    S, PLUGIN, STATES = zangief_patch_recipe, "explusalpha.patch.zangief", {9, 10}
     ROUTINES = ("daikaku",)
-    LIST = [(0, [3, 0, 5, 2, 1], "Daikaku")]
+    LIST = [(0, [3, 0, 5, 2, 1], "Daikaku"), (1, [6, 6, 5, 1], "Aerial Russian Slam")]
     MP, LK = 0x100, 0x400
 
     def test_the_command_is_medium_punch_and_light_kick_together(self):
@@ -460,6 +481,47 @@ class Zangief(Base, unittest.TestCase):
                 self.assertEqual(self.decide(side, now=both | more), ([("stock", both | more)], 0))
             self.assertEqual(self.decide(side, now=both, air=3), ([("stock", both)], 0))
             self.assertEqual(self.decide(side, now=both, flags=2), ([("stock", both)], 0))          # o computador
+
+    def test_the_slam_needs_the_ground_and_a_bar(self):
+        for side in (0, 1):
+            self.assertEqual(self.decide(side, 10, bar=0x32), ([("mode", 0x13)], 10))
+            self.assertEqual(self.decide(side, 10, bar=0x32, now=self.MP | self.LK)[1], 10)            # antes da Daikaku
+            for bad in ({"bar": 0x31}, {"air": 3}):
+                self.assertEqual(self.decide(side, 10, **{"bar": 0x32, **bad}), ([("stock", 0)], 0), bad)
+        self.check_cancels(10, bar=0x32)
+
+    def test_the_slam_scene_is_a_new_number(self):
+        for side in (0, 1):
+            d, ram = P.SIDE_DELTA * side, self.patched(side)
+            lo = 0x43000 + d
+            for scene in range(16):
+                sim = ExeSim()
+                sim.load(0x80000000 + lo, ram[lo:lo + 0xB800])
+                sim.poke(PLAYER + 0x1517, 1, scene)
+                sim.r[4], sim.r[29], sim.r[31] = PLAYER, SP, END
+                pc, old, new = P.u32(ram, lo + 12), 0x800459D4 + d, self.sides[side]["labels"]["scene"]
+                while pc not in (old, new):
+                    pc = sim.step(pc)
+                self.assertEqual(pc == new, scene == self.S.SCENE, scene)
+
+    def test_the_slam_only_grabs_who_is_in_the_air(self):
+        for side in (0, 1):
+            lo = 0x43000 + P.SIDE_DELTA * side
+            for posture, frame, reach, grabs in ((3, 4, 1, 1), (3, 0x17, 1, 1), (0, 10, 1, 0), (1, 10, 1, 0), (3, 3, 1, 0), (3, 0x18, 1, 0), (3, 10, 0, 0)):
+                sim, log = ExeSim(), []
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                for name in ("F_FACE", "F_ADV", "F_INTEG", "F_CLAMP", "F_LANDBONE"):
+                    sim.stubs[P.EXE[name]] = lambda s: 0
+                sim.stubs[P.EXE["F_REACH"]] = lambda s: log.append((s.r[5], s.r[6], s.r[7])) or reach
+                sim.stubs[P.EXE["F_SETMODE"]] = lambda s: log.append((s.r[4], s.r[5])) or 0
+                sim.poke(PLAYER + 0x68, 4, OTHER)
+                sim.poke(PLAYER + 5, 1, 2)
+                sim.poke(PLAYER + 0x1DA, 2, frame)
+                sim.poke(OTHER + 0x1513, 1, posture)
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["slam"])
+                self.assertEqual(log, ([(0x140, 0x88, 0x88)] if frame >= 4 else []) + ([(PLAYER, 0x19), (OTHER, 0x1D)] if grabs else []))
+                self.assertEqual(sim.rd(PLAYER + 0x1517, 1), self.S.SCENE if grabs else 0)
 
     def test_it_cancels_what_his_specials_cancel(self):
         def fires(**f):
@@ -480,6 +542,7 @@ class Zangief(Base, unittest.TestCase):
     def test_the_hit_record_touches_nobody_and_he_is_free_after_a_parry(self):
         for side in (0, 1):
             _slots, rec = self.sides[side]["recs"]
+            rec = rec[-32:]                                         # o ultimo: os outros sao do Slam
             flags = struct.unpack_from("<H", rec, 0xC)[0]
             self.assertEqual(flags & 0x1080, 0x80)
             self.assertEqual(rec[4] & 0xF, self.S.BLIND)
