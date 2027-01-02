@@ -379,6 +379,9 @@ class Moves(unittest.TestCase):
                     state.setdefault((1, 0x17AA, 1), 0)
             a, b = (self.run_side(rec, name, alpha, seed, fields, dict(state), objstate, params) for alpha in (False, True))
             tag = f"{name} lado {rec.side + 1} #{k} (semente {seed})"
+            if name == "normals":                                # barra cheia: la o som 0x2A dele, aqui o comum (0x2A no alpha e agua)
+                self.assertNotIn(0x2A, [c[1][1] for c in b[0] if c[0] == "sfx"], tag)
+                a[0][:] = [(n, (c[0], 0xA)) if n == "sfx" and c[1] == 0x2A else (n, c) for n, c in a[0]]
             if name == "throw_kyouja":                           # so o EX2 apaga o fundo (0x801E6698) e esconde os dois (bit 0 de +1)
                 for key in [q for q in a[1] if q[1] == "0x1" and a[1][q] != b[1].get(q)]:
                     self.assertEqual(a[1][key], b[1][key] | 1, tag)

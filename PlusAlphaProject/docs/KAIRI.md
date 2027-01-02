@@ -101,6 +101,19 @@ por ele no mesmo dia, comparando com o EX2. O efeito é só imagem.
 - **Medido nos dois jogos:** com 49 de barra, nenhuma; com 50, 100 e 150, 10 quadrados por lutador.
 - **Contadores:** `kairi.hands_texture` (uma vez por roupa montada); `kairi.hands_no_texture` deve ficar ausente.
 
+## Faíscas do olho
+
+Um rastro de faíscas vermelhas sai do olho dele o tempo todo, como no EX2. Pedido do usuário em 2027-01-02, aprovado por ele no mesmo dia. O efeito é só imagem.
+
+- **No EX2:** parte do objeto `0x80032D50` do overlay (desenho em `0x80034E84`). A cada quadro nasce uma faísca no olho, o ponto `(0x27, 0xA, -0x35)`
+  do osso 3 (a cabeça). Ela fica parada no lugar e some 14 quadros depois. É um quadrado aditivo de 8 unidades, só vermelho, com brilho
+  igual à vida vezes 15 num quadro e 12 no seguinte. Parado, elas se juntam no olho; andando, viram um rastro.
+- **Aqui:** `kairi_eye.h` tem os números e `kairi_hands.c` desenha, com a mesma projeção das chamas.
+- **Textura:** o desenho de 8x8 (`MOG16/GEF2.D`, `0xE8`) vai para os texels (186, 228) a (193, 235) da página do corpo, e a paleta (`MOG16/GAME.PAL`,
+  linha 5, cor 144) para a linha 126 da folha de efeitos. **Uma repintura do corpo não pode usar esse canto** (`test_kairi_hands.py` confere). Se
+  ele estiver ocupado, as chamas e as faíscas ficam sem textura, e conta `kairi.hands_no_texture`.
+- **Quando param:** enquanto ele está escondido, no Kyouja-Renbu. O teleporte não o esconde, e as faíscas continuam.
+
 ## Textura do corpo
 
 As três roupas foram repintadas pelo dono (2026-12-29) e passam por `tools/ex2_texture_recipe.py` (lutador `kairi`), no modo por paleta: cada
@@ -119,6 +132,9 @@ uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textu
 - **Contra as magias do jogo:** o Shinki-Hatsudou estoura na altura do Hadouken (-305 contra -304), mas pelas regras do EX2 só choca por
   5 quadros e com raio 40, e a magia do outro passava por dentro (retorno do usuário em 2026-12-29). `kairi_ball_shock.h` faz o estouro
   valer enquanto está na tela, com raio 96 (`KBS_RADIUS`), só na passada de magia contra magia. O acerto no lutador não muda.
+- **Som dos normais com a barra cheia:** o EX2 troca o som do golpe (`0x0A`) pelo `0x2A` (`0x8002E0C4`). No alpha o `0x2A` é a água do cenário do
+  D. Dark, e era ela que tocava (retorno do usuário em 2027-01-02). Por escolha dele, aqui fica sempre o som comum. Os números de som do EX2
+  passam direto para a tabela do alpha: num lutador novo, confira cada um.
 - **Fala em laço:** o Shouki-Hatsudou toca a fala `0x12` do EX2, que repete sem parar. O objeto da aura reserva a voz da SPU
   (`voice_next`: 4 a 7 no lado 1, 8 a 11 no 2) e a desliga quando a aura encolhe ou some (`0x801A34E8`, `SsUtKeyOffV`). Se o
   adversário cai dentro da aura, o jogo apaga a magia no começo do replay sem passar por ali; nesse caso `kairi_voice_vblank`
@@ -132,7 +148,8 @@ uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textu
 | `0x8004E700..0x8004E800` | falas |
 | `0x80044458..0x80047420`, `0x80048190..0x800498DC` | rotinas e tabelas, sobre os golpes e as magias do Kairi do alpha |
 | `0x80043060..0x8004334C`, `0x800498F4..0x8004992C` | tabelas |
-| `0x80047618..0x80047E70` | efeitos dos golpes antigos do alpha, que ninguém mais chama; sobram 1.752 bytes a partir de `0x80047798` |
+| `0x80047618..0x80047970` | efeitos dos golpes antigos do alpha, que ninguém mais chama; sobram 472 bytes a partir de `0x80047798` |
+| `0x80047970..0x80047E70` | pacotes das faíscas do olho (`KM_EYE_AREA`) |
 | `0x80047E70..0x80048190` | pacotes das chamas das mãos (`KM_HANDS_AREA`) |
 | `0x80047420..0x80047618`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
 | `0x8004334C..0x80044458` | tabelas do alpha para a CPU jogar com ele, vivas |
@@ -186,7 +203,8 @@ em 2026-12-31 e não travou.
 | `kairi_moves.c`, `kairi_moves_recipe.h` | golpes (cabeçalho gerado por `tools/kairi_moves_recipe.py`) |
 | `kairi_ball_shock.h` | o estouro dele contra as magias do outro lado |
 | `kairi_voice.c` | vozes, fala de vitória e o corte da voz em laço |
-| `kairi_hands.c`, `kairi_hands.h` | as chamas nas mãos |
+| `kairi_hands.c`, `kairi_hands.h` | as chamas nas mãos, e o desenho das faíscas do olho |
+| `kairi_eye.h` | as faíscas do olho |
 
 ## Verificação
 

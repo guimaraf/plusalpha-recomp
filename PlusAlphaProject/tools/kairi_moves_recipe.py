@@ -31,8 +31,9 @@ EX2_ID, SLOT = 0x00, 0x00
 VOICE_AREA = 0x8004E700                    # ate o PAC (0x8004E800): as linhas de voz (kairi_voice.c)
 # 0x800498DC a 0x800498F4 e a tabela da vitoria do alpha, que fica; 0x80043060 a 0x8004334C, as tabelas dos golpes que saem
 REGIONS = ((0x8004A000, VOICE_AREA), (0x80044458, 0x80047420), (0x80048190, 0x800498DC), (0x80043060, 0x8004334C), (0x800498F4, 0x8004992C),
-           (0x80047618, 0x80047E70))       # efeitos dos golpes antigos: so as rotinas substituidas os chamavam. Quase tudo livre
-HANDS_AREA, HANDS_BYTES = 0x80047E70, 0x320   # no fim deles: pacotes das chamas das maos (kairi_hands.c)
+           (0x80047618, 0x80047970))       # efeitos dos golpes antigos: so as rotinas substituidas os chamavam. Quase tudo livre
+EYE_AREA, EYE_BYTES = 0x80047970, 0x500       # no fim deles: pacotes das faiscas do olho (kairi_hands.c)
+HANDS_AREA, HANDS_BYTES = 0x80047E70, 0x320   # depois: pacotes das chamas das maos (kairi_hands.c)
 
 ENTRIES = 0x80043000                       # normais, decisao, especiais, arremessos
 ENTRIES_OLD = (0x80044458, 0x800448D8, 0x80044F50, 0x800466C0)
@@ -474,6 +475,9 @@ def _off(note, *pairs):
 
 
 OVERRIDES.update({
+    # com a barra cheia o EX2 troca o som dos normais pelo 0x2A dele, que no alpha e a agua do cenario do D. Dark: fica o som comum
+    # (retorno e escolha do usuario, 2027-01-02)
+    0x8002E0D0: (0x2405002A, 0x2405000A, "som dos normais com a barra cheia"),
     0x8002F3F0: (0x2406001D, 0x24060000, "tipo do objeto"), 0x80030494: (0x2406001E, 0x24060002, "tipo do objeto"),
     0x800312F4: (0x2406001F, 0x24060004, "tipo do objeto"), 0x80037F48: (0x2402001D, 0x24020000, "tipo do objeto"),
     0x80037B98: (0x3C030001, 0x24030000, "marca de 32 bits que o alpha nao tem"),
@@ -520,7 +524,9 @@ OVERRIDES.update({
 })
 DEFINES = [f"#define KM_VOICE_AREA 0x{VOICE_AREA:08X}u",
            f"#define KM_HANDS_AREA 0x{HANDS_AREA:08X}u   /* pacotes das chamas das maos (kairi_hands.c) */",
-           f"#define KM_HANDS_BYTES 0x{HANDS_BYTES:X}u"]
+           f"#define KM_HANDS_BYTES 0x{HANDS_BYTES:X}u",
+           f"#define KM_EYE_AREA 0x{EYE_AREA:08X}u     /* pacotes das faiscas do olho (kairi_hands.c) */",
+           f"#define KM_EYE_BYTES 0x{EYE_BYTES:X}u"]
 
 
 def symbols(d):
