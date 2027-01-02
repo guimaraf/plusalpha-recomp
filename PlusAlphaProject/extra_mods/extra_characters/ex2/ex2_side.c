@@ -250,14 +250,14 @@ static void side_skin(Ex2Side* s, uint32_t side, uint32_t fighter) {
     }
     if (s->links) {
         s->links(side, fighter, game, &game[EX2_LINK_FIRST]);
-        for (uint32_t b = EX2_LINK_FIRST; b < EX2_LINK_FIRST + EX2_LINKS; ++b) side_gte_of(&game[b], &gte[b]);
+        for (uint32_t b = EX2_LINK_FIRST; b < EX2_LINK_FIRST + s->nlinks; ++b) side_gte_of(&game[b], &gte[b]);
     }
     const uint32_t base = es_pac_base[side];
     uint32_t exact_hits = 0;
     for (uint32_t i = 0; i < pac->nskin; ++i) {
         const Ex2SkinVertex* v = &pac->skin[i];
         if (v->target >= s->bones || !ok[v->target]) continue;
-        if (v->src >= s->bones && (!s->links || v->src < EX2_LINK_FIRST || v->src >= EX2_LINK_FIRST + EX2_LINKS)) continue;
+        if (v->src >= s->bones && (!s->links || v->src < EX2_LINK_FIRST || v->src >= EX2_LINK_FIRST + s->nlinks)) continue;
         Ex2Mat rel;
         ex2_mat_mul(&inv[v->target], &game[v->src], &rel);
         float n[3], len, exact[3];

@@ -23,8 +23,6 @@ static const uint8_t km_records[20] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
 #define KM_VOICE_AREA 0x8004E700u
 #define KM_HANDS_AREA 0x80047E70u   /* pacotes das chamas das maos (kairi_hands.c) */
 #define KM_HANDS_BYTES 0x320u
-#define KM_EYE_AREA 0x80047970u     /* pacotes das faiscas do olho (kairi_hands.c) */
-#define KM_EYE_BYTES 0x500u
 
 static const uint32_t km_run1_0[187] = {   /* 0x80043060 */
     0x80049460u, 0x800493E8u, 0x800493E8u, 0x800493E8u, 0x800493E8u, 0x800493E8u, 0x800494CCu, 0x800493E8u,

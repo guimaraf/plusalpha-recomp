@@ -389,6 +389,7 @@ def build(slot_pac, exe_a, slot_id, ex2_pac, kao, exe_e, ex2_id, costume=0, text
     count = max(20, F.exe_at(exe_a, PART_COUNTS + slot_id, "B")[0]) if own_tree else 20
     stance = next(a for a in X.decode_anims(ex2_pac) if a["id"] == STANCES.get(ex2_id, STANCE))["frames"][0]
     cloth = EC.CLOTH[ex2_id](ex2_pac, overlay, bones) if ex2_id in EC.CLOTH else ()
+    cloth = [(pal, EC.moved_uvs(ex2_id, uvs), target, verts) for pal, uvs, target, verts in cloth]
     parts, stats = alpha_parts(ex2_pac, bones, stance, bone_parts, count, cloth, EC.VIRTUAL.get(ex2_id))
     sec[1], packets = encode_parts(parts)
     spare = PACKET_EXTRA.get((ex2_id, slot_id), 0)

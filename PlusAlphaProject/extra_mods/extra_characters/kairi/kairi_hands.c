@@ -1,5 +1,4 @@
-/* The EX2 Kairi, part 4: the flames in his hands while he has a full bar, and the red sparks of his eye. Part of the Extra
- * Characters plugin.
+/* The EX2 Kairi, part 4: the flames in his hands while he has a full bar. Part of the Extra Characters plugin.
  *
  * In the EX2 they are an object of his overlay (0x800355AC; 3,484 bytes, more than what is left of the alpha's overlay window), so
  * they are drawn here, with its numbers (kairi_hands.h). Each flame is one textured, additive quad.
@@ -12,14 +11,10 @@
  * In the EX2 the aura (Shouki-Hatsudou) puts them out for the rest of the round, because it can be used only once. Here it can be
  * repeated, so they go out during the aura and come back with the next full bar (owner's choice, 2027-01-01).
  *
- * The sparks of the eye (kairi_eye.h) come from another object of his overlay (0x80032D50) and are drawn the same way: one 8x8 cell
- * of the same page and row 5 of GAME.PAL, in another empty corner of each; packets at KM_EYE_AREA, 2 buffers of 16 quads.
- *
  * Only the picture: nothing in the game reads any of this. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "kairi.h"
-#include "kairi_eye.h"
 #include "kairi_hands.h"
 #include "kairi_moves_recipe.h"
 #include "../ex2/ex2_texture.h"
@@ -46,9 +41,6 @@
 #define KH_PACKET      0x28u         /* POLY_FT4 */
 #define KH_BYTES       (2u * KH_HANDS * KH_FLAMES * KH_PACKET)
 _Static_assert(KH_BYTES <= KM_HANDS_BYTES, "packet area");
-#define KE_NEARER      4             /* the EX2's 8 entries of 4 units */
-#define KE_BYTES       (2u * KE_SPARKS * KH_PACKET)
-_Static_assert(KE_BYTES <= KM_EYE_BYTES, "packet area of the eye");
 
 #define KH_BALLS       0x801DF158u   /* side * 0x2188 + index * 0x10C4, two per side; +2 = type */
 #define KH_SIDE_STEP   0x2188u
@@ -67,23 +59,14 @@ _Static_assert(KE_BYTES <= KM_EYE_BYTES, "packet area of the eye");
 #define KH_SRC_PALETTE 0x1200u       /* GAME.PAL row 9 */
 #define KH_PAGE_STRIDE 128u
 
-/* the sparks' picture: texels (186, 228) to (193, 235) of the same page; palette: row 126 of the sheet */
-#define KE_CELL        8u
-#define KE_U           186u
-#define KE_V           228u
-#define KE_CLUT_ROW    126u
-#define KE_SRC_CELL    0xE8u         /* GEF2.D */
-#define KE_SRC_PALETTE 0xB20u        /* GAME.PAL row 5, color 144 */
 #define KH_CLUT_OF(row, side) ((((row) + 128u * (side)) << 6) | (832u >> 4))
 
 static KhState s_state[2];
-static KeState s_eye[2];
 static uint32_t s_frame[2];
 static uint8_t s_drawn[2];
 
 void kairi_hands_clear(uint32_t side) {
     kh_clear(&s_state[side], side);
-    ke_clear(&s_eye[side]);
     s_drawn[side] = 0;
 }
 
@@ -99,17 +82,11 @@ int kairi_hands_texture(Ex2Pac* pac, uint8_t* sheet) {
     for (uint32_t y = 0; y < KH_CELL_H; ++y)                 /* the strip must be as empty as it was measured */
         for (uint32_t x = 0; x < KH_STRIP_BYTES; ++x)
             if (page[(KH_STRIP_V + y) * KH_PAGE_STRIDE + x]) return 0;
-    for (uint32_t y = 0; y < KE_CELL; ++y)
-        for (uint32_t x = 0; x < KE_CELL / 2u; ++x)
-            if (page[(KE_V + y) * KH_PAGE_STRIDE + KE_U / 2u + x]) return 0;
     for (uint32_t x = 0; x < 32u; ++x)
-        if (sheet[KH_CLUT_ROW * KH_PAGE_STRIDE + x] || sheet[KE_CLUT_ROW * KH_PAGE_STRIDE + x]) return 0;
+        if (sheet[KH_CLUT_ROW * KH_PAGE_STRIDE + x]) return 0;
     for (uint32_t y = 0; y < KH_CELL_H; ++y)
         memcpy(page + (KH_STRIP_V + y) * KH_PAGE_STRIDE, common + KH_SRC_STRIP + y * KH_SRC_STRIDE, KH_STRIP_BYTES);
     memcpy(sheet + KH_CLUT_ROW * KH_PAGE_STRIDE, pal + KH_SRC_PALETTE, 32);
-    for (uint32_t y = 0; y < KE_CELL; ++y)
-        memcpy(page + (KE_V + y) * KH_PAGE_STRIDE + KE_U / 2u, common + KE_SRC_CELL + y * KH_SRC_STRIDE, KE_CELL / 2u);
-    memcpy(sheet + KE_CLUT_ROW * KH_PAGE_STRIDE, pal + KE_SRC_PALETTE, 32);
     return 1;
 }
 
@@ -122,16 +99,6 @@ static void kh_hand(uint32_t fighter, uint32_t bone, int16_t out[3]) {
     for (uint32_t r = 0; r < 3u; ++r)
         out[r] = (int16_t)((int32_t)psx_mod_read_word(rec + 0x5Cu + 4u * r) +
                            (((int16_t)psx_mod_read_half(rec + 0x48u + 6u * r) * KH_REACH) >> 12));
-}
-
-static void kh_eye(uint32_t fighter, int16_t out[3]) {
-    const uint32_t rec = fighter + KH_BONES + 0xC0u * KE_BONE;
-    for (uint32_t r = 0; r < 3u; ++r) {
-        const uint32_t row = rec + 0x48u + 6u * r;
-        out[r] = (int16_t)((int32_t)psx_mod_read_word(rec + 0x5Cu + 4u * r) +
-                           (((int16_t)psx_mod_read_half(row) * KE_EYE_X + (int16_t)psx_mod_read_half(row + 2u) * KE_EYE_Y +
-                             (int16_t)psx_mod_read_half(row + 4u) * KE_EYE_Z) >> 12));
-    }
 }
 
 static int kh_aura(uint32_t side) {
@@ -224,23 +191,6 @@ static void kh_draw(KhView* v, uint32_t side, uint32_t gauge) {
     }
 }
 
-static void ke_draw(KhView* v, uint32_t side) {
-    static const int16_t top[3] = {-KE_HALF, -KE_HALF, 0}, low[3] = {KE_HALF, KE_HALF, 0};
-    const KeState* s = &s_eye[side];
-    const uint32_t buffer = psx_mod_read_word(KH_BUFFER) & 1u, ot = psx_mod_read_word(KH_OT);
-    const uint32_t area = KM_EYE_AREA + (es_ovl_base[side] - es_ovl_base[0]) + buffer * (KE_BYTES / 2u);
-    for (uint32_t i = 0; i < KE_SPARKS; ++i) {
-        const KeSpark* k = &s->spark[i];
-        if (!k->life) continue;
-        const int32_t world[3] = {k->at[0], k->at[1], k->at[2]};
-        uint32_t xy0, xy1;
-        const uint32_t depth = kh_flat(v, world, top, low, &xy0, &xy1), slot = (depth >> 3) - KE_NEARER;
-        if (!depth || slot - KH_OT_FIRST >= KH_OT_COUNT) continue;
-        kh_quad(side, area + KH_PACKET * i, ot + KH_OT_BASE + 4u * slot, ke_color(s, k), xy0, xy1, KE_V << 8 | KE_U,
-                (KE_V + KE_CELL - 1u) << 8 | (KE_U + KE_CELL - 1u), KH_CLUT_OF(KE_CLUT_ROW, side));
-    }
-}
-
 /* Before his body is drawn. `now` counts vblanks. */
 void kairi_hands_draw(struct CPUState* cpu, uint32_t side, uint32_t fighter, uint32_t now) {
     KhState* s = &s_state[side];
@@ -253,22 +203,15 @@ void kairi_hands_draw(struct CPUState* cpu, uint32_t side, uint32_t fighter, uin
     s_frame[side] = now;
     s_drawn[side] = 1;
     const uint32_t gauge = psx_mod_read_byte(fighter + KH_GAUGE), mode = psx_mod_read_byte(fighter + KH_MODE);
-    const int hidden = psx_mod_read_byte(fighter + KH_HIDDEN) != 0;
     if (!psx_mod_read_byte(KH_PAUSED)) {
         int16_t hands[KH_HANDS][3];
         kh_hand(fighter, 7, hands[0]);
         kh_hand(fighter, 11, hands[1]);
         const int burn = gauge >= KH_BAR && !(mode < 32u && (KH_MODES_OUT >> mode & 1u)) && !kh_aura(side);
-        int16_t eye[3];
-        kh_eye(fighter, eye);
-        for (uint32_t n = 0; n < passed; ++n) {
-            kh_step(s, hands, burn);
-            if (!hidden) ke_step(&s_eye[side], eye);       /* in the EX2 the sparks wait while he is out of sight */
-        }
+        for (uint32_t n = 0; n < passed; ++n) kh_step(s, hands, burn);
     }
-    if (hidden) return;
+    if (psx_mod_read_byte(fighter + KH_HIDDEN) || !kh_any(s)) return;
     static KhView view;
     kh_view(&view, cpu);
-    ke_draw(&view, side);
-    if (kh_any(s)) kh_draw(&view, side, gauge);
+    kh_draw(&view, side, gauge);
 }

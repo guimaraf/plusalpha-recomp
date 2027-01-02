@@ -92,12 +92,14 @@ typedef struct Ex2Pac {
     uint8_t level_points[EX2_DAMAGE_LEVELS][EX2_DAMAGE_RANKS];
 } Ex2Pac;
 
-/* Frames of the pieces an EX2 overlay moves by itself (Hayate's ponytail): skin vertices may follow these "bones", which
+/* Frames of the pieces an EX2 overlay moves by itself (Hayate's ponytail, Kairi's hair): skin vertices may follow these "bones", which
  * the alpha's skeleton does not have; the plugin gives them a matrix every frame. */
 #define EX2_LINK_FIRST   24u
-#define EX2_LINKS        2u
+#define EX2_LINKS        4u      /* the most a fighter has */
+#define EX2_LINKS_HAYATE 2u
+#define EX2_LINKS_KAIRI  4u
 typedef struct Ex2Link { uint8_t head; int16_t rest[6]; } Ex2Link;   /* real bone; angles x, y, z and position at rest */
-extern const Ex2Link ex2_links_hayate[EX2_LINKS];
+extern const Ex2Link ex2_links_hayate[EX2_LINKS_HAYATE], ex2_links_kairi[EX2_LINKS_KAIRI];
 
 #define EX2_POSE_TOKEN   0x04000000u
 #define EX2_STAGE_BYTES  0x60u

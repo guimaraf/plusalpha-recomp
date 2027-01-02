@@ -372,8 +372,13 @@ typedef struct ClothQuad {
 } ClothQuad;
 
 /* Hayate's ponytail at rest (TAIL_REST in ex2_extra_cloth.py): angles x, y, z and position in the head bone. */
-const Ex2Link ex2_links_hayate[EX2_LINKS] = {
+const Ex2Link ex2_links_hayate[EX2_LINKS_HAYATE] = {
     {3, {467, 4, -636, -47, -21, -7}}, {3, {166, 29, -562, -56, -32, 47}},
+};
+/* Kairi's hair down his back (HAIR_REST). */
+const Ex2Link ex2_links_kairi[EX2_LINKS_KAIRI] = {
+    {3, {471, 58, -740, -26, 1, -50}}, {3, {58, 74, -707, -63, -21, -2}},
+    {3, {-32, -259, -1508, -65, -30, 61}}, {3, {26, -285, -1646, -45, -14, 120}},
 };
 
 static const uint8_t* ovl_ptr(const uint8_t* ovl, uint32_t size, uint32_t addr, uint32_t n) {
@@ -381,8 +386,11 @@ static const uint8_t* ovl_ptr(const uint8_t* ovl, uint32_t size, uint32_t addr, 
     return o < size && n <= size - o ? ovl + o : NULL;
 }
 
-/* GPU packet molds of a 4-byte part: uv and palette of `count` textured quads. */
-static int cloth_mold(const uint8_t* pac, uint32_t pac_size, uint32_t part, ClothQuad* q, uint32_t count) {
+/* GPU packet molds of a 4-byte part, from byte `skip` on: uv and palette of `count` textured quads, flat (0x2C) or with a color
+ * per corner (0x3C). */
+static int cloth_mold(const uint8_t* pac, uint32_t pac_size, uint32_t part, uint32_t code, uint32_t skip, ClothQuad* q,
+                      uint32_t count) {
+    const uint32_t words = code == 0x3Cu ? 12u : 9u, step = code == 0x3Cu ? 3u : 2u;
     uint32_t s0, s1;
     if (!ex2_section(pac, pac_size, 4, &s0, &s1) || s1 - s0 < 12) return 0;
     const uint8_t* sec = pac + s0;
@@ -390,26 +398,26 @@ static int cloth_mold(const uint8_t* pac, uint32_t pac_size, uint32_t part, Clot
     if (part >= nparts || nparts > 64 || 8 + 4 * nparts > len || uv_base > len) return 0;
     const uint32_t at = rd32(sec + 8 + 4 * part);
     if (at + 4 > len) return 0;
-    uint32_t o = uv_base + rd32(sec + at);
+    uint32_t o = uv_base + rd32(sec + at) + skip;
     for (uint32_t i = 0; i < count; ++i) {
         if (o + 4 > len) return 0;
         const uint32_t nw = rd32(sec + o) >> 24;
-        if (nw != 9 || o + 40 > len || (sec[o + 7] & 0xFCu) != 0x2Cu) return 0;
+        if (nw != words || o + 4 + 4 * words > len || (sec[o + 7] & 0xFCu) != code) return 0;
         for (int k = 0; k < 4; ++k) {
-            const uint8_t* w = sec + o + 4 + 4 * (2 + 2 * k);
+            const uint8_t* w = sec + o + 4 + 4 * (2 + step * (uint32_t)k);
             q[i].uv[k][0] = w[0];
             q[i].uv[k][1] = w[1];
             if (!k) q[i].pal = (uint8_t)(rd16(w + 2) & 0x3Fu);
         }
-        o += 40;
+        o += 4 + 4 * words;
     }
     return 1;
 }
 
-static int cloth_quads(const uint8_t* ovl, uint32_t size, uint32_t addr, uint32_t count, uint8_t target,
+static int cloth_quads(const uint8_t* ovl, uint32_t size, uint32_t addr, uint32_t count, uint32_t code, uint8_t target,
                        const uint8_t bone[], double pts[][3], uint32_t npts, ClothQuad* q) {
     const uint8_t* t = ovl_ptr(ovl, size, addr, 4 + 8 * count);
-    if (!t || rd16(t) != count || rd16(t + 2) != 0x2C) return 0;
+    if (!t || rd16(t) != count || rd16(t + 2) != code) return 0;
     for (uint32_t i = 0; i < count; ++i)
         for (int k = 0; k < 4; ++k) {
             const uint32_t p = rd16(t + 4 + 8 * i + 2 * k) / 8u;
@@ -442,7 +450,7 @@ static uint32_t hayate_cloth(const uint8_t* pac, uint32_t pac_size, const uint8_
             }
         }
     }
-    if (!cloth_quads(ovl, size, 0x8002D618u, 8, 12, bone, pts, n, q)) return 0;
+    if (!cloth_quads(ovl, size, 0x8002D618u, 8, 0x2C, 12, bone, pts, n, q)) return 0;
     n = 0;
     for (uint32_t r = 0; r < 3; ++r) {
         const uint8_t* p = ovl_ptr(ovl, size, ring[r], 48);
@@ -452,8 +460,54 @@ static uint32_t hayate_cloth(const uint8_t* pac, uint32_t pac_size, const uint8_
             bone[n] = r ? (uint8_t)(EX2_LINK_FIRST + r - 1) : 3;
         }
     }
-    if (!cloth_quads(ovl, size, 0x8002D810u, 12, 3, bone, pts, n, q + 8)) return 0;
-    return cloth_mold(pac, pac_size, 24, q, 20) ? 20 : 0;
+    if (!cloth_quads(ovl, size, 0x8002D810u, 12, 0x2C, 3, bone, pts, n, q + 8)) return 0;
+    return cloth_mold(pac, pac_size, 24, 0x2C, 0, q, 20) ? 20 : 0;
+}
+
+/* Kairi: the long hair, five rings of three points, the first on the head and each of the others at the end of a link. The EX2
+ * draws only the two outer faces, from both sides; the alpha hides the faces that look away, so the side of the back is closed
+ * with a third one, in the darkest column of the picture. Then the two loose ends of the sash, three pieces each, still on the
+ * pelvis (numbers of 0x800347B4; BELT in ex2_extra_cloth.py), once for each side. 0 on failure. */
+static uint32_t kairi_cloth(const uint8_t* pac, uint32_t pac_size, const uint8_t* ovl, uint32_t size, ClothQuad* q) {
+    static const int8_t belt[2][8][3] = {
+        {{10, 32, 13}, {10, 32, 3}, {39, 48, 16}, {40, 48, 6}, {72, 58, 20}, {73, 58, 10}, {107, 64, 23}, {108, 65, 13}},
+        {{10, 32, -3}, {10, 32, -13}, {40, 48, -6}, {39, 48, -16}, {73, 58, -10}, {72, 58, -20}, {108, 65, -13}, {107, 64, -23}}};
+    double pts[15][3];
+    uint8_t bone[15];
+    for (uint32_t i = 0; i < 15; ++i) {
+        const uint8_t* p = ovl_ptr(ovl, size, i < 3 ? 0x8002DB9Cu + 8 * i : 0x8002DD94u + 8 * (i - 3), 6);
+        if (!p) return 0;
+        for (int c = 0; c < 3; ++c) pts[i][c] = rds16(p + 2 * c);
+        bone[i] = i < 3 ? 3 : (uint8_t)(EX2_LINK_FIRST + i / 3 - 1);
+    }
+    if (!cloth_quads(ovl, size, 0x8002DC98u, 8, 0x3C, 3, bone, pts, 15, q) || !cloth_mold(pac, pac_size, 22, 0x3C, 0, q, 8)) return 0;
+    for (uint32_t l = 0; l < 4; ++l) {
+        ClothQuad* back = &q[8 + l];
+        *back = q[0];
+        for (uint32_t k = 0; k < 4; ++k) {
+            const uint32_t p = 3 * l + 3 * (k / 2) + (k & 1 ? 1 : 2);
+            back->bone[k] = bone[p];
+            memcpy(back->v[k], pts[p], sizeof(back->v[k]));
+            if (k & 1) back->uv[k][0] = (uint8_t)(back->uv[0][0] + 7);
+        }
+    }
+    for (uint32_t i = 0; i < 12; ++i)           /* the picture goes to an empty corner of the page (MOVED in ex2_extra_cloth.py) */
+        for (uint32_t k = 0; k < 4; ++k) {
+            q[i].uv[k][0] = (uint8_t)(q[i].uv[k][0] - 240 + 212);
+            q[i].uv[k][1] = (uint8_t)(q[i].uv[k][1] - 112 + 132);
+        }
+    ClothQuad mold[6];
+    if (!cloth_mold(pac, pac_size, 22, 0x2C, 8u * 52u, mold, 6)) return 0;
+    for (uint32_t i = 0; i < 12; ++i) {
+        ClothQuad* piece = &q[12 + i];
+        *piece = mold[i / 2];
+        piece->target = 12;
+        for (uint32_t k = 0; k < 4; ++k) {
+            piece->bone[k] = 12;
+            for (int c = 0; c < 3; ++c) piece->v[k][c] = belt[i / 6][2 * (i / 2 % 3) + (k ^ (i & 1u))][c];
+        }
+    }
+    return 24;
 }
 
 /* ------------------------------------------------------------------ animation (stance pose) */
@@ -2068,20 +2122,23 @@ int ex2_build_pac(const Ex2Disc* disc, uint32_t ex2_id, uint32_t costume, const 
             p->uv[k][1] = s->uv[k][1];
         }
     }
-    if (ex2_id == 0x1E) {                        /* pieces the EX2 overlay builds, as skin (ex2_extra_cloth.py) */
+    if (ex2_id == 0x1E || ex2_id == 0x00) {      /* pieces the EX2 overlay builds, as skin (ex2_extra_cloth.py) */
+        const int hayate = ex2_id == 0x1E;
+        const Ex2Link* links = hayate ? ex2_links_hayate : ex2_links_kairi;
         ClothQuad quads[CLOTH_MAX_QUADS];
         const uint8_t* ovl;
         uint32_t ovl_size;
         memset(quads, 0, sizeof(quads));
-        if (!ex2_find_file(disc, "OVL/PL1E_1.OVL", &ovl, &ovl_size)) FAIL("overlay");
-        const uint32_t nq = hayate_cloth(pac, pac_size, ovl, ovl_size, offs, quads);
+        if (!ex2_find_file(disc, hayate ? "OVL/PL1E_1.OVL" : "OVL/PL00_1.OVL", &ovl, &ovl_size)) FAIL("overlay");
+        const uint32_t nq = hayate ? hayate_cloth(pac, pac_size, ovl, ovl_size, offs, quads)
+                                   : kairi_cloth(pac, pac_size, ovl, ovl_size, quads);
         if (!nq) FAIL("cloth");
-        for (uint32_t l = 0; l < EX2_LINKS; ++l) {
-            const int16_t* r = ex2_links_hayate[l].rest;
+        for (uint32_t l = 0; l < (hayate ? EX2_LINKS_HAYATE : EX2_LINKS_KAIRI); ++l) {
+            const int16_t* r = links[l].rest;
             const double t[3] = {r[3], r[4], r[5]};
             Mat m;
             bone_matrix(r[0], r[1], r[2], t, m);
-            mat_mul(mats[ex2_links_hayate[l].head], m, mats[EX2_LINK_FIRST + l]);
+            mat_mul(mats[links[l].head], m, mats[EX2_LINK_FIRST + l]);
         }
         for (uint32_t i = 0; i < nq; ++i) {
             const ClothQuad* c = &quads[i];

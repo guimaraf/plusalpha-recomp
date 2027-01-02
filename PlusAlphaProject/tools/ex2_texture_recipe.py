@@ -30,7 +30,9 @@ Uso (<lutador> = sagat, hayate, blanka ou kairi):
 
 O rabo de cavalo do Hayate e montado por codigo (ex2_extra_cloth.py): o Model View nao o mostra e exporta o pedaco dele com a paleta
 da pele, entao o PNG nao serve ali. `alike` = (pedaco, modelo): o pedaco fica com o desenho do EX2 nas cores que o dono usou para os
-mesmos indices no modelo, o cabelo da cabeca. A saia dele tem o mesmo problema; a paleta 11 e so dela e fica como no EX2 (`original`).
+mesmos indices no modelo, o cabelo da cabeca. O cabelo comprido do Kairi e igual: 16x16 texels, com as cores do da cabeca, num canto
+vazio da pagina (`moved`), porque os originais tambem sao pele. As pontas da faixa
+dele usam um texel so, preto, que nenhum outro poligono cobre (`keep`). A saia dele tem o mesmo problema; a paleta 11 e so dela e fica como no EX2 (`original`).
 
 A aplicacao fica em `tools/model_view2/ex2_texture.py` (Python, usada pelo `ex2_to_alpha.build` e pelo Model View) e em
 `extra_mods/extra_characters/ex2/ex2_texture.c` (jogo), com paridade testada.
@@ -46,6 +48,7 @@ TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parent
 sys.path[:0] = [str(TOOLS / "model_view2"), str(TOOLS)]
 
+import ex2_extra_cloth as XC  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import ex2_texture as TX  # noqa: E402
 import ex2_to_alpha as T  # noqa: E402
@@ -65,12 +68,17 @@ class RecipeError(ValueError):
 
 
 class Fighter:
-    def __init__(self, name, ex2_id, slot, single, face=False, alike=(), original=(), cutout=False):
+    def __init__(self, name, ex2_id, slot, single, face=False, alike=(), original=(), cutout=False, keep=()):
         self.name, self.ex2_id, self.slot, self.single, self.face = name, ex2_id, slot, single, face
         self.original = original          # paletas que ficam como no EX2, com os texels delas
+        self.keep = keep                  # texels que ficam com a cor do EX2 (pecas de uma cor so, que o PNG nao mostra)
         self.cutout = cutout              # o PNG nao traz a transparencia: vale a do EX2
         self.pad = single or cutout       # repete a borda em volta do modelo (`margin`)
         self.alike = alike                # [((x, y, largura, altura) do pedaco, o mesmo do modelo)]
+        self.moved = {}                   # {texel do canto novo: texel original} das pecas que o conversor muda de lugar
+        if ex2_id in XC.MOVED:
+            (x0, y0), side, (x1, y1) = XC.MOVED[ex2_id]
+            self.moved = {(x1 + i, y1 + j): (x0 + i, y0 + j) for i in range(side) for j in range(side)}
         self.src_dir = PROJECT / "local" / f"{name}_texture"
         self.png_names = tuple(f"{name}_roupa{k}.png" for k in (1, 2, 3))
         self.header_path = PROJECT / "extra_mods" / "extra_characters" / name / f"{name}_texture_recipe.h"
@@ -80,7 +88,8 @@ class Fighter:
 FIGHTERS = {f.name: f for f in (Fighter("sagat", 0x16, 0x0C, single=False), Fighter("hayate", 0x1E, 0x01, single=True,
                                         alike=(((224, 80, 32, 32), (32, 64, 32, 32)),), original=(11,)),
                                 Fighter("blanka", 0x10, 0x08, single=True, face=True),
-                                Fighter("kairi", 0x00, 0x00, single=False, cutout=True))}
+                                Fighter("kairi", 0x00, 0x00, single=False, cutout=True, alike=(((212, 132, 16, 16), (0, 64, 64, 64)),),
+                                        keep=((64, 111),)))}
 
 
 # ------------------------------------------------------------------ dados do disco e malha
@@ -189,6 +198,8 @@ def repaint(fighter, stock, k, png):
     for t, p in first.items():
         if p in fighter.original:
             out[t] = pals[16 * p + TX.get_texel(page, *t)] & 0x7FFF or None
+        elif t in fighter.keep:
+            out[t] = pals[16 * p + TX.get_texel(page, *t)] & 0x7FFF or None
         elif fighter.cutout and pals[16 * p + TX.get_texel(page, *t)] == 0:
             out[t] = None
     for part, model in fighter.alike:
@@ -202,7 +213,7 @@ def repaint(fighter, stock, k, png):
             raise RecipeError(f"roupa {k + 1}: o pedaco {part} e o modelo {model} precisam usar a mesma paleta")
         tone = lambda i: luma(pals[16 * p + i])  # noqa: E731
         for t in area:
-            i = TX.get_texel(page, *t)
+            i = TX.get_texel(page, *fighter.moved.get(t, t))
             near = i if i in used else min(used, key=lambda j: (abs(tone(j) - tone(i)), j))
             out[t] = min(used[near], key=lambda c: (-used[near][c], c)) if pals[16 * p + i] else None
     return out
@@ -278,6 +289,15 @@ def plan_single(page, pals, first, every, png, name):
     return new_pals, {p: {**assign, None: 0} if clear else assign for p in used}
 
 
+def border(moved):
+    """{texel em volta do canto novo: texel da borda dele}, ate PADDING de distancia."""
+    if not moved:
+        return {}
+    x0, y0, x1, y1 = (f(t[i] for t in moved) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1)))
+    around = [(x, y) for x in range(x0 - PADDING, x1 + PADDING + 1) for y in range(y0 - PADDING, y1 + PADDING + 1)]
+    return {t: (min(max(t[0], x0), x1), min(max(t[1], y0), y1)) for t in around if t not in moved}
+
+
 def margin(first):
     """{texel fora do modelo: texel do modelo que ele copia}, ate PADDING de distancia e sem descer das linhas do modelo.
 
@@ -322,6 +342,14 @@ def shock_face(kao, page, out_page, table):
     """O rosto do choque como o jogo o monta: o texel pintado onde ele e igual ao rosto normal, `table` no resto."""
     return [[TX.get_texel(out_page, x, y) if kao_face(kao, 1, x, y) == TX.get_texel(page, x, y) else table[kao_face(kao, 1, x, y)]
              for x in range(FACE)] for y in range(FACE)]
+
+
+def padding(fighter, first):
+    """{texel fora do modelo: texel do modelo que ele copia} do lutador."""
+    if not fighter.pad:
+        return {}
+    body = [t for t in first if t not in fighter.moved and t not in fighter.keep]
+    return {t: o for t, o in {**margin(body), **border(fighter.moved)}.items() if t not in fighter.keep}
 
 
 # ------------------------------------------------------------------ import
@@ -373,7 +401,7 @@ def build_edits(fighter, stock, pngs):
         rows = defaultdict(dict)
         target = {t: assign[p][png[t]] if p in assign else TX.get_texel(page, *t) for t, p in first.items()}
         if fighter.pad:
-            target.update({t: target[o] for t, o in margin(first).items()})
+            target.update({t: target[o] for t, o in padding(fighter, first).items()})
         for (x, y), idx in target.items():
             if idx != TX.get_texel(page, x, y):
                 rows[y][x] = idx
@@ -450,7 +478,7 @@ def check_edits(fighter, stock, edits):
     bad = []
     first, every = raster(stock["polys"])
     used = set(first.values())
-    area = set(first) | (set(margin(first)) if fighter.pad else set())
+    area = set(first) | set(padding(fighter, first))
     if (edits["ex2_id"], edits["slot"]) != (fighter.ex2_id, fighter.slot):
         bad.append(f"par lutador/slot diferente de (0x{fighter.ex2_id:02X}, 0x{fighter.slot:02X})")
     if edits["pagina_crc32"] != TX.crc(TX.page_of(stock["tims"][0])):
@@ -486,7 +514,7 @@ def check_edits(fighter, stock, edits):
         after_page, after_pals = TX.page_of(out), struct.unpack_from("<256H", out, TX.CLUT_AT)
         if any(after_pals[i] != pals[i] for i in range(256) if i // 16 not in used):
             bad.append(f"{name}: mudou paleta que o modelo nao usa")
-        holes = sum((after_pals[16 * p + TX.get_texel(after_page, *t)] == 0) != (pals[16 * p + TX.get_texel(page, *t)] == 0)
+        holes = sum((after_pals[16 * p + TX.get_texel(after_page, *t)] == 0) != (pals[16 * p + TX.get_texel(page, *fighter.moved.get(t, t))] == 0)
                     for t, ps in every.items() for p in ps)
         if holes:
             bad.append(f"{name}: {holes} texels do modelo mudaram entre opaco e transparente")

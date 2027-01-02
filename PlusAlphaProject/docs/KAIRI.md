@@ -101,18 +101,37 @@ por ele no mesmo dia, comparando com o EX2. O efeito é só imagem.
 - **Medido nos dois jogos:** com 49 de barra, nenhuma; com 50, 100 e 150, 10 quadrados por lutador.
 - **Contadores:** `kairi.hands_texture` (uma vez por roupa montada); `kairi.hands_no_texture` deve ficar ausente.
 
-## Faíscas do olho
+## Sem faíscas no olho
 
-Um rastro de faíscas vermelhas sai do olho dele o tempo todo, como no EX2. Pedido do usuário em 2027-01-02, aprovado por ele no mesmo dia. O efeito é só imagem.
+O EX2 solta faíscas vermelhas do olho dele (objeto `0x80032D50`, desenho em `0x80034E84`). Elas entraram em 2027-01-02 (`5d9da33`) e **saíram no mesmo
+dia, por escolha do usuário**: aqui pareciam um olho vermelho o tempo todo, e as chamas das mãos bastam. Não recolocar sem pedido.
 
-- **No EX2:** parte do objeto `0x80032D50` do overlay (desenho em `0x80034E84`). A cada quadro nasce uma faísca no olho, o ponto `(0x27, 0xA, -0x35)`
-  do osso 3 (a cabeça). Ela fica parada no lugar e some 14 quadros depois. É um quadrado aditivo de 8 unidades, só vermelho, com brilho
-  igual à vida vezes 15 num quadro e 12 no seguinte. Parado, elas se juntam no olho; andando, viram um rastro.
-- **Aqui:** `kairi_eye.h` tem os números e `kairi_hands.c` desenha, com a mesma projeção das chamas.
-- **Textura:** o desenho de 8x8 (`MOG16/GEF2.D`, `0xE8`) vai para os texels (186, 228) a (193, 235) da página do corpo, e a paleta (`MOG16/GAME.PAL`,
-  linha 5, cor 144) para a linha 126 da folha de efeitos. **Uma repintura do corpo não pode usar esse canto** (`test_kairi_hands.py` confere). Se
-  ele estiver ocupado, as chamas e as faíscas ficam sem textura, e conta `kairi.hands_no_texture`.
-- **Quando param:** enquanto ele está escondido, no Kyouja-Renbu. O teleporte não o esconde, e as faíscas continuam.
+## Cabelo comprido
+
+Ele tem um cabelo longo que balança nas costas, como no EX2. Faltava desde a importação: no EX2 a peça não está no modelo, é montada pelo código, e
+não foi notada. Não era falta de espaço. Pedido do usuário em 2027-01-02. O cabelo é só imagem: não acerta nem é acertado.
+
+- **No EX2:** um objeto do overlay (`0x80032D50`). Cinco pontos em quatro elos de 64 unidades, presos à nuca, o ponto `(-26, 0, -50)` do
+  osso 3. A cada quadro (`0x80033240`) cada ponto cai, é empurrado para fora de duas esferas de raio 80 no peito (osso 2) e volta à distância do
+  anterior. Para no chão e no clarão dos supers.
+- **Aqui:** `kairi_hair.h` tem os números, e `kairi_links` (`kairi_model.c`) move os elos. O desenho é pele do modelo sobre quatro ossos próprios
+  (24 a 27), como o rabo de cavalo do Hayate: `kairi_cloth` em `ex2_fighter.c` e `kairi` em `ex2_extra_cloth.py`, com paridade testada.
+- **Arredondamento:** o EX2 trabalha com números inteiros e sempre arredonda para baixo. Sem repetir isso, o cabelo parava até 39 unidades fora do lugar.
+  Com isso, parado, andando e correndo, ele fica a no máximo 11 das 256 unidades do comprimento. O teste usa uma gravação do EX2
+  (`tools/tests/kairi_hair_ex2.txt`).
+- **Faces:** o EX2 desenha só as duas de fora, e dos dois lados. O alpha esconde a face que olha para trás, então o lado das costas tem mais quatro.
+- **Textura:** os 16x16 texels originais, em (240, 112), também são pele. O desenho vai para o canto vazio (212, 132) da página (`MOVED`), com as cores do
+  cabelo da cabeça que o dono pintou. **Uma repintura do corpo não pode usar esse canto.**
+- **Espaço:** 12 polígonos, 1.248 bytes dos 6.968 que sobravam na área de desenho.
+
+## Pontas da faixa da cintura
+
+Duas pontas pretas na frente da calça, também montadas pelo mesmo objeto do EX2 (`0x800347B4`). Pedido do usuário em 2027-01-02.
+
+- São duas tiras de três pedaços, de 10 unidades de largura, paradas no quadril (osso 12): acompanham o corpo, sem física própria, como no EX2.
+- **Aqui:** são pele do modelo (`BELT` em `ex2_extra_cloth.py`, `kairi_cloth` em `ex2_fighter.c`), cada pedaço nos dois lados: 12 polígonos, 1.248 bytes.
+- **Cor:** um texel só, (64, 111), preto no EX2. A textura do dono não o mostrava, e ele fica com a cor original (`keep`). **Uma repintura do corpo não
+  pode usar esse texel.**
 
 ## Textura do corpo
 
@@ -149,7 +168,7 @@ uma das paletas 0 a 5 recebe só as cores que usa. `kairi_finish` aplica a textu
 | `0x80044458..0x80047420`, `0x80048190..0x800498DC` | rotinas e tabelas, sobre os golpes e as magias do Kairi do alpha |
 | `0x80043060..0x8004334C`, `0x800498F4..0x8004992C` | tabelas |
 | `0x80047618..0x80047970` | efeitos dos golpes antigos do alpha, que ninguém mais chama; sobram 472 bytes a partir de `0x80047798` |
-| `0x80047970..0x80047E70` | pacotes das faíscas do olho (`KM_EYE_AREA`) |
+| `0x80047970..0x80047E70` | livre |
 | `0x80047E70..0x80048190` | pacotes das chamas das mãos (`KM_HANDS_AREA`) |
 | `0x80047420..0x80047618`, `0x800498DC..0x800498F4` | vitória do alpha, viva |
 | `0x8004334C..0x80044458` | tabelas do alpha para a CPU jogar com ele, vivas |
@@ -203,8 +222,8 @@ em 2026-12-31 e não travou.
 | `kairi_moves.c`, `kairi_moves_recipe.h` | golpes (cabeçalho gerado por `tools/kairi_moves_recipe.py`) |
 | `kairi_ball_shock.h` | o estouro dele contra as magias do outro lado |
 | `kairi_voice.c` | vozes, fala de vitória e o corte da voz em laço |
-| `kairi_hands.c`, `kairi_hands.h` | as chamas nas mãos, e o desenho das faíscas do olho |
-| `kairi_eye.h` | as faíscas do olho |
+| `kairi_hands.c`, `kairi_hands.h` | as chamas nas mãos |
+| `kairi_hair.h` | a física do cabelo comprido |
 
 ## Verificação
 

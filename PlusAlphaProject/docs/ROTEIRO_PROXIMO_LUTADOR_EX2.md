@@ -66,6 +66,10 @@ Esta foi a ordem que deu certo no Sagat: **normais e colisores, tempos, especiai
 - **Verificar:** `tools/tests/test_ex2_to_alpha.py` (os de disco real pulam sem os dois discos); paridade C × Python do PAC nas três roupas; rotas no monitor 1 e `mod_counters` (`<lutador>.selected`, `.built`, `.pac_applied`, `.skeleton_applied`).
 - **Armadilhas (do guia, "Conversão" e "Memória do lutador"):** a ordem dos grupos de pacotes da malha tem de ser a do montador (senão o lutador aparece em pedaços); a área de desenho pode sobrescrever o cabeçalho do overlay do lado 2; normais gravadas do EX2 apontam para dentro (recalcular); pele das juntas exige gancho a cada quadro; objetos do lutador do slot (faixa, cinto do Ryu) precisam ser desligados no lado do novo.
 
+- **Peças montadas por código:** compare o lutador com o EX2 parado, andando e pulando, de costas e de lado. Cabelo, faixas e saias costumam ficar fora do
+  modelo, num objeto do overlay dele, e não aparecem em nenhuma contagem de polígonos. O cabelo comprido do Kairi faltou por isso até 2027-01-02. Modelo
+  pronto: pele sobre elos próprios (`kairi_cloth` e `kairi_hair.h`). Confira também se o desenho da peça não divide a textura com a pele.
+
 ### 3. Animações (banco de poses)
 
 - **Ferramenta:** `ex2_anims.py` e o bloco "animation bank" de `ex2_fighter.c`; ganchos em `extra_characters.c`.

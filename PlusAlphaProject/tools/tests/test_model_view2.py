@@ -288,7 +288,7 @@ class RealDisc(unittest.TestCase):
                 self.assertIsNone(p["cloth"])
                 # pecas montadas pelo codigo do lutador, que entram na pele
                 self.assertEqual(p["pieces"], {0x01: {"calca": 30}, 0x11: {"nuca": 12},
-                                               0x1E: {"saia": 8, "rabo": 12}}.get(p["id"], {}))
+                                               0x1E: {"saia": 8, "rabo": 12}, 0x00: {"cabelo": 12, "faixa": 12}}.get(p["id"], {}))
                 self.assertEqual(sorted(p["textures"]), sorted(F.COSTUMES))
                 count = len(p["parts"])
                 # o osso 20 do Shadow aponta para uma parte que nao existe no PAC (osso de fisica sem malha): so ele

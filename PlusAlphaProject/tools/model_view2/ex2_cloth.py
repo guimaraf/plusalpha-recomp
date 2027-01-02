@@ -47,8 +47,8 @@ def mold(pac, part):
             break
         w = struct.unpack_from("<%dI" % nw, blob, o + 4)
         cmd = w[0] >> 24
-        nv = 4 if cmd & 8 else 3
-        verts = [(w[2 + 2 * k] & 255, w[2 + 2 * k] >> 8 & 255, w[2 + 2 * k] >> 16 & 0xFFFF, 0) for k in range(nv)]
+        nv, step = 4 if cmd & 8 else 3, 3 if cmd & 0x10 else 2              # com uma cor por canto, mais uma palavra
+        verts = [(w[2 + step * k] & 255, w[2 + step * k] >> 8 & 255, w[2 + step * k] >> 16 & 0xFFFF, 0) for k in range(nv)]
         out.append((cmd, [(u, v, c) for u, v, c, _ in verts]))
         o += 4 + 4 * nw
     return out

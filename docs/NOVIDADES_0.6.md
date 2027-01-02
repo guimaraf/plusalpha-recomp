@@ -80,14 +80,22 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 | Novidade | Antes (0.5.0) | Agora | Situação |
 |---|---|---|---|
 | Energia nas mãos | as mãos ficavam sempre sem efeito | com uma barra ou mais, as duas mãos ficam em chamas azuis, como no EX2 Plus; o brilho aumenta com 1, 2 e 3 barras | aprovado |
-| Faíscas do olho | não apareciam | faíscas vermelhas saem do olho dele e deixam um rastro quando ele se move, como no EX2 Plus | aprovado |
 | Som dos socos e chutes com a barra cheia | tocava a água do cenário do D. Dark | toca o som comum de golpe | aprovado |
 
 - **O que não mudou:** dano, golpes e comandos. É só visual.
 - **Quando apaga:** sem barra, e quando ele está caído, como no EX2.
 - **Diferença do EX2:** lá as chamas não voltam no round depois do Shouki-Hatsudou; aqui apagam durante a aura e voltam com a próxima barra.
 
-**Mostrar no vídeo:** a barra enchendo até as chamas aparecerem, a diferença entre uma e três barras, e o rastro vermelho do olho quando ele anda.
+**Mostrar no vídeo:** a barra enchendo até as chamas aparecerem e a diferença entre uma e três barras.
+
+### Cabelo comprido e faixa do Kairi X2
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Cabelo | curto; faltava a parte comprida | o cabelo longo balança nas costas, voa quando ele anda e pula e não atravessa o corpo, como no EX2 Plus | aprovado |
+| Faixa da cintura | sem as pontas | duas pontas pretas na frente da calça, como no EX2 Plus | aprovado |
+
+**Mostrar no vídeo:** ele andando para a frente e para trás, pulando e no Sairou-Kyoushu, ao lado do EX2.
 
 ## Cor dos supers e Guard Break
 

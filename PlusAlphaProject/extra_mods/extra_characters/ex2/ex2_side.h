@@ -30,8 +30,9 @@ typedef struct Ex2Side {
     int (*slot_pac)(const uint8_t** data, uint32_t* size);      /* the slot fighter's stock PAC */
     void (*finish)(Ex2Pac* pac, uint32_t costume);              /* own texture and the like, once per build (or NULL) */
     /* Matrices (camera included, like the game's) of the frames the alpha's skeleton does not have
-     * (EX2_LINK_FIRST on), given the real bones'; NULL when he has none. */
+     * (EX2_LINK_FIRST on, `nlinks` of them), given the real bones'; NULL when he has none. */
     void (*links)(uint32_t side, uint32_t fighter, const Ex2Mat* bones, Ex2Mat links[EX2_LINKS]);
+    uint32_t nlinks;
     Ex2SideCounters count;
     uint32_t bones;                     /* of the slot, set when the first PAC is built */
 } Ex2Side;

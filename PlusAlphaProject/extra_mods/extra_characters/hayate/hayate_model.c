@@ -170,7 +170,7 @@ static void hayate_links(uint32_t side, uint32_t fighter, const Ex2Mat* bones, E
     t->frame = xc_vblanks;
     if (ex2_mat_inverse(&head, &inv)) ex2_mat_mul(&bones[3], &inv, &to_camera);
     else to_camera = bones[3];
-    for (int l = 0; l < (int)EX2_LINKS; ++l) {
+    for (int l = 0; l < (int)EX2_LINKS_HAYATE; ++l) {
         const float* p = t->node[l + 1];
         const float d[3] = {p[0] - t->node[l][0], p[1] - t->node[l][1], p[2] - t->node[l][2]};
         const float flat = sqrtf(d[0] * d[0] + d[2] * d[2]), len = sqrtf(flat * flat + d[1] * d[1]);
@@ -190,7 +190,7 @@ static void hayate_finish(Ex2Pac* pac, uint32_t costume) {
 
 static Ex2Side s_hayate = {
     .ex2_id = XC_HAYATE_EX2_ID, .slot_id = XC_HOKUTO, .pacs = hayate_pacs, .live = hayate_side_live,
-    .failed = &hayate_failed, .slot_pac = hayate_slot_pac, .finish = hayate_finish, .links = hayate_links, .count = EX2_SIDE_COUNTERS("hayate"),
+    .failed = &hayate_failed, .slot_pac = hayate_slot_pac, .finish = hayate_finish, .links = hayate_links, .nlinks = EX2_LINKS_HAYATE, .count = EX2_SIDE_COUNTERS("hayate"),
 };
 
 void hayate_reset(void) {

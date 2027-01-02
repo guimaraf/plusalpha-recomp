@@ -2,11 +2,13 @@
  *
  * Fourth fighter imported from Street Fighter EX2 Plus, on the same ground as Blanka: it needs the player's own EX2 disc (the
  * "ex2-disc" resource); without it Kairi offers no variant. Everything common to the imported fighters is in ex2/ex2_side.c.
+ * The long hair, which the EX2 builds by code, is joint skin over four links of its own (kairi_hair.h).
  * His moves are kairi_moves.c, his voices kairi_voice.c and the flames in his hands kairi_hands.c. He is the same fighter in both games: same skeleton, and every
  * animation of the alpha has the EX2 one of the same id. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "kairi.h"
+#include "kairi_hair.h"
 #include "kairi_texture_recipe.h"
 #include "../ex2/ex2_side.h"
 
@@ -93,9 +95,69 @@ static void kairi_finish(Ex2Pac* pac, uint32_t costume) {
     psx_mod_counter_add(kairi_hands_texture(pac, image) ? "kairi.hands_texture" : "kairi.hands_no_texture", 1);
 }
 
+/* --- the long hair --------------------------------------------------------- */
+
+#define KA_BONES        0x1FCu      /* + 0xC0 * bone; without the camera: 3x3 s16 at +0x48, translation (s32) at +0x5C */
+#define KA_PAUSED       0x801C2E22u
+#define KA_STOPPED      0x801EBBF8u /* bit 0x20: the fight stands still for the flash of a super; so does the hair, as in the EX2 */
+#define KA_SCENE_CUT    400.0f
+
+static struct { KrHair hair; uint32_t frame; int started; } s_hair[2];
+
+static void ka_world(uint32_t fighter, uint32_t bone, Ex2Mat* o) {
+    const uint32_t rec = fighter + KA_BONES + 0xC0u * bone;
+    for (uint32_t r = 0; r < 3; ++r) {
+        for (uint32_t c = 0; c < 3; ++c) o->m[r][c] = (int16_t)psx_mod_read_half(rec + 0x48u + 2u * (3u * r + c)) / 4096.0f;
+        o->m[r][3] = (float)(int32_t)psx_mod_read_word(rec + 0x5Cu + 4u * r);
+    }
+}
+
+static void ka_apply(const Ex2Mat* m, const float p[3], float w, float o[3]) {
+    for (int r = 0; r < 3; ++r) o[r] = m->m[r][0] * p[0] + m->m[r][1] * p[1] + m->m[r][2] * p[2] + m->m[r][3] * w;
+}
+
+/* Moves the hair once per frame (kairi_hair.h) and gives its four links as matrices with the camera: world -> head bone ->
+ * the matrix the game draws the head with. Only for the picture: nothing in the game reads it. */
+static void kairi_links(uint32_t side, uint32_t fighter, const Ex2Mat* bones, Ex2Mat links[EX2_LINKS]) {
+    static const float k_root[3] = KR_ROOT, k_upper[3] = KR_BALL_UPPER, k_lower[3] = KR_BALL_LOWER, k_push[3] = KR_PUSH;
+    KrHair* h = &s_hair[side].hair;
+    Ex2Mat head, chest, inv, to_camera;
+    float root[3], upper[3], lower[3], push[3], jump[3];
+    ka_world(fighter, KR_HEAD, &head);
+    ka_world(fighter, KR_CHEST, &chest);
+    ka_apply(&head, k_root, 1.0f, root);
+    ka_apply(&chest, k_upper, 1.0f, upper);
+    ka_apply(&chest, k_lower, 1.0f, lower);
+    ka_apply(&chest, k_push, 0.0f, push);
+    for (int c = 0; c < 3; ++c) jump[c] = root[c] - h->node[0][c];
+    const uint32_t passed = xc_vblanks - s_hair[side].frame;
+    if (!s_hair[side].started || passed > 30u || kr_length(jump) > KA_SCENE_CUT) {  /* new fight, scene cut, state load */
+        kr_gather(h, root);
+        for (int k = 0; k < 90; ++k) kr_step(h, root, upper, lower, push);
+        s_hair[side].started = 1;
+    } else if (passed && !psx_mod_read_byte(KA_PAUSED) && !(psx_mod_read_byte(KA_STOPPED) & 0x20u)) {
+        kr_step(h, root, upper, lower, push);
+    } else {
+        memcpy(h->node[0], root, sizeof(root));
+    }
+    s_hair[side].frame = xc_vblanks;
+    if (ex2_mat_inverse(&head, &inv)) ex2_mat_mul(&bones[KR_HEAD], &inv, &to_camera);
+    else to_camera = bones[KR_HEAD];
+    for (int l = 0; l < KR_LINKS; ++l) {
+        float axes[3][3];
+        Ex2Mat m;
+        kr_axes(h, l, axes);
+        for (int r = 0; r < 3; ++r) {
+            memcpy(m.m[r], axes[r], sizeof(axes[r]));
+            m.m[r][3] = h->node[l][r];
+        }
+        ex2_mat_mul(&to_camera, &m, &links[l]);
+    }
+}
+
 static Ex2Side s_kairi = {
     .ex2_id = XC_KAIRI_EX2_ID, .slot_id = XC_KAIRI_ID, .pacs = kairi_pacs, .live = kairi_side_live,
-    .failed = &kairi_failed, .slot_pac = kairi_slot_pac, .finish = kairi_finish, .count = EX2_SIDE_COUNTERS("kairi"),
+    .failed = &kairi_failed, .slot_pac = kairi_slot_pac, .finish = kairi_finish, .links = kairi_links, .nlinks = EX2_LINKS_KAIRI, .count = EX2_SIDE_COUNTERS("kairi"),
 };
 
 void kairi_reset(void) {
@@ -104,6 +166,7 @@ void kairi_reset(void) {
     kairi_voice_reset();
     kairi_hands_clear(0);
     kairi_hands_clear(1);
+    memset(s_hair, 0, sizeof(s_hair));
 }
 
 /* After a state load the RAM decides who is on each side. */
@@ -112,6 +175,7 @@ void kairi_sync(uint32_t side) {
     kairi_moves_sync(side);
     kairi_voice_sync(side);
     kairi_hands_clear(side);
+    s_hair[side].started = 0;
 }
 
 void kairi_apply_pac(uint32_t side) { ex2_side_apply_pac(&s_kairi, side); }

@@ -157,7 +157,7 @@ class Real:
     def test_coverage_is_the_models_area(self):
         self.assertEqual(len(self.first), self.area)                # a mesma rasterizacao do Model View
         self.assertEqual(sorted(set(self.first.values())), list(range(self.palettes)))
-        self.assertTrue(all(y < 128 for _x, y in self.first))      # metade de baixo: sprites, fora do modelo
+        self.assertTrue(all(t[1] < 128 or t in self.f.moved for t in self.first))      # metade de baixo: sprites, fora do modelo
 
     def test_json_is_consistent_with_the_disc_and_the_mesh(self):
         self.assertEqual(R.check_edits(self.f, self.stock, self.edits), [])
@@ -176,7 +176,7 @@ class Real:
             self.assertEqual(tim[:TX.CLUT_AT], out[:TX.CLUT_AT])
             changed = [(x, y) for y in range(256) for x in range(256) if TX.get_texel(page0, x, y) != TX.get_texel(page1, x, y)]
             self.assertTrue(changed)
-            area = set(self.first) | (set(R.margin(self.first)) if self.f.pad else set())
+            area = set(self.first) | set(R.padding(self.f, self.first))
             self.assertTrue(all(xy in area for xy in changed))                    # fora dos poligonos: identico ao original
             if self.f.single:                                                           # uma borda sai igual em qualquer paleta
                 self.assertEqual(len({pal1[16 * p + 1:16 * p + 16] for p in range(self.palettes) if p not in self.f.original}), 1)
@@ -187,7 +187,7 @@ class Real:
             for (x, y), covers in self.every.items():
                 for p in covers:
                     self.assertEqual(pal1[16 * p + TX.get_texel(page1, x, y)] == 0,     # so e transparente o que ja era
-                                     pal0[16 * p + TX.get_texel(page0, x, y)] == 0)
+                                     pal0[16 * p + TX.get_texel(page0, *self.f.moved.get((x, y), (x, y)))] == 0)
 
     def test_header_matches_the_json(self):
         text = self.f.header_path.read_text(encoding="utf-8")
@@ -335,7 +335,22 @@ class Blanka(Real, unittest.TestCase):
 
 @unittest.skipUnless(HAVE_DISCS, "precisa de disc-a e disc-ex2")
 class Kairi(Real, unittest.TestCase):
-    name, area, palettes = "kairi", 26417, 6
+    name, area, palettes = "kairi", 26417 + 256 + 1, 6           # o corpo, o cabelo comprido e o texel das pontas da faixa
+
+    def test_the_long_hair_has_the_colors_of_the_head_and_leaves_the_skin_alone(self):
+        """O desenho dele no EX2 tambem e pele: vai para um canto vazio, e os texels originais ficam com a cor da pele."""
+        self.assertEqual(len(self.f.moved), 256)
+        self.assertEqual({self.first[t] for t in self.f.moved}, {1})
+        self.assertTrue(all(self.every[t] == {2} for t in self.f.moved.values() if t in self.every))
+        for k in range(3):
+            page, pals = TX.page_of(self.stock["tims"][k]), TX.page_of(TX.apply_edits(self.stock["tims"][k], self.edits, k)[0])
+            clut = struct.unpack_from("<256H", TX.apply_edits(self.stock["tims"][k], self.edits, k)[0], TX.CLUT_AT)
+            head = Counter(clut[16 + TX.get_texel(pals, *t)] for t, p in self.first.items() if p == 1 and t[1] < 128)
+            hair = Counter(clut[16 + TX.get_texel(pals, *t)] for t in self.f.moved)
+            self.assertTrue(set(hair) <= {c for c, n in head.items() if n > 100}, (k, hair))
+            self.assertNotIn(0, hair)
+            self.assertEqual((self.first[64, 111], clut[16 * 5 + TX.get_texel(pals, 64, 111)]), (5, 0x0421))       # a faixa e preta
+            self.assertFalse(any(TX.get_texel(page, *t) for t in self.f.moved))
 
     def test_fringe_and_trouser_hem_keep_the_ex2_cutouts(self):
         for k in range(3):
