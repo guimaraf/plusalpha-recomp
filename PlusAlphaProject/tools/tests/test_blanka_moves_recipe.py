@@ -32,7 +32,7 @@ SMALL = {0x1634, 0x1638, 0x163C, 0x1640, 0x1644, 0x1648, 0x1650, 0x16F4, 0x16FC,
 GLOBAL = ((0x801E6671, 1), (0x801E667C, 2), (0x801E66E4, 1), (0x801E5FBA, 2))
 NARGS = {**HT.NARGS, "F_PIVOT": 2, "F_SPIN": 4, "F_HANDS": 3, "F_BEHIND": 1, "F_MASH": 3, "F_RAND": 0, "setanim": 2, "setanim2": 2,
          "anim": 2, "animat": 3, "light": 3, "spin_start": 2, "rebound_start": 2}
-LOCALS = ("adv", "integ", "script", "sfx", "damage", "gb_pay", "super_fx", "effect", "spark", "setanim", "setanim2", "anim", "animat", "light")
+LOCALS = ("adv", "integ", "script", "sfx", "damage", "gb_pay", "gb_ball", "super_fx", "effect", "spark", "setanim", "setanim2", "anim", "animat", "light")
 CALLED = ("spin_start", "spin_step", "rebound_start")
 BY_TABLE = ("normal_common", "normal_river", "normal_clp", "normal_ahp", "normal_hp", "normal_ap", "normal_clk", "normal_rush")
 

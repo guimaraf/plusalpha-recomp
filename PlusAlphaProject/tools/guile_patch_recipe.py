@@ -87,11 +87,19 @@ super:                              # o corpo do Typhoon, sem as duas barras a m
     sw    s0, 0x14(sp)
     move  s0, a0
     lbu   v0, 5(s0)
-    nop
+    lbu   v1, 0x1516(s0)
     sb    v0, 0x11(sp)
+    sb    v1, 0x12(sp)
     lbu   v0, 0x1515(s0)
     jal   move
     sb    v0, 0x10(sp)
+    lbu   v0, 0x1516(s0)            # o corpo do Typhoon pede o clarao vermelho, do nivel 3: volta a conta dos supers em sequencia
+    ori   v1, zero, 3
+    bne   v0, v1, sp_color
+    lbu   v0, 0x12(sp)
+    nop
+    sb    v0, 0x1516(s0)
+sp_color:
     lbu   v0, 0x11(sp)
     ori   v1, zero, {INVINCIBLE}
     bnez  v0, sp_rush

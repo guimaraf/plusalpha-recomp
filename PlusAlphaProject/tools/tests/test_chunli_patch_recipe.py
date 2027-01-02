@@ -328,6 +328,7 @@ class ChunliPatch(unittest.TestCase):
                 self.assertIn(("ball", (ball, PLAYER, 4, R.GOKU_MARK)), log)
                 self.assertIn(("F_ANIM", 0x30E), log)
                 self.assertEqual(sim.rb(flash + 2), 8)
+                self.assertEqual(sim.rb(PLAYER + 0x1516), 3)            # a cor do clarao: vermelho, a do nivel 3
                 self.assertGreater(frames, 56 + 15)                     # a pose fica presa enquanto a bola age
 
     def test_the_ball_hits_eight_times_shrinks_and_ends(self):

@@ -1478,17 +1478,17 @@ pay3:                               # a0 = lutadora: mais 100 de barra, com as c
     ori   v0, zero, 5
     beq   v1, v0, py_out
     lw    v1, 0x68(a0)
-    ori   v0, zero, 0xFF
-    lbu   v1, 0x1514(v1)
-    nop
-    beq   v1, v0, py_out
     lbu   v0, 0x1515(a0)
-    nop
+    lbu   v1, 0x1514(v1)
     addiu v0, v0, 0x9C
+    addiu v1, v1, -0xFF
+    beqz  v1, py_out
+    nop
     sb    v0, 0x1515(a0)
 py_out:
+    ori   v0, zero, 3               # o clarao do nivel 3 e vermelho, como o do Akuma (0x80047E5C)
     j     F_ZERO_VEL
-    nop
+    sb    v0, 0x1516(a0)
 hit2:                               # s1 = a0 = adversario: o mesmo dano duas vezes
     addiu sp, sp, -0x18
     sw    ra, 0x10(sp)

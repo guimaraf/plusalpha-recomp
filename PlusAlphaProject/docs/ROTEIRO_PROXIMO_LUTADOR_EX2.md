@@ -106,6 +106,14 @@ Os números de quadro, velocidades e durações vêm do EX2 sem encurtar (ver "L
 - **Verificar:** `check`; testes de receita; build incremental; rotas com barra cheia; teste manual (a barra, o flash e a voz).
 - **Armadilhas:** a regra da dupla da bola do Hadou-Ken recusa uma segunda bola; chamar `ball_slot` do hospedeiro nem sempre serve (guia, "Defeitos do primeiro teste"); a barra do super é debitada pelo efeito do flash.
 
+**Cor do clarão e bola do Guard Break (regra do usuário, 2027-01-02; vale para todo lutador e todo golpe novo):**
+
+- **Uma barra é azul e o nível 3 é vermelho.** A cor sai do byte `+0x1516` do lutador (EX2 `+0x17AE`), que conta os supers em sequência: 1 azul, 2 amarelo, 3 vermelho. O efeito tipo 8 (`0x8013051C`) soma 1 se a conta for menor que 3, e o jogo a zera quando o lutador sai do golpe. O amarelo no segundo super da sequência é do jogo original e fica.
+- **Nível 3:** grave 3 em `+0x1516` antes de criar o clarão, como o Akuma (`0x80047E5C`). As rotinas traduzidas do EX2 já fazem isso; as escritas à mão, não.
+- **Super de uma barra com o corpo de um nível 3:** a rotina do EX2 traz o 3 junto. Devolva a conta ao que era, como em `super`, em `guile_patch_recipe.py`.
+- **Guard Break:** no alpha todos têm a bola (`0x80140CEC`, objeto `0x10`), e quase todos as partículas no mesmo osso (`0x8015C000`). No EX2 a chamada da bola é `0x8017122C`, e o osso é o último dos quatro números em `0x801D43F4 + 8 * id`. Quem usa `ex2_moves_recipe.py` ganha as duas com `M.gb_ball(osso, dono)` em `ASM_CONSTS`; `dono` é um lutador do alpha com o mesmo osso em `0x801B2394`.
+- **Conferir no jogo:** cada super e o Guard Break dos dois lados, pela cor e por foto.
+
 ### 8. Nível 3
 
 Fazer só depois de supers aprovados. Se o golpe pede um objeto do hospedeiro (o Tiger Storm usou o projétil tipo 6 do Shinku-Hado do Ryu), **ler o handler antes** (ver "Lições aprendidas"). Sem mini-jogo: o do Tiger Storm foi descartado.

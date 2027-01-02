@@ -549,6 +549,20 @@ class Guile(Base, unittest.TestCase):
                 sim.run(self.sides[side]["labels"]["super"])
                 self.assertEqual((sim.rd(PLAYER + 0x1515, 1), sim.rd(slot + 0x10BF, 1)), (0x64, mark))
 
+    def test_the_super_keeps_the_color_of_a_one_bar_flash(self):
+        """O Typhoon grava 3 (vermelho) na conta que da a cor do clarao; no super ela volta ao que era, e o clarao soma 1: azul."""
+        for side in (0, 1):
+            lo = 0x43000 + P.SIDE_DELTA * side
+            for before, written, after in ((0, 3, 0), (1, 3, 1), (1, 0, 0), (1, 1, 1)):       # 0: a rotina terminou e o jogo zerou a conta
+                sim = ExeSim()
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                sim.stubs[self.sides[side]["labels"]["move"]] = lambda s: s.poke(PLAYER + 0x1516, 1, written) or 0      # noqa: B023
+                sim.poke(PLAYER + 0x70, 2, side)
+                sim.poke(PLAYER + 0x1516, 1, before)
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["super"])
+                self.assertEqual(sim.rd(PLAYER + 0x1516, 1), after, (before, written))
+
     def test_the_super_starts_as_fast_as_ryus(self):
         """Com a rotina do Typhoon de verdade: o clarao 3 quadros depois do comeco, a bola no 6 e nenhum quadro da animacao pulado."""
         for side in (0, 1):

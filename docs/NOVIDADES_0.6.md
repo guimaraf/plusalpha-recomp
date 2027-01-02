@@ -89,6 +89,18 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 
 **Mostrar no vídeo:** a barra enchendo até as chamas aparecerem, a diferença entre uma e três barras, e o rastro vermelho do olho quando ele anda.
 
+## Cor dos supers e Guard Break
+
+No jogo original, o super de uma barra tem clarão azul e o de nível 3, vermelho. O Guard Break mostra uma bola de energia no golpe. Alguns golpes e lutadores novos não seguiam isso.
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Super Sonic Boom do Guile (uma barra) | clarão vermelho | azul | aprovado |
+| Tiger Storm do Sagat, Shungoku-Satsu da Evil Sakura e Kikosho Goku da Chun-Li (nível 3) | clarão azul | vermelho | aprovado |
+| Guard Break do Blanka, do Hayate e do Kairi X2 | sem a bola | com a bola e as partículas, no osso que o EX2 usa | aprovado |
+
+**Mostrar no vídeo:** os quatro supers com a cor certa e o Guard Break dos três.
+
 ## Números para citar
 
 | Golpe de nível 3 | Velocidade por quadro | Dano |

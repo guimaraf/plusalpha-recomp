@@ -1559,8 +1559,9 @@ sm_s1:                              # subestado 1 (EX2 0x800303B4): vira, avanca
     jal   gb_pay
     move  a0, s0
 sm_fl:                              # EX2 0x8017ED14(f, 0): o efeito tipo 8 (flash do super) que debita os 50 finais
+    addiu v0, zero, 3               # +0x17AE = 3 no EX2: o flash do nivel 3 e vermelho
     jal   F_FLASH
-    nop
+    sb    v0, 0x1516(s0)
     move  a0, v0
     beqz  a0, sm_end
     addiu v0, zero, 1

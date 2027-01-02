@@ -119,7 +119,7 @@ EXE_CALLS = {**P.READER_CALLS, 0x801A5E84: "reader_d", 0x801A6160: "reader_13", 
 SUPER_STEP, SUPER_LIMIT_HIT = 16, 0x1C       # a folga dos supers do Blanka: tempo entre direcoes e janela do normal que acertou
 # (o tipo do comando muda na tabela, entao o leitor do 0x0D cai sempre no tempo comum: sao os 9 que valem, nao os 0xB)
 EXE_OVERRIDES = {a: (0x24020009, 0x24020000 | SUPER_STEP, "tempo do tipo 0x0D") for a in P.READER_TIME}
-ASM_CONSTS = {**{k: v for k, v in P.EXE.items() if k not in M.EXE}, "READER_D": READER_D, "READER_13": READER_13, "READER_E": READER_E, "AURA_RADIUS": AURA_RADIUS,
+ASM_CONSTS = {**M.gb_ball(15, 0x00), **{k: v for k, v in P.EXE.items() if k not in M.EXE}, "READER_D": READER_D, "READER_13": READER_13, "READER_E": READER_E, "AURA_RADIUS": AURA_RADIUS,
               "SUPER_LIMIT_HIT": SUPER_LIMIT_HIT, "F_DARK_ON": 0x8010EF64, "F_DARK_OFF": 0x8010EFE0, "KYOUJA_FRAMES": KYOUJA_FRAMES,
               "KANJI_CLUT": (CLUT_ROW + 17) << 6 | CLUT_X >> 4}
 ASM = ASM_COMMON + """

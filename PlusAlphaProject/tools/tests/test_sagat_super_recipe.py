@@ -1196,8 +1196,9 @@ class StormBehavior(unittest.TestCase):
     def test_only_the_storm_flag_and_level_bytes_are_written_to_the_fighter(self):
         sim, _log, _bars = self.storm_run()
         offs = {e[1] for e in sim.events if e[0] == "st"}
-        self.assertLessEqual(offs, {0x5, 0x70, 0x71, 0x12, 0x13, 0x1A, 0x1B, 0x1513, 0x1515, 0x1519, 0x151A, 0x151C, 0x13A0, 0x13A1,
+        self.assertLessEqual(offs, {0x5, 0x70, 0x71, 0x12, 0x13, 0x1A, 0x1B, 0x1513, 0x1515, 0x1516, 0x1519, 0x151A, 0x151C, 0x13A0, 0x13A1,
                                     0x13A2, 0x13A3, 0x1DA, 0x1DB, 0x1D5})
+        self.assertEqual(sim.rb(FIGHTER + 0x1516), 3)                                  # a cor do flash: vermelho, a do nivel 3
 
 
 class StormPure(unittest.TestCase):

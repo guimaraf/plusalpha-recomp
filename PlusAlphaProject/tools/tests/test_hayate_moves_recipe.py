@@ -178,7 +178,7 @@ class Moves(unittest.TestCase):
 
             if alpha:
                 targets = {**R.EXE, **{k: rec.labels[k] for k in ("adv", "integ", "script", "sfx", "damage", "gb_pay", "super_fx",
-                                                                "effect", "spark")}}
+                                                                "effect", "spark", "gb_ball")}}
                 for n, a in targets.items():
                     sim.stubs[a] = stub(n)
                 entry = rec.where[unit.name]

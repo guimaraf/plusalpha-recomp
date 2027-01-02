@@ -541,8 +541,9 @@ g_charge:
 g_pay:
     sb    v0, 0x1515(s0)
 g_flash:
+    ori   v0, zero, 3               # o clarao do nivel 3 e vermelho
     jal   F_EFFECT
-    nop
+    sb    v0, 0x1516(s0)
     beqz  v0, g_end
     ori   v1, zero, 1
     sb    v1, 0(v0)

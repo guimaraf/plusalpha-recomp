@@ -342,9 +342,11 @@ class Behavior(unittest.TestCase):
                 sim.poke(p + 0x1515, 1, bar)
                 sim.poke(0x801D39B9, 1, mode)
                 sim.poke(opp + 0x1514, 1, life)
+                sim.poke(p + 0x1516, 1, 0)
                 sim.r[16] = p
                 sim.call(R.SECRET_CODE + d, (p,))
                 self.assertEqual(sim.rd(p + 0x1515, 1), left)       # o clarao debita as outras 50, com as mesmas condicoes
+                self.assertEqual(sim.rd(p + 0x1516, 1), 3)          # e a cor dele: vermelho, a do nivel 3
             self.assertEqual(zeroed, [p] * 3)
             sim.hooks[R.F_DAMAGE] = lambda s: (damage.append((s.r[4], s.r[29])), s.r[31])[1]   # noqa: B023
             sim.r[17], sim.r[29] = opp, 0x801FF000

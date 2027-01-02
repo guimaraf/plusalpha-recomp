@@ -42,7 +42,7 @@ EXE = {
     "F_SETMODE": 0x8015E12C, "F_RECOVER": 0x8015E188, "F_MATCH": 0x8015830C, "F_MASH": 0x80158194,
     "F_VOICE": 0x80168788, "F_SFX": 0x801690D4, "F_SHAKE": 0x8012C288, "F_SIN": 0x8019C0B8, "F_COS": 0x8019C184,
     "F_EFFECT": 0x80123BA8, "F_PIVOT": 0x8015A50C, "F_SPIN": 0x8015A600, "F_BEHIND": 0x8015DDC4, "F_HANDS": 0x801170D8,
-    "F_RAND": 0x80123910, "F_LIGHT": 0x80150470,
+    "F_RAND": 0x80123910, "F_LIGHT": 0x80150470, "F_POOL2": 0x80123A94, "F_PART": 0x8015C000,
 }
 CALLS = {                                   # EX2 -> alpha
     0x8013DC14: "F_SETANIM", 0x8013DC48: "F_SETANIM2", 0x8013DC94: "F_ANIM", 0x8013DEC8: "F_ANIMAT",
@@ -57,11 +57,20 @@ CALLS = {                                   # EX2 -> alpha
     0x80144470: "F_EFFECT",                  # o clarao dos supers, criado direto (tipo 8)
     0x80031C2C: T.ZERO,                      # corte em tela do Orochi (objeto 0x42, desenhado pelo overlay do EX2)
     0x80133170: T.ZERO,                      # modo de partida do EX2 (dupla)
-    0x8017122C: None,                        # rastro de bola do Guard Break
+    0x8017122C: "gb_ball",                   # bola do Guard Break
     0x801AB6E4: None, 0x801B63A0: None,      # marca do combo Excel; cala o adversario
     0x801AB8C4: None, 0x801AB960: None,      # escurece e clareia a tela
     0x801BC944: None, 0x801BC94C: None,      # vazias no EX2
 }
+GB_BALL_BONES = 0x801B2394                   # executavel do alpha: BYTE[id] = osso da bola do Guard Break de cada lutador
+
+
+def gb_ball(bone, owner):
+    """ASM_CONSTS da bola e das particulas do Guard Break. bone: o osso do EX2 (0x801D43F4 + 8 * id, ultimo campo); owner: um
+    lutador do alpha com esse osso na tabela GB_BALL_BONES, que e como o objeto da bola o escolhe."""
+    return {"GB_BONE": bone, "GB_OWNER": owner, "GB_MATRIX": 0x1FC + 0xC0 * bone}
+
+
 GLOBALS = {0x801E6670 + k: 0x801D39B8 + k for k in range(0, 0x78)}
 GLOBALS[0x801E5FBA] = 0x801D1FD2             # distancia entre os lutadores
 EXTRA_FIELDS = {0x15C2: 0x1474, 0x1E2: 0x1476}
@@ -231,7 +240,26 @@ spark:                              # faisca do arremesso no osso a1 de a0
     move  a0, zero
     j     F_FX
     move  a1, zero
-gb_pay:                             # EX2 0x801AB804: o Guard Break paga 50
+gb_ball:                            # EX2 0x8017122C: a bola do Guard Break (alpha 0x80140CEC, que usa o id do dono do slot)
+    addiu sp, sp, -0x18
+    sw    ra, 0x14(sp)
+    jal   F_POOL2
+    sw    a0, 0x10(sp)
+    lw    a0, 0x10(sp)
+    lw    ra, 0x14(sp)
+    beqz  v0, gl_end
+    addiu sp, sp, 0x18
+    addiu v1, zero, 1
+    sb    v1, 0(v0)
+    addiu v1, zero, 0x10
+    sb    v1, 2(v0)
+    addiu v1, zero, GB_OWNER
+    sb    v1, 3(v0)
+    sw    a0, 0xb8(v0)
+gl_end:
+    jr    ra
+    nop
+gb_pay:                             # EX2 0x801AB804: o Guard Break paga 50 e junta as particulas no osso da bola
     lw    v0, 0x68(a0)
     addiu v1, zero, 0xff
     lbu   v0, 0x1514(v0)
@@ -247,9 +275,10 @@ gb_pay:                             # EX2 0x801AB804: o Guard Break paga 50
     move  v1, zero
 gp_sub:
     sb    v1, 0x1515(a0)
-gp_end:
-    jr    ra
-    nop
+gp_end:                             # no lugar dos efeitos 0x19 e 0x2A do EX2, as do Guard Break do alpha
+    addiu a0, a0, GB_MATRIX
+    j     F_PART
+    addiu a1, zero, 0x1c
 super_fx:                           # EX2 0x8017ED14 (cena do nivel 3): o clarao dos supers, que debita os 50 finais
     lhu   a1, 0x70(a0)
     addiu a0, zero, 8
