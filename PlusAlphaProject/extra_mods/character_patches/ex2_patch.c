@@ -247,11 +247,21 @@ static void ep_put_word(uint8_t* p, uint32_t v) {
     for (uint32_t i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i));
 }
 
+/* The new row with the name of one the game already has (its command changed), or `nrows`. */
+static uint32_t ep_same_name(const Ex2PatchRow* rows, uint32_t nrows, uint32_t name) {
+    uint32_t i = 0, k;
+    for (; i < nrows; ++i) {
+        for (k = 0; rows[i].name[k] && psx_mod_read_byte(name + k) == (uint8_t)rows[i].name[k]; ++k) {}
+        if (!rows[i].name[k] && !psx_mod_read_byte(name + k)) break;
+    }
+    return i;
+}
+
 void ex2_patch_list(const Ex2Patch* p, struct CPUState* cpu, const Ex2PatchRow* rows, uint32_t nrows, uint32_t nspecials) {
     const uint32_t offset = cpu->gpr[2], side = offset / CP_FIGHTER_STEP;
     const uint32_t base = (cpu->gpr[29] - EP_STACK_SKIP - EP_LIST_ROOM) & ~15u;
     uint8_t image[EP_LIST_ROOM];
-    uint32_t n = 0, at = EP_LIST_FIRST, first_super = 0, where[EP_NEW_ROWS] = {0};
+    uint32_t n = 0, at = EP_LIST_FIRST, first_super = 0, where[EP_NEW_ROWS] = {0}, changed = 0;      /* `changed`: rows that stay in place */
     if (offset % CP_FIGHTER_STEP || side >= 2 || nrows > EP_NEW_ROWS || cpu->gpr[3] != 4u * p->fighter || psx_mod_read_byte(CP_MODE) != 1u) return;
     const uint32_t* entry = p->side[side].patches[p->npatches - p->nentries];
     if (psx_mod_read_word(entry[0]) != entry[1]) return;             /* the side does not have the moves */
@@ -265,13 +275,23 @@ void ex2_patch_list(const Ex2Patch* p, struct CPUState* cpu, const Ex2PatchRow* 
             for (uint32_t i = 0; i < nspecials; ++i, at += 16) where[i] = at;
         }
         for (uint32_t i = 0; i < 16; i += 4) ep_put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));
+        const uint32_t same = ep_same_name(rows, nrows, psx_mod_read_word(list + 16u * n + 12u));
+        if (same < nrows) {
+            memcpy(image + at, rows[same].row, sizeof(rows[same].row));
+            changed |= 1u << same;
+        }
     }
     if (n == EP_LIST_ROWS || !first_super) return;
-    for (uint32_t i = nspecials; i < nrows; ++i, at += 16) where[i] = at;
+    for (uint32_t i = nspecials; i < nrows; ++i) {
+        if (changed >> i & 1u) continue;
+        where[i] = at;
+        at += 16;
+    }
     for (uint32_t i = 0; i < 16; i += 4) ep_put_word(image + at + i, psx_mod_read_word(list + 16u * n + i));     /* the end row */
     at += 16;
     for (uint32_t i = 0; i < nrows; ++i) {
         const uint32_t length = (uint32_t)strlen(rows[i].name) + 1;
+        if (changed >> i & 1u) continue;
         if (at + length > sizeof(image)) return;
         memcpy(image + where[i], rows[i].row, sizeof(rows[i].row));
         ep_put_word(image + where[i] + 12, base + at);

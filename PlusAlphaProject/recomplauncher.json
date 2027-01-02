@@ -370,7 +370,7 @@
       "id": "patch_guile",
       "label": "Patch: Guile",
       "group": "Mods",
-      "help": "Gives Guile the level 3 Sonic Boom Typhoon from EX2 Plus, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
+      "help": "Gives Guile the Super Sonic Boom from the arcade EX2 and the level 3 Sonic Boom Typhoon from EX2 Plus, and moves Opening Gambit to QCF, QCF + punch, in offline Versus. Needs the EX2 Plus disc. Picks the fighter inside Character Patches, which must be on.",
       "in": "args",
       "choices": [
         {

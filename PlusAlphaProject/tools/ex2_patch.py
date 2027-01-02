@@ -15,7 +15,8 @@ O que e de um lutador fica no modulo dele (`S`):
               no overlay do EX2, e o plugin a le do disco do jogador (com CRC)
   UNITS       [Unit], TABLES {endereco no EX2: (unidade, entradas)}, CALLS, GLOBALS, EXTRA_FIELDS, OVERRIDES, STUBS
   ENTRIES     [(endereco no overlay, rotulo, palavra original, tipo)]: "ptr" (ponteiro com um so leitor), "jal",
-              "call" (uma instrucao qualquer que vira `jal`) ou "set" (rotulo ou valor)
+              "call" (uma instrucao qualquer que vira `jal`), "set" (rotulo ou valor) ou "hi"/"lo" (a metade de um endereco numa
+              instrucao `lui`/`addiu`; a palavra original e dada pelo endereco que ela carregava)
   SHEET       copias do disco do EX2 para a folha de efeitos do PAC (secao 4): [(arquivo, posicao, passo, destino, passo, bytes, linhas)]
   GUEST       (id no EX2, animacoes, registros): golpe de um segundo doador (opcional). As animacoes e os registros dele sao os
               ultimos de ANIMS e de RECORDS; as rotinas e as tabelas (UNITS, DATA) sao sempre do primeiro
@@ -33,6 +34,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR), str(TOOLS_DIR / "model_view"), str(TOOLS_DIR / "model_view2")]
+import chunli_goku_ball as GB  # noqa: E402  (instrucoes do GTE)
 import ex2_anims as A  # noqa: E402
 import ex2_formats as X  # noqa: E402
 import ex2_hits as H  # noqa: E402
@@ -313,6 +315,35 @@ def check_sources(S, files, at, spheres, bodies):
 
 
 # ---------------------------------------------------------------- codigo
+def asm(src, base, syms):
+    """O montador, mais as instrucoes do GTE e `%lo(rotulo)(registrador)`."""
+    lines, special = [], {}
+    count = 0
+    for raw in src.splitlines():
+        line = raw.split("#")[0].strip()
+        if not line:
+            continue
+        if "%lo(" in line and line.endswith(")") and ")(" in line:
+            head, _, tail = line.partition("%lo(")
+            name, _, reg = tail.partition(")(")
+            line = f"{head}{((syms[name] + 0x8000) & 0xFFFF) - 0x8000}({reg}"
+        if not line.endswith(":"):
+            word = None if line.partition(" ")[0] in ("mult", "mflo") else GB._special(line)
+            if word is not None:
+                special[count], line = word, "nop"
+            count += 1
+        lines.append(line)
+    words, labels = SP.asm("\n".join(lines), base, syms)
+    for i, word in special.items():
+        words[i] = word
+    return words, labels
+
+
+def half(word, address, kind):
+    """A palavra de um `lui` ("hi") ou `addiu` ("lo") com a metade de outro endereco."""
+    return word & 0xFFFF0000 | (address + 0x8000 >> 16 if kind == "hi" else address) & 0xFFFF
+
+
 def side_code(S, side, files):
     """(palavras, rotulos, endereco, posicao do codigo) de um lado."""
     d, base = SIDE_DELTA * side, S.FREE + SIDE_DELTA * side
@@ -337,12 +368,12 @@ def side_code(S, side, files):
     olds = {f"OLD_{label.upper()}": old + d for _a, label, old, kind in S.ENTRIES if kind == "ptr"}
     syms = {**EXE, **S.SYMS, **olds, "SIDE": side, **labels, **{k: v + d for k, v in getattr(S, "OVL_SYMS", {}).items()}}
     units = list(S.UNITS) + ([READER] if getattr(S, "USE_READER", True) else [])
-    first, _ = SP.asm(S.ASM, code, {**syms, **{u.name: code for u in units}})
+    first, _ = asm(S.ASM, code, {**syms, **{u.name: code for u in units}})
     where, pos = {}, code + 4 * len(first)
     for u in units:
         where[u.name] = pos
         pos += u.end - u.start
-    asm, asm_labels = SP.asm(S.ASM, code, {**syms, **where})
+    made, asm_labels = asm(S.ASM, code, {**syms, **where})
     labels.update(asm_labels)
     labels.update(where)
     for t in tables.values():
@@ -364,7 +395,7 @@ def side_code(S, side, files):
     if READER in units:
         tr = T.Translator(exe, EX2_EXE_LOAD, {**READER_CALLS, READER.start: where["reader"]}, {}, {}, {}, overrides=READER_TIME)
         body += tr.translate(READER, where["reader"])
-    return words + asm + body, labels, base, code, log
+    return words + made + body, labels, base, code, log
 
 
 def reader_kind(field, side):
@@ -557,6 +588,8 @@ def build(S, files):
                 new, old = labels[label], old + d
             elif kind == "set":
                 new = labels.get(label, label)
+            elif kind in ("hi", "lo"):
+                new, old = half(now, labels[label], kind), half(now, old + d, kind)
             elif kind == "call":
                 new = labels[label] >> 2 & 0x3FFFFFF | 0x0C000000
             else:

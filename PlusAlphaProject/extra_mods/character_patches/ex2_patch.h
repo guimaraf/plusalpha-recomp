@@ -83,5 +83,6 @@ typedef struct Ex2PatchRow {            /* a new line of the pause menu's Comman
 void ex2_patch_reset(Ex2PatchState* state);             /* activation: the donor may have changed */
 void ex2_patch_sheet(const Ex2Patch* patch, uint32_t side);                         /* EP_SITE_PAC1/2 */
 int ex2_patch_overlay(const Ex2Patch* patch, Ex2PatchState* state, uint32_t side);  /* CP_SITE_OVL; 1 = the side has the moves */
-/* EP_SITE_LIST: the fighter's list with the new lines, the first `nspecials` before the supers. */
+/* EP_SITE_LIST: the fighter's list with the new lines, the first `nspecials` before the supers. A row with the name of one of the
+ * game's supers changes its command in place. */
 void ex2_patch_list(const Ex2Patch* patch, struct CPUState* cpu, const Ex2PatchRow* rows, uint32_t nrows, uint32_t nspecials);

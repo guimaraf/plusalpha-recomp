@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Receita do patch do Guile (mod Character Patches, so no Versus offline): o nivel 3 Sonic Boom Typhoon, do EX2.
+"""Receita do patch do Guile (mod Character Patches, so no Versus offline): o nivel 3 Sonic Boom Typhoon, do EX2, e o super Sonic
+Boom, do Arcade do EX2.
 
 Comando pedido pelo usuario: o do Opening Gambit (carrega 4, 6 4 6) com os tres socos juntos e tres barras; no EX2 sao tres chutes. Com
-um ou dois socos, ou sem as tres barras, sai o Opening Gambit; sem o segundo 4 6, o Sonic Boom. A rotina (estado 4, vazio no alpha)
-e o objeto do EX2 (tipo 0x12) vem traduzidos; a animacao 0x32E, os registros de golpe e o anel do vento saem do disco do jogador.
+um ou dois socos, ou sem as tres barras, sai o super Sonic Boom; sem barra ou sem o segundo 4 6, o Sonic Boom. A rotina (estado 4,
+vazio no alpha) e o objeto do EX2 (tipo 0x12) vem traduzidos; a animacao 0x32E, os registros de golpe e o anel do vento saem do disco
+do jogador.
+
+Super Sonic Boom (estado 6, uma barra): o corpo e a rotina do Typhoon, a pedido do usuario, e a bola e a de guile_boom_ball.py, com a
+lamina amarela do disco do EX2. Ele fica com o comando que era do Opening Gambit, que passa a ser 236236 + soco: o teste original do
+jogo le a tabela nova (duas palavras em 0x80044910), e assim o computador continua usando o golpe.
 
   python tools/guile_patch_recipe.py header [saida.h]    grava extra_mods/character_patches/guile_patch_recipe.h
   python tools/guile_patch_recipe.py check               confere guardas, area livre e o cabecalho gravado
@@ -15,6 +21,7 @@ from pathlib import Path
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR)]
 import ex2_patch as P  # noqa: E402
+import guile_boom_ball as B  # noqa: E402
 
 NAME, PREFIX = "guile", "glp"
 HEADER = TOOLS_DIR.parent / "extra_mods" / "character_patches" / "guile_patch_recipe.h"
@@ -25,16 +32,25 @@ STATE = 4                                   # no alpha, rotina vazia (0x80045454
 REC_FIRST, SPHERE_FIRST, BODY_FIRST = 240, 248, 248
 HITS = 10
 # registros do EX2 dos acertos; o que vale depende de quantos faltam (tabelas 0x8002D670 e, se o adversario ja estava em combo, 0x8002D67C)
-RECORDS = [(1, {}), (5, {}), (6, {}), (7, {}), (65, {})]    # 65: o do corpo dele, sem dano
+# os do super Sonic Boom, um por acerto, tem os valores dos do Shinku-Hadou-Ken (29 a 33 do Ryu); no EX2 as vagas 9 a 13 estao vazias
+_SHINKU = {2: 0x90, 5: 6, 7: 5, 8: 1, 11: 3, 12: 0x15, 13: 0x60, 14: 6, 15: 6}
+BOOM_RECORDS = [(9, {**_SHINKU, 1: 4, 9: 1}), (10, {**_SHINKU, 1: 1}), (11, {**_SHINKU, 1: 1}), (12, {**_SHINKU, 1: 1}),
+                (13, {**_SHINKU, 0: 0x13, 1: 3, 3: 0xC9, 4: 0x90, 5: 4, 13: 0x40})]
+RECORDS = [(1, {}), (5, {}), (6, {}), (7, {}), (65, {}), *BOOM_RECORDS]     # 65: o do corpo dele, sem dano
 _SLOT = {r: REC_FIRST + k for k, (r, _c) in enumerate(RECORDS)}
 _BY_LEFT = ((6, 6, 6, 5, 5, 5, 1, 1, 1, 1, 1, 0), (6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 36))    # do EX2; so 1 a 9 sao lidos
-CTR, OPENING_CTR = 0x1358, 0x134C
-COUNTERS = (CTR,)
+BOOM = 6                                    # estado do super Sonic Boom (a tabela do alpha vai ate o 5)
+# Partida do super, a do Shinku-Hadou-Ken: clarao 3 quadros depois do comeco e bola no 6. A animacao do Typhoon tem o clarao no quadro 9;
+# ate la ela anda RUSH quadros a mais por quadro. Com a partida do Typhoon, a bola (menor) chegava tarde depois dos normais fracos e medios.
+FLASH_FRAME, RUSH, INVINCIBLE = 9, 3, 7
+CTR, BOOM_CTR, READER_FIELD, OPENING_CTR = 0x1358, 0x1364, 0x1368, 0x134C
+COUNTERS = (CTR, BOOM_CTR, READER_FIELD)
 SPEED, LIFE, RADIUS = 0x140, 0x80, 0xF0     # do EX2 (parametro do objeto 0x12); a velocidade e refeita no comeco (0x1A0)
 VOICE_START, VOICE_THROW = 1, 17            # falas dele no alpha: a dos supers e a do Sonic Boom (no EX2, regravado, 10 e 16)
 RING_V = 64                                 # o anel vai na metade vazia da folha de efeitos dele
 CLUT = RING_V << 6 | (832 + 16) // 16       # a folha dele so tem uma paleta: a do anel vai na imagem, ao lado do anel
 IMAGE = 64                                  # comeco da imagem na folha
+BLADE_U, BLADE_V = 128, 64                  # a lamina do super Sonic Boom, tambem na metade vazia; a paleta, na linha de baixo da do anel
 
 
 def _bytes(row):
@@ -43,16 +59,19 @@ def _bytes(row):
 
 
 SHEET = [("PLTEX/KAO_09.DP", 0x6000, 128, IMAGE + 128 * RING_V, 128, 32, 64),
-         ("PLTEX/KAO_09.DP", 0xA660, 32, IMAGE + 128 * RING_V + 32, 32, 32, 1)]
-CONSTS = {"PARAM": [SPEED, LIFE | REC_FIRST << 16 | RADIUS << 24], "HITS_A": _bytes(_BY_LEFT[0]), "HITS_B": _bytes(_BY_LEFT[1])}
+         ("PLTEX/KAO_09.DP", 0xA660, 32, IMAGE + 128 * RING_V + 32, 32, 32, 1),
+         ("PLTEX/KAO_09.DP", 0x4020, 128, IMAGE + 128 * BLADE_V + BLADE_U // 2, 128, 32, 64),
+         ("PLTEX/KAO_09.DP", 0xA620, 32, IMAGE + 128 * (BLADE_V + 1) + 32, 32, 32, 1)]
+CONSTS = {"PARAM": [SPEED, LIFE | REC_FIRST << 16 | RADIUS << 24], "HITS_A": _bytes(_BY_LEFT[0]), "HITS_B": _bytes(_BY_LEFT[1]),
+          "GAMBIT_NEW": P.command(READER_FIELD, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, 0x2000, 0x980), **B.consts()}
 DATA = {0x8002D670: ("HITS_A", 12), 0x8002D67C: ("HITS_B", 12)}
-SYMS = {}
-OVL_SYMS = {"GAMBIT": 0x80043084}           # comando do Opening Gambit no overlay dele
-CODE_LABELS = ("decide", "specials", "free_slot", "ball", "super_fx")
-USE_READER = False
-ASM = P.decision([{"state": STATE, "ctr": CTR, "command": "GAMBIT", "bars": 3, "three": 0x980, "check": "free_slot",
-                   "clear": (OPENING_CTR,)}]) + P.dispatch({STATE: "move"}) + """
-free_slot:                          # o Typhoon usa a segunda vaga de bola do lado, como no EX2
+SYMS = B.SYMS
+OVL_SYMS = {"CHARGE": 0x80043084}           # comando do Opening Gambit no overlay dele: carrega 4, 6 4 6 + soco
+CODE_LABELS = ("decide", "specials", "free_slot", "ball", "super", "super_fx", "boom", "boom_off", "boom_trail", "boom_blades")
+ASM = P.decision([{"state": STATE, "ctr": CTR, "command": "CHARGE", "bars": 3, "three": 0x980, "check": "free_slot", "clear": (BOOM_CTR, OPENING_CTR)},
+                  {"state": BOOM, "ctr": BOOM_CTR, "command": "CHARGE", "bars": 1, "check": "free_slot", "clear": (CTR, OPENING_CTR)}],
+                 READER_FIELD) + P.dispatch({STATE: "move", BOOM: "super"}) + f"""
+free_slot:                          # os dois usam a segunda vaga de bola do lado, como o Typhoon no EX2
     lhu   v0, 0x70(a0)
     lui   v1, 0x801e
     andi  v0, v0, 1
@@ -62,14 +81,76 @@ free_slot:                          # o Typhoon usa a segunda vaga de bola do la
     lbu   v0, 0x21c(v0)
     jr    ra
     sltiu v0, v0, 1
+super:                              # o corpo do Typhoon, sem as duas barras a mais, e a bola marcada como a do super
+    addiu sp, sp, -0x20
+    sw    ra, 0x18(sp)
+    sw    s0, 0x14(sp)
+    move  s0, a0
+    lbu   v0, 5(s0)
+    nop
+    sb    v0, 0x11(sp)
+    lbu   v0, 0x1515(s0)
+    jal   move
+    sb    v0, 0x10(sp)
+    lbu   v0, 0x11(sp)
+    ori   v1, zero, {INVINCIBLE}
+    bnez  v0, sp_rush
+    nop
+    sb    v1, 0x151a(s0)
+    sb    v1, 0x151c(s0)
+sp_rush:
+    lbu   v0, 5(s0)
+    ori   v1, zero, 1
+    bne   v0, v1, sp_ball           # so antes do clarao
+    ori   v0, zero, {RUSH}
+sp_step:
+    sb    v0, 0x11(sp)
+    lh    v0, 0x1da(s0)
+    nop
+    slti  v0, v0, {FLASH_FRAME}
+    beqz  v0, sp_ball
+    nop
+    jal   F_ADV
+    move  a0, s0
+    lbu   v0, 0x11(sp)
+    nop
+    addiu v0, v0, -1
+    bnez  v0, sp_step
+    nop
+sp_ball:
+    lhu   v0, 0x70(s0)
+    lui   v1, 0x801e
+    andi  v0, v0, 1
+    negu  v0, v0
+    andi  v0, v0, 0x2188
+    addu  v1, v1, v0
+    lbu   v0, 0x10(sp)
+    nop
+    sb    v0, 0x1515(s0)
+    lw    a0, 0x12d0(v1)            # dono e estagio da segunda bola do lado (0x801E021C)
+    lbu   v0, 0x220(v1)
+    bne   a0, s0, sp_end
+    nop
+    bnez  v0, sp_end
+    ori   v0, zero, 1
+    sb    v0, 0x12db(v1)
+sp_end:
+    lw    ra, 0x18(sp)
+    lw    s0, 0x14(sp)
+    jr    ra
+    addiu sp, sp, 0x20
 ball:
+    lbu   v0, 0x10bf(a0)
+    nop
+    bnez  v0, boom
     lui   v0, %hi(PARAM)
     addiu v0, v0, %lo(PARAM)
     j     object
     sw    v0, 0x10b8(a0)
-""" + P.ASM_SUPER_FX
+""" + P.ASM_SUPER_FX + B.source(_SLOT[BOOM_RECORDS[0][0]], VOICE_THROW, BLADE_U, BLADE_V, 832 + 16, BLADE_V + 1, 0x2D)
 ENTRIES = [(0x80043004, "decide", 0x8004485C, "ptr"), (0x80043008, "specials", 0x80044BF0, "ptr"),
-           (0x80043040, 4, 0xFFFFFFFF, "set"), (0x80043044, "ball", 0xFFFFFFFF, "set")]
+           (0x80043040, 4, 0xFFFFFFFF, "set"), (0x80043044, "ball", 0xFFFFFFFF, "set"),
+           (0x80044910, "GAMBIT_NEW", 0x80043084, "hi"), (0x80044914, "GAMBIT_NEW", 0x80043084, "lo")]
 _OBJ = {4: "O"}
 UNITS = [P.Unit("move", 0x8002E9A4, 0x8002ECE4), P.Unit("slow", 0x8002E984, 0x8002E9A4), P.Unit("object", 0x80030FE4, 0x8003119C, _OBJ),
          P.Unit("start", 0x800315F4, 0x800319F4, _OBJ), P.Unit("fly", 0x80031E48, 0x80032230, _OBJ), P.Unit("touch", 0x80032230, 0x800322FC, _OBJ),

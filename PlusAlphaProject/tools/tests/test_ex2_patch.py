@@ -1,6 +1,7 @@
 """Golpes do EX2 em lutadores do proprio jogo pela receita comum (tools/ex2_patch.py; Pullum, Guile, Ryu, C. Jack, Zangief): cabecalho em dia,
 animacoes lidas de volta, a decisao nova no simulador com a permissao real do executavel e o plugin em C comparado byte a byte com a
 receita. Precisa dos dois discos; a parte em C, de gcc. Um lutador so: python -m unittest tools.tests.test_ex2_patch.Guile"""
+import math
 import shutil
 import struct
 import subprocess
@@ -21,7 +22,7 @@ import pullum_wind_recipe  # noqa: E402
 import ryu_patch_recipe  # noqa: E402
 import xc_variant_images as xc  # noqa: E402
 import zangief_patch_recipe  # noqa: E402
-from mips_sim import END, SimFull, s32  # noqa: E402
+from mips_sim import END, SimFull, s16, s32  # noqa: E402
 
 PLAYER, OTHER, SP, EXE_LOAD = P.PLAYER, P.PLAYER + P.PLAYER_STEP, 0x801FFF00, 0x80101000
 BALLS = 0x801DF158                          # duas vagas por lado, a 0x10C4 uma da outra; lados a 0x2188
@@ -60,6 +61,13 @@ class ExeSim(SimFull):
             return None
         return super().alu(pc)
 
+    def cop2(self, w):
+        """RTPT e RTPS sem perspectiva: a tela recebe o x e o y do ponto (com a camera do teste, a posicao no cenario)."""
+        if w & 63 not in (0x30, 1) or not w >> 25 & 1:
+            return super().cop2(w)
+        for k in range(3 if w & 63 == 0x30 else 1):
+            self.dr[12], self.dr[13], self.dr[14], self.dr[19] = self.dr[13], self.dr[14], self.dr[2 * k], 0x1000
+
     def run(self, pc):
         self.r[29], self.r[31] = SP, END
         while pc != END:
@@ -70,6 +78,7 @@ class ExeSim(SimFull):
 class Base:
     S = PLUGIN = None
     ROUTINES = ()                                           # rotinas de estado escritas em ASM, fora de UNITS
+    RENAMED = ()                                            # linhas da folha do jogo que mudam de comando
     CHANGED = ()                                            # animacoes do lutador que o mesmo plugin muda por outra receita
 
     @classmethod
@@ -287,6 +296,7 @@ class Base:
                 before = self.read_list(stock, P.u32(stock, (0x801B7CCC + 4 * self.S.FIGHTER_ID) & 0x1FFFFF))
                 new = [r for r in self.LIST if r[0] == 0]                 # os especiais entram antes dos supers
                 cut = next(k for k, r in enumerate(before) if r[0] == 1) if new else len(before)
+                before = [next((r for r in self.RENAMED if r[2] == b[2]), b) for b in before]       # comando trocado, no mesmo lugar
                 self.assertEqual(rows, before[:cut] + new + before[cut:] + self.LIST[len(new):])
                 self.assertEqual(run(stock, side, disc=None, extra=("list",))[1][5], 0)
 
@@ -384,8 +394,10 @@ class PullumWind(Base, unittest.TestCase):
 
 
 class Guile(Base, unittest.TestCase):
-    S, PLUGIN, STATES = guile_patch_recipe, "explusalpha.patch.guile", {4}
-    LIST = [(1, [0x0C, 0x27, 0x0D, 0x1E, 5, 0, 0, 0, 0x28], "Sonic Boom Typhoon")]
+    S, PLUGIN, STATES = guile_patch_recipe, "explusalpha.patch.guile", {4, 6}
+    ROUTINES = ("super",)
+    RENAMED = [(1, [7, 7, 5, 0], "Opening Gambit")]
+    LIST = [(1, [0x0C, 0x27, 0x0D, 0x1E, 5, 0], "Super Sonic Boom"), (1, [0x0C, 0x27, 0x0D, 0x1E, 5, 0, 0, 0, 0x28], "Sonic Boom Typhoon")]
 
     def test_the_level_3(self):
         self.check_level_3(4, 0x980, 0x100)
@@ -395,6 +407,181 @@ class Guile(Base, unittest.TestCase):
             ready = dict(bar=0x96, now=0x980, flags=flags)
             self.assertEqual(self.decide(match=4, balls=(1, 0), **ready)[1], 4)         # com um Sonic Boom na tela, sai
             self.assertEqual(self.decide(match=4, balls=(0, 1), **ready), ([("stock", 0x980)], 0))
+            self.assertEqual(self.decide(match=(4, 6), balls=(1, 0), **{**ready, "now": 0x100})[1], 6)
+            self.assertEqual(self.decide(match=(4, 6), balls=(0, 1), **ready), ([("stock", 0x980)], 0))
+
+    def test_the_super_and_the_level_3_share_the_command(self):
+        for side in (0, 1):
+            def state(now, bar, **f):
+                return self.decide(side, (4, 6), now=now, bar=bar, **f)[1]
+            self.assertEqual([state(0x980, bar) for bar in (0x96, 0x95, 0x32, 0x31)], [4, 6, 6, 0])
+            self.assertEqual([state(now, 0x96) for now in (0x100, 0x900, 0x80)], [6, 6, 6])
+            self.assertEqual(state(0x980, 0x96, air=3), 0)
+        self.check_cancels(6, bar=0x32, now=0x100)
+
+    def test_opening_gambit_reads_the_new_command(self):
+        """O teste original do jogo, com o leitor de comando de verdade no lugar do comando de carga."""
+        for side in (0, 1):
+            d, ram = P.SIDE_DELTA * side, self.patched(side)
+            lo, sim, tables = 0x43000 + d, ExeSim(), {}
+            sim.load(0x80000000 + lo, ram[lo:lo + 0xB800])
+            sim.stubs[P.EXE["F_MATCH"]] = lambda s: tables.setdefault(s.rd(s.r[29] + 0x10, 4), (s.r[5] - PLAYER, s.r[6])) and 0
+            sim.r[4], sim.r[16], sim.r[17] = PLAYER, 0, 0
+            sim.run(0x8004485C + d)
+            self.assertEqual(tables[3], (0x134C, self.sides[side]["labels"]["GAMBIT_NEW"]))
+            self.assertEqual({tables[k][1] - d for k in (0, 1, 2, 5)}, {0x80043060, 0x8004306C, 0x80043078, 0x800430A4})    # os outros, iguais
+            at = tables[3][1]
+            halves = [sim.rd(at + 2 * k, 2) for k in range(9)]
+            self.assertEqual(halves[1:], [6, 0x4000, 0x6000, 0x2000, 0x4000, 0x6000, 0x2000, 0x980])
+            self.assertEqual(P.READERS + 4 * halves[0], PLAYER + P.PLAYER_STEP * side + self.S.READER_FIELD)
+
+    # --- a bola do super
+    BALL = BALLS + 0x10C4
+
+    def ball(self, side=0):
+        sim, lo, log = ExeSim(), 0x43000 + P.SIDE_DELTA * side, []
+        sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+        for name in ("B_STOP", "B_VEL", "B_MOVE", "B_HOMING", "B_NOTIFY"):
+            sim.stubs[self.S.B.SYMS[name]] = lambda s, name=name: log.append(name) or 0
+        sim.stubs[P.EXE["F_VOICE"]] = lambda s: log.append(("fala", s.r[4], s.r[5], s.r[6])) or 0
+        sim.stubs[self.S.B.SYMS["B_EFFECT"]] = lambda s: log.append("explosao") or 0
+        sim.stubs[P.EXE["SQRT"]] = lambda s: int(s.r[4] ** 0.5)
+        sim.stubs[P.EXE["ATAN"]] = lambda s: 0x800
+        sim.stubs[0x8019C0B8] = lambda s: round(4096 * math.sin(s32(s.r[4]) * math.pi / 2048)) & 0xFFFFFFFF
+        sim.stubs[0x8019C184] = lambda s: round(4096 * math.cos(s32(s.r[4]) * math.pi / 2048)) & 0xFFFFFFFF
+        sim.stubs[P.EXE["ADDPRIM"]] = lambda s: log.append(("desenho", s.r[5])) or 0
+        for offset, size, value in ((0, 1, 2), (2, 1, 4), (0x68, 4, OTHER), (0x70, 2, side), (0x10B4, 4, PLAYER), (0x10BF, 1, 1), (0x4A, 2, 0x400)):
+            sim.poke(self.BALL + offset, size, value)
+        for offset, size, value in ((2, 1, 9), (0x16, 2, 0), (0x3D8, 2, 500), (0x3E0, 2, 0), (0x70, 2, side), (0x1512, 1, 0x13)):
+            sim.poke(PLAYER + offset, size, value)
+        sim.poke(0x801D3518, 2, 0x1000)
+        return sim, log
+
+    def tick(self, sim, side=0):
+        sim.r[4], sim.r[16], sim.r[17] = self.BALL, 0x1234, 0x5678
+        sim.run(self.sides[side]["labels"]["ball"])
+        self.assertEqual((sim.r[16], sim.r[17], sim.r[29]), (0x1234, 0x5678, SP))
+
+    def field(self, sim, offset, size=1):
+        return sim.rd(self.BALL + offset, size)
+
+    def test_the_ball_leaves_his_hand_and_hits_five_times_like_ryus(self):
+        for side in (0, 1):
+            sim, log = self.ball(side)
+            for _ in range(self.S.B.HOLD - 1):
+                self.tick(sim, side)
+                self.assertEqual((self.field(sim, 4), self.field(sim, 0x10C1)), (1, 0))
+            self.tick(sim, side)
+            self.assertEqual((self.field(sim, 5), self.field(sim, 0x10C1), self.field(sim, 0x40, 4)), (1, 7, 0x1A0))
+            self.assertEqual((self.field(sim, 0x12, 2), self.field(sim, 0x16, 2)), (500 - 0xE0, 0x10000 - 0x130))
+            self.assertIn(("fala", 9, side, 17), log)
+            first = self.sides[side]["recs"][0][9]
+            for hit in range(5):
+                self.assertEqual((self.field(sim, 0x72), self.field(sim, 0xA, 2)), (first + hit, 5 - hit))
+                for offset, value in ((4, 3 if hit % 2 else 2), (5, 0), (0x10C1, 5)):          # acerto no corpo ou choque entre magias
+                    sim.poke(self.BALL + offset, 1, value)
+                waited = 0
+                while self.field(sim, 4) in (2, 3):
+                    self.tick(sim, side)
+                    waited += 1
+                self.assertEqual((waited, self.field(sim, 4), self.field(sim, 0x10C1) & 2), (4, 1, 2) if hit < 4 else (1, 5, 0))
+            self.assertEqual(log.count("explosao"), 1)
+            frames = 0
+            while self.field(sim, 0):
+                self.tick(sim, side)
+                frames += 1
+            self.assertEqual(frames, self.S.B.FADE + 1)
+
+    def test_the_ball_waits_during_the_flash_and_dies_if_he_is_hit_first(self):
+        sim, log = self.ball()
+        sim.poke(self.S.B.SYMS["B_FLASH"], 1, 0x20)
+        self.tick(sim)
+        self.assertEqual((self.field(sim, 4), log), (0, []))
+        sim.poke(self.S.B.SYMS["B_FLASH"], 1, 0)
+        sim.poke(PLAYER + 0x1512, 1, 0x1C)
+        self.tick(sim)
+        self.tick(sim)
+        self.assertEqual(self.field(sim, 0), 0)
+        self.assertNotIn(("fala", 9, 0, 17), log)
+
+    def test_the_drawing_stays_inside_the_object(self):
+        B = self.S.B
+        for side in (0, 1):
+            for buffer in (0, 1):
+                sim, log = self.ball(side)
+                for k, w in enumerate((0x1000, 0, 0x1000, 0, 0x1000, 0, 0, 0x1000)):
+                    sim.poke(B.SYMS["B_CAMERA"] + 4 * k, 4, w)
+                sim.poke(B.SYMS["B_BUFFER"], 4, buffer)
+                sim.poke(B.SYMS["B_OT"], 4, 0x80100000)
+                for _ in range(B.HOLD + 20):
+                    self.tick(sim, side)
+                sim.watch, sim.events = (self.BALL, self.BALL + 0x10C4), []
+                log.clear()
+                self.tick(sim, side)
+                drawn = [e[1] for e in log if e[0] == "desenho"]
+                first = self.BALL + B.PRIMS + buffer * B.PRIM_BYTES
+                self.assertEqual(drawn, [first + 40 * k for k in range(2 * len(B.SHADES))])
+                self.assertLess(B.PRIMS + 2 * B.PRIM_BYTES, 0x10B4)
+                self.assertTrue(all(o < B.PRIMS or first <= self.BALL + o < first + B.PRIM_BYTES or o >= 0x10B4 for _s, o, _n, _v in sim.events))
+                for k, prim in enumerate(drawn):
+                    c = B.SHADES[k // 2]
+                    self.assertEqual(sim.rd(prim + 4, 4), 0x2E000000 | c * 0x10101)
+                    self.assertEqual([sim.rd(prim + o, 4) & 0xFFFF for o in (0xC, 0x14, 0x1C, 0x24)],
+                                     [v + (128 * side << 8) for v in (0x4080, 0x40BF, 0x7F80, 0x7FBF)])
+                    self.assertEqual((sim.rd(prim + 0xE, 2), sim.rd(prim + 0x16, 2)), ((65 + 128 * side) << 6 | 53, 0x2D))
+                    x, y = zip(*((s16(sim.rd(prim + o, 2)), s16(sim.rd(prim + o + 2, 2))) for o in (8, 0x10, 0x18, 0x20)))
+                    self.assertEqual((x[0] - x[1], x[0], x[1]), (256, x[2], x[3]))             # 256 de comprido, a ponta para a frente
+                    self.assertEqual((y[0] + y[2]) // 2, -0x130 - 0x20)
+                pairs = [[s16(sim.rd(p + 0x1A, 2)) - s16(sim.rd(p + 0xA, 2)) for p in drawn[k:k + 2]] for k in range(0, len(drawn), 2)]
+                self.assertTrue(all(abs(math.hypot(a, b) - 256) < 4 for a, b in pairs))           # cruzadas a 90 graus
+
+    def test_the_super_costs_one_bar_and_marks_its_own_ball(self):
+        """A rotina do Typhoon tira duas barras a mais; a do super as devolve, e so a bola recem-criada recebe a marca."""
+        for side in (0, 1):
+            d, lo = P.SIDE_DELTA * side, 0x43000 + P.SIDE_DELTA * side
+            for owner, stage, mark in ((PLAYER, 0, 1), (PLAYER, 1, 0), (OTHER, 0, 0)):
+                sim, slot = ExeSim(), 0x801E021C + 0x2188 * side
+                sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+                sim.stubs[self.sides[side]["labels"]["move"]] = lambda s: s.poke(PLAYER + 0x1515, 1, 0) or 0
+                for a, n, v in ((PLAYER + 0x70, 2, side), (PLAYER + 0x1515, 1, 0x64), (slot + 0x10B4, 4, owner), (slot + 4, 1, stage)):
+                    sim.poke(a, n, v)
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["super"])
+                self.assertEqual((sim.rd(PLAYER + 0x1515, 1), sim.rd(slot + 0x10BF, 1)), (0x64, mark))
+
+    def test_the_super_starts_as_fast_as_ryus(self):
+        """Com a rotina do Typhoon de verdade: o clarao 3 quadros depois do comeco, a bola no 6 e nenhum quadro da animacao pulado."""
+        for side in (0, 1):
+            lo, sim, log, seen = 0x43000 + P.SIDE_DELTA * side, ExeSim(), [], []
+            sim.load(0x80000000 + lo, self.patched(side)[lo:lo + 0xB800])
+            for address in P.EXE.values():
+                sim.stubs[address] = lambda s: 0
+            for name, label in (("F_EFFECT", "clarao"), ("F_BALL", "bola")):
+                sim.stubs[P.EXE[name]] = lambda s, label=label: log.append((label, tick, s.rd(PLAYER + 0x1DA, 2))) or 0
+
+            def advance(s):
+                seen.append(s.rd(PLAYER + 0x1DA, 2) + 1)
+                s.poke(PLAYER + 0x1DA, 2, seen[-1])
+                return 0
+            sim.stubs[P.EXE["F_ADV"]] = advance
+            for a, n, v in ((0x70, 2, side), (0x1515, 1, 0x32), (0x68, 4, OTHER), (0x1512, 1, 0x13)):
+                sim.poke(PLAYER + a, n, v)
+            for tick in range(10):
+                sim.r[4] = PLAYER
+                sim.run(self.sides[side]["labels"]["super"])
+                if not tick:
+                    self.assertEqual((sim.rd(PLAYER + 0x151A, 1), sim.rd(PLAYER + 0x151C, 1)), (7, 7))
+            self.assertEqual(log, [("clarao", 3, 9), ("bola", 6, 12)])
+            self.assertEqual(seen, list(range(1, len(seen) + 1)))
+            self.assertEqual(sim.rd(PLAYER + 0x1515, 1), 0x32)
+
+    def test_the_hit_records_are_ryus(self):
+        pac = P.load_files(ryu_patch_recipe)["pac"]
+        at = P.F.sections(pac)[6] + P.H.REC_OFF
+        slots, data = self.sides[0]["recs"]
+        for k in range(5):
+            i = list(slots).index(9 + k)
+            self.assertEqual(data[32 * i:32 * i + 32], pac[at + 32 * (29 + k):][:32], k)
 
 
 class Ryu(Base, unittest.TestCase):

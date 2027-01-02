@@ -11,6 +11,7 @@ Ajustes de equilíbrio e golpes novos em lutadores do próprio jogo. No launcher
 | Chun-Li | especial novo: Kikoken (41236 + soco), da série Alpha | aprovado no teste manual em 2026-12-29 |
 | Pullum | super aéreo novo: Kind Wind (no ar, 236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | Guile | nível 3 novo: Sonic Boom Typhoon (carrega trás, 6 4 6 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
+| Guile | super novo: Super Sonic Boom (carrega trás, 6 4 6 + soco), do Arcade do EX2; o Opening Gambit passa para 236236 + soco | aprovado no teste manual em 2027-01-02 |
 | Ryu | nível 3 novo: Shin Shoryuken (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | super novo: Grand Slam Crusher (236236 + soco), do EX2 | aprovado no teste manual em 2026-12-29 |
 | C. Jack | nível 3 novo: Home Run King (236236 + 3 socos), do EX2 | aprovado no teste manual em 2026-12-29 |
@@ -287,7 +288,7 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 
 ## Guile: Sonic Boom Typhoon
 
-- **Comando:** carrega trás, frente, trás, frente + os três socos, no chão, com três barras. No EX2 são três chutes. Com um ou dois socos, ou sem as três barras, sai o Opening Gambit; sem a segunda volta, o Sonic Boom.
+- **Comando:** carrega trás, frente, trás, frente + os três socos, no chão, com três barras. No EX2 são três chutes. Com um ou dois socos, ou sem as três barras, sai o Super Sonic Boom; sem barra ou sem a segunda volta, o Sonic Boom.
 - **O golpe:** uma bola grande que anda devagar. Usa a segunda vaga de bola do lado, então sai mesmo com um Sonic Boom na tela.
 - **Falas:** a 1 (supers) e a 17 (Sonic Boom).
 
@@ -301,6 +302,47 @@ Pedido do usuário em 2026-12-29. A Chun-Li tem receita própria; os lutadores d
 | Agachado LP, MP, LK ou MK, Typhoon | combo |
 
 Não vieram a poeira do chão e o clarão que segue só alguns objetos: o jogo não tem esses efeitos.
+
+## Guile: Super Sonic Boom
+
+Pedido do usuário em 2027-01-02, com um vídeo do Arcade: o super só existe no EX2 de fliperama.
+
+**No teste manual do usuário (2027-01-02):** aprovado sem ajustes. Com ele o Guile fica mais completo; antes era difícil para ele responder aos adversários.
+
+- **Comando:** carrega trás, frente, trás, frente + soco, no chão, com uma barra. As três forças são iguais. Era o comando do Opening Gambit, que passa a ser **236236 + soco** e não muda em mais nada.
+- **Acertos:** cinco, a mesma conta e a mesma pausa do Shinku-Hadou-Ken do Ryu. Quando as duas magias se chocam, as duas acabam juntas e ninguém leva dano.
+- **Corpo:** a animação e a rotina do Typhoon, a pedido do usuário.
+- **Partida:** a do Shinku-Hadou-Ken: clarão 3 quadros depois do começo, bola no 6 e invencível por 7. A animação do Typhoon só chega ao clarão no quadro 9; aqui essa parte toca mais rápido, sem pular quadro (`RUSH`, em `tools/guile_patch_recipe.py`). Com a partida do Typhoon, dava para defender o super depois dos agachados LP, MP, LK e MK.
+- **Sem o rastro no chão** do vídeo, também a pedido: é um efeito dos supers do EX2.
+- **Falas:** a 1 (supers) e a 17 (Sonic Boom).
+- **Com um Sonic Boom na tela, sai:** usa a segunda vaga de bola do lado, a mesma do Typhoon. Com a vaga ocupada, sai o Sonic Boom.
+- **Computador:** não usa o super; segue usando o Opening Gambit.
+
+**Medido no jogo em 2027-01-02** (robô, contra o Ryu, nos dois lados, vida 200):
+
+| Medida | Valor |
+|---|---|
+| Acertos e dano | 5, de 51 a 53 (26%), a 150, 300, 500, 700 e 900 de distância |
+| Barra | de 150 para 100; o primeiro ataque do round devolve os 25 de sempre |
+| Defendido, em pé e agachado | 5 contatos, 9 de dano |
+| Choque com o Shinku-Hadou-Ken | 5 batidas de cada lado, e as duas bolas acabam no mesmo quadro, sem dano. Encostado no corpo do Ryu, o último acerto pode passar |
+| Os seis normais agachados, super | combo, com o adversário tentando defender: 56 a 79 de dano |
+| LP, LK, MP, HP e HK em pé, super | combo. MP, HP e HK com trás, de perto, são agarrão. O MK não alcançou a 300 |
+| Sonic Boom, super | combo, de perto: 71 de dano |
+| Super, Opening Gambit | o cancelamento sai, mas de perto o Gambit não acertou |
+| Super, Double Flash Kick | não sai: a carga para baixo não cabe no tempo do super |
+| Sem barra | sai o Sonic Boom |
+| Código interpretado | nada a mais: 3.952 instruções em 200 quadros, contra 3.856 a 3.984 parado |
+
+### Como foi feito
+
+- **O que o disco do EX2 tem:** o EX2 de PS1 não tem o golpe, mas guarda restos dele no objeto do Sonic Boom (marca `+3`): a velocidade e o freio (`0x8003126C`), o giro (`0x80031E08`), a troca para a lâmina amarela (`0x80031AD8`) e o histórico de posições do rastro (`0x80031B94`). A rotina que desenhava não existe mais.
+- **A bola** (`tools/guile_boom_ball.py`) é nova: usa esses números, a lógica de acertos do Shinku-Hadou-Ken (`0x8004BB38` do overlay do Ryu) e um desenho refeito pelo vídeo. São duas lâminas cruzadas que giram em volta do eixo do voo, com a ponta sempre para a frente, e três cópias atrasadas que vão apagando (`SHADES`).
+- **Objeto:** o tipo 4 do Typhoon, com a marca 1 em `+0x10BF`. Os acertos que faltam ficam em `+0xA`, a pausa em `+0xC` e o registro em `+0x72`, como no Ryu. O parry do Zangief depende desses campos.
+- **Registros de golpe:** vagas 245 a 249, com os valores dos registros 29 a 33 do Ryu. O teste compara os bytes com os do disco.
+- **Imagem:** a lâmina e a paleta amarela vêm do disco do EX2 (`PLTEX/KAO_09.DP`) para a metade vazia da folha de efeitos dele, ao lado do anel do Typhoon.
+- **Opening Gambit:** o teste original do jogo lê a tabela de comando nova, por duas palavras trocadas em `0x80044910` (tipos `hi` e `lo` de `ENTRIES`). O leitor é o do EX2, o mesmo do Shin Shoryuken.
+- **Folha de golpes:** uma linha nova com o nome de um golpe que já está na folha troca o comando dele no lugar (`ep_same_name`, em `ex2_patch.c`).
 
 ## Ryu: Shin Shoryuken
 

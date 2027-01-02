@@ -2,7 +2,8 @@
  * the player's EX2 disc the fighter stays as he is. docs/PATCHES.md has the moves; tools/<fighter>_patch_recipe.py, what is written
  * and where; ex2_patch.c, how.
  *
- *  Guile ("explusalpha.patch.guile"): level 3 Sonic Boom Typhoon (charge back, 6 4 6 + the three punches).
+ *  Guile ("explusalpha.patch.guile"): super Sonic Boom, from the arcade EX2 (charge back, 6 4 6 + punch), and level 3 Sonic Boom
+ *  Typhoon (the same + the three punches). Opening Gambit, which had that command, becomes 236236 + punch.
  *  Ryu ("explusalpha.patch.ryu"): level 3 Shin Shoryuken (236236 + the three punches). Sagat uses the same slot: his PAC does not
  *  pass the checks and his side is left alone.
  *  C. Jack ("explusalpha.patch.cjack"): super Grand Slam Crusher (236236 + punch) and level 3 Home Run King (the same + the three
@@ -45,6 +46,8 @@
     }
 
 static const Ex2PatchRow k_guile_rows[] = {
+    {{1, 0x07, 0x07, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Opening Gambit"},        /* the game's row: 236 236 + P */
+    {{1, 0x0C, 0x27, 0x0D, 0x1E, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Super Sonic Boom"},      /* charge 4, 6 4 6 + P */
     {{1, 0x0C, 0x27, 0x0D, 0x1E, 0x05, 0x00, 0x00, 0x00, 0x28, 0xFF, 0xFF}, "Sonic Boom Typhoon"}};   /* charge 4, 6 4 6 + P P P lv3 */
 EX2_FIGHTER(guile, glp_patch, k_guile_rows, 0)
 

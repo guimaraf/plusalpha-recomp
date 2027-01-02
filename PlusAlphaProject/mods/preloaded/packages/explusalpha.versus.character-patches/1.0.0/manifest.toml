@@ -35,7 +35,8 @@ EVIL RYU
 
 GUILE
 - Level 3 Sonic Boom Typhoon, 3 bars, on the ground: hold back, then forward, back, forward + the three punches.
-- One punch or under 3 bars: Opening Gambit; without the second back, forward: Sonic Boom. Same links as his other supers.
+- Super Sonic Boom, 1 bar: the same with one punch. Five hits, like Ryu's Shinku Hadoken, and the two cancel each other out. Without a bar: Sonic Boom.
+- Opening Gambit has a new command: QCF, QCF + punch.
 
 PULLUM
 - Ground Drill Purrus (QCF + kick): faster, links from crouching LK, MP and MK, hits twice for about the same damage. Blocked: light is safe, medium punishable by fast moves, heavy the riskiest.
@@ -94,7 +95,7 @@ default = "true"
 feature = "character-patches"
 id = "guile"
 label = "Guile"
-description = "Level 3 Sonic Boom Typhoon. Needs the EX2 Plus disc."
+description = "Super Sonic Boom, level 3 Sonic Boom Typhoon and a new command for Opening Gambit. Needs the EX2 Plus disc."
 group = "Fighters"
 type = "boolean"
 default = "true"

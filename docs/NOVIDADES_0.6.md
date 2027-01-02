@@ -48,6 +48,19 @@ Registro de tudo o que mudou desde a 0.5.0 (31/12/2026), para o vídeo e o comun
 
 **Mostrar no vídeo:** o golpe original e o novo lado a lado, da mesma distância.
 
+## Guile
+
+| Novidade | Antes | Agora | Situação |
+|---|---|---|---|
+| Super Sonic Boom (`carrega trás, → ← → + soco`, uma barra) | só existia no EX2 de fliperama, nem a versão de PlayStation tinha | um Sonic Boom amarelo de 5 acertos, com a mesma força do Shinku-Hadou-Ken do Ryu | aprovado |
+| Opening Gambit | `carrega trás, → ← → + soco` | `236 236 + soco`; o golpe é o mesmo | aprovado |
+
+- **Contra o Ryu:** os dois supers têm o mesmo número de acertos. Quando se encontram, se anulam, e ninguém leva dano.
+- **Com três barras:** o mesmo comando com os três socos continua sendo o Sonic Boom Typhoon.
+- **Onde ligar:** mod **Character Patches**, caixa **Guile**. Precisa do disco do EX2 Plus; só no Versus offline.
+
+**Mostrar no vídeo:** o Super Sonic Boom e o Shinku-Hadou-Ken batendo um no outro no meio da tela até os dois sumirem (escolha do usuário); e o golpe lado a lado com o do fliperama.
+
 ## Zangief
 
 | Novidade | Antes | Agora | Situação |
